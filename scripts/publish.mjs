@@ -817,7 +817,8 @@ async function cmdSchedule() {
   if (!flags.channel) fail('schedule cần --channel <id>');
   if (!positional.length && !flags.auto) fail('schedule cần ít nhất một video (hoặc --auto)');
   if (flags.auto && positional.length) fail('--auto tự chọn video theo đề xuất của plan: không kèm danh sách video');
-  const [ch] = selectChannels();
+  const [rawCh] = selectChannels();
+  const ch = flags.draft ? {...rawCh, tiktok: {...rawCh.tiktok, draft: true}} : rawCh;
   const groups = targets(ch);
   const dryRun = Boolean(flags['dry-run']);
   const now = Boolean(flags.now);
@@ -970,7 +971,8 @@ async function cmdReschedule() {
   if (positional.length > 1) fail('reschedule chỉ dời một video theo --at, hoặc mọi bài khi không kèm video');
   if (positional.length && !flags.at) fail('dời một video cần --at "YYYY-MM-DD HH:mm"');
   if (flags.at && !positional.length) fail('--at cần đúng một video');
-  const [ch] = selectChannels();
+  const [rawCh] = selectChannels();
+  const ch = flags.draft ? {...rawCh, tiktok: {...rawCh.tiktok, draft: true}} : rawCh;
   const dryRun = Boolean(flags['dry-run']);
   const fromDay = flags.from ?? wallClock(new Date()).slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDay)) fail('--from phải có dạng YYYY-MM-DD');
@@ -1032,7 +1034,8 @@ async function cmdReschedule() {
 // Zernio, and keeps each caption in the log.
 async function cmdSyncSettings() {
   if (!flags.channel) fail('sync-settings cần --channel <id>');
-  const [ch] = selectChannels();
+  const [rawCh] = selectChannels();
+  const ch = flags.draft ? {...rawCh, tiktok: {...rawCh.tiktok, draft: true}} : rawCh;
   const dryRun = Boolean(flags['dry-run']);
   const tiktok = {draft: false, ...ch.tiktok};
   // saveEntry swaps `ledger` for a fresh read: keep the entries the records below belong to.
@@ -1069,7 +1072,8 @@ async function cmdSyncSettings() {
 
 async function cmdCancel() {
   if (!flags.channel || positional.length !== 1) fail('cancel cần đúng một video và --channel <id>');
-  const [ch] = selectChannels();
+  const [rawCh] = selectChannels();
+  const ch = flags.draft ? {...rawCh, tiktok: {...rawCh.tiktok, draft: true}} : rawCh;
   const slug = path.basename(positional[0].replace(/\/script\.json$/, '').replace(/\/+$/, ''));
   const entry = ledger.videos[slug];
   const record = entry && activePost(entry, ch);
@@ -1096,7 +1100,8 @@ async function cmdCancel() {
 // Asks Zernio to publish again the Zernio posts of a slot that failed on some platform.
 async function cmdRetry() {
   if (!flags.channel || positional.length !== 1) fail('retry cần đúng một video và --channel <id>');
-  const [ch] = selectChannels();
+  const [rawCh] = selectChannels();
+  const ch = flags.draft ? {...rawCh, tiktok: {...rawCh.tiktok, draft: true}} : rawCh;
   const slug = path.basename(positional[0].replace(/\/script\.json$/, '').replace(/\/+$/, ''));
   const entry = ledger.videos[slug];
   const record = entry?.posts.findLast((p) => p.channel === ch.id && p.status !== 'cancelled');
