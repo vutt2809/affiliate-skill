@@ -1,0 +1,23 @@
+{
+  "name": "affiliate-skill",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bộ skill Claude Code làm video affiliate TikTok Shop bằng Google Flow, lồng tiếng SaydiVoice, đăng qua Zernio",
+  "scripts": {
+    "links": "node scripts/links.mjs",
+    "flow": "node scripts/flow.mjs",
+    "muse": "node scripts/muse.mjs",
+    "make": "node scripts/make.mjs",
+    "lint": "node scripts/lint.mjs",
+    "dang": "node scripts/publish.mjs",
+    "cleanup": "node scripts/cleanup.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "playwright-core": "^1.65.0"
+  }
+}

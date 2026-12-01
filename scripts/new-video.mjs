@@ -1,0 +1,133 @@
+// Tạo thư mục video mới cho một sản phẩm, với script.json khung để Claude điền phần sáng tạo.
+//
+//   node scripts/new-video.mjs <product-slug> [--style motion] [--duration 15|30] [--character vukay] [--count N] [--tvc] [--provider flow|muse]
+//       in ra đường dẫn videos/<yyyy-mm-dd>-<product>-<n>/ (mỗi --count một thư mục)
+//       --tvc: thêm khung tvcInsert (chèn 2–4 giây clip TVC của sản phẩm vào giữa video có nhân vật);
+//              sản phẩm phải có clip TVC nguồn (node scripts/tvc.mjs new <product-slug>)
+//   --style chot_don (skill lam-nhieu-video-chot-don): mặc định 30 giây = 3 clip 10 giây, có sẵn khung
+//              tvcInserts (3 đoạn chèn: ảnh sạch của sản phẩm, clip B-roll), offerFormula, ctaFormula
+import {existsSync, mkdirSync, readdirSync} from 'node:fs';
+import path from 'node:path';
+import config from '../affiliate.config.mjs';
+import {getProduct, updateProduct} from './lib/products.mjs';
+import {P, main, parseArgs, writeJson} from './lib/util.mjs';
+import {cleanPhotos, imageSize, isPortrait} from './lib/product-images.mjs';
+import {tvcClips} from './lib/tvc.mjs';
+import {pickConcept, wardrobeRotation} from './lib/variety.mjs';
+import rules from '../rules.config.mjs';
+import {SALES_AXES, clipSecondsOf, defaultDurationOf, durationsOf, isProductOnly, providerOf, styleOption} from './lib/video.mjs';
+
+/**
+ * Draft cuts for a sales-host video: two scene images (free) and one B-roll clip of the product,
+ * three in all; TODO entries when there is not enough footage yet.
+ */
+function insertsDraft(slug) {
+  const zooms = ['in', 'left', 'out', 'right'];
+  // Only portrait scene images (links.mjs scene-image): a square packshot shows up as a white box.
+  const photos = cleanPhotos(slug).filter((p) => isPortrait(imageSize(p.path))).map((p, i) => ({on: 'TODO: 6–12 từ nguyên văn trong dialogue, nói đúng điều ảnh này chiếu', image: p.file, zoom: zooms[i % zooms.length]}));
+  const clips = tvcClips(slug).map((c) => ({on: 'TODO: 6–12 từ nguyên văn trong dialogue, nói đúng điều cảnh này chiếu', file: c.file, from: `TODO: giây bắt đầu (xem products/${slug}/tvc/clip-${c.n}.jpg${c.info?.kind ? `, cảnh ${c.info.kind}` : ''})`}));
+  // One Flow B-roll clip per video (the newest), the other cuts are free scene images.
+  const picks = [...photos.slice(0, 2), ...clips.slice(-1), ...photos.slice(2)].slice(0, 3);
+  while (picks.length < 3) picks.push({on: 'TODO', image: `TODO: chưa đủ ảnh cảnh / clip B-roll (node scripts/links.mjs scene-image ${slug} "<cảnh>"; node scripts/tvc.mjs new ${slug} --kind dong-goi)`});
+  return picks;
+}
+
+const today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date());
+
+main(async () => {
+  const {flags, positional} = parseArgs(process.argv.slice(2), ['style', 'duration', 'character', 'count', 'provider']);
+  const product = getProduct(positional[0]);
+  const style = flags.style ?? (config.style === 'auto' ? null : config.style);
+  const provider = flags.provider ?? providerOf({});
+  if (!['flow', 'muse'].includes(provider)) throw new Error('--provider phải là flow hoặc muse');
+  const forProvider = {style, provider};
+  const duration = Number(flags.duration ?? (styleOption({style}, 'clipSeconds') ? 30 : defaultDurationOf(forProvider)));
+  if (!durationsOf(forProvider).includes(duration)) throw new Error(`--duration phải là ${durationsOf(forProvider).join(' hoặc ')} khi provider là ${provider}`);
+  const character = flags.character ?? (config.character === 'auto' ? null : config.character);
+  if (character && !existsSync(path.join(P.characters, character))) throw new Error(`Không có nhân vật ${character}`);
+  // Product-only styles (tvc): no character, concept or outfit in the script.
+  // The concept is picked by the machine, so the whole wardrobe keeps rotating: the freshest look
+  // family that fits the product, a different family for each video of the batch. With several
+  // characters and none chosen it stays a TODO listing one concept per family, freshest first.
+  const rotation = isProductOnly({style: flags.style}) ? [] : await wardrobeRotation(character ? [character] : []);
+  const wearer = rotation.length === 1 ? rotation[0] : null;
+  const picked = [];
+  const lookFor = () => {
+    if (isProductOnly({style: flags.style})) return {};
+    if (!wearer) {
+      const hint = rotation.map(({id, families}) => `${id}: ${families.slice(0, 12).join(', ')}`).join('; ');
+      return {character: 'TODO: id nhân vật trong characters/', concept: `TODO: khoá trong character.concepts hợp sản phẩm, mỗi kiểu dáng một video, ưu tiên kiểu lâu chưa mặc (${hint})`, outfit: ''};
+    }
+    const productText = [product.shortName, product.title, product.category].filter(Boolean).join(' ');
+    const concept = pickConcept(wearer.concepts, wearer.recent, {productText, exclude: picked, block: rules.variety?.familyBlock ?? 3});
+    if (concept) picked.push(concept);
+    return {character: wearer.id, concept: concept ?? 'TODO: nhân vật chưa có concepts trong character.mjs', outfit: ''};
+  };
+  const clips = Math.round(duration / clipSecondsOf(forProvider));
+  const salesHost = style === 'chot_don';
+  let tvcInsert = null;
+  if (flags.tvc) {
+    if (isProductOnly({style: flags.style})) throw new Error('--tvc dành cho video có nhân vật, không dùng với style chỉ quay sản phẩm');
+    const source = tvcClips(product.slug).at(-1);
+    if (!source) throw new Error(`Sản phẩm ${product.slug} chưa có clip TVC nguồn: node scripts/tvc.mjs new ${product.slug}`);
+    tvcInsert = {
+      on: 'TODO: 8–14 từ nguyên văn trong dialogue, nói đúng điều đoạn TVC chiếu',
+      file: source.file,
+      from: `TODO: giây bắt đầu cảnh muốn cắt (xem products/${product.slug}/tvc/clip-${source.n}.jpg và shots trong clip-${source.n}.json; tránh đoạn đã dùng: node scripts/tvc.mjs list ${product.slug})`,
+    };
+  }
+  const count = Number(flags.count ?? 1);
+  mkdirSync(P.videos, {recursive: true});
+  const created = [];
+  for (let k = 0; k < count; k++) {
+    const prefix = `${today()}-${product.slug}`;
+    const used = new Set(readdirSync(P.videos));
+    let n = 1;
+    while (used.has(`${prefix}-${n}`)) n++;
+    const slug = `${prefix}-${n}`;
+    const dir = path.join(P.videos, slug);
+    const look = lookFor();
+    mkdirSync(dir, {recursive: true});
+    writeJson(path.join(dir, 'script.json'), {
+      product: product.slug,
+      ...(look.character ? {character: look.character} : {}),
+      style: style ?? `TODO: ${config.styles.filter((s) => !(config.manualStyles ?? []).includes(s)).join('|')}`,
+      provider,
+      duration,
+      theme: 'affiliate',
+      title: 'TODO: tiêu đề ≤100 ký tự (YouTube)',
+      hookFormula: 'TODO',
+      ...(salesHost
+        ? {
+            offerFormula: 'TODO: cách kể giá / ưu đãi (thang giá, so với thứ quen thuộc, quà kèm, freeship, chỉ hôm nay)',
+            ctaFormula: 'TODO: kiểu câu chốt giỏ hàng',
+            pose: `TODO: ${Object.keys(SALES_AXES.pose).join(' | ')}`,
+            persona: `TODO: ${Object.keys(SALES_AXES.persona).join(' | ')} (chọn concept hợp vai)`,
+            opening: `TODO: ${Object.keys(SALES_AXES.opening).join(' | ')}`,
+          }
+        : {}),
+      ...(look.concept ? {concept: look.concept, outfit: look.outfit} : {}),
+      productVisual: product.visual ?? 'TODO: mô tả ngoại hình sản phẩm (màu, chất liệu, hình dáng) giống ảnh',
+      clips: Array.from({length: clips}, (_, i) => ({
+        ...(i === 0 ? {hook: salesHost ? 'TODO: câu hook nhân vật nói ngay từ khung hình đầu (kèm động tác)' : 'TODO: 2 giây đầu'} : {}),
+        scene: 'TODO',
+        action: 'TODO',
+        setting: 'TODO',
+        camera: '',
+        dialogue: '',
+      })),
+      ...(tvcInsert ? {tvcInsert} : {}),
+      ...(salesHost ? {tvcInserts: insertsDraft(product.slug)} : {}),
+      voiceover: {enabled: null, voice: null, segments: []},
+      claims: [],
+      caption: 'TODO',
+      thumbnail: {headline: 'TODO: tiêu đề ảnh bìa (thường = title), *…* quanh cụm cần tô màu'},
+      hashtags: [],
+      music: null,
+    });
+    updateProduct(product.slug, {videos: [...new Set([...(product.videos ?? []), slug])]});
+    product.videos = [...(product.videos ?? []), slug];
+    created.push(path.relative(process.cwd(), dir));
+  }
+  for (const d of created) console.log(d);
+});

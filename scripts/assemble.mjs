@@ -1,0 +1,484 @@
+// Ghép video hoàn chỉnh từ các clip Flow: nối clip, trộn giọng/nhạc, phụ đề, logo, ảnh bìa, ảnh soát.
+//
+//   node scripts/assemble.mjs <video>
+//       clips/clip-N.mp4 (+ audio/voice.mp3) → video.mp4 (logo kênh đè logo Gemini), render.json,
+//       thumbnail.jpg (khung hình + ảnh và tên sản phẩm + logo nhỏ, không tiêu đề; màu tự xoay vòng để khác các
+//       video gần đây; chọn tay bằng thumbnail.layout / thumbnail.palette), check.jpg, caption.txt
+//   node scripts/assemble.mjs <video> --thumbnail-only [--new-look]
+//       chỉ vẽ lại ảnh bìa và caption.txt (không ghép lại video), giữ mẫu đã dùng;
+//       --new-look: chọn lại mẫu/màu khác
+import {existsSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
+import config from '../affiliate.config.mjs';
+import {renderCaptionImages, timeChunks} from './lib/captions.mjs';
+import {duration, ffmpeg, probe} from './lib/media.mjs';
+import {cleanPhotos, imageSize, isPortrait} from './lib/product-images.mjs';
+import {productDir, productImages} from './lib/products.mjs';
+import {AUTO_LAYOUTS, LAYOUTS, pickLook} from './lib/thumbnail-layouts.mjs';
+import {formatPrice, productFullName, renderThumbnail} from './lib/thumbnail.mjs';
+import {ROOT, expandHome, main, readJson, runDir, writeJson} from './lib/util.mjs';
+import {phraseTiming, readDialogue} from './lib/speech.mjs';
+import {recordUse} from './lib/tvc.mjs';
+import {recentLooks} from './lib/variety.mjs';
+import rules from '../rules.config.mjs';
+import {renderCtaImages} from './lib/cta-overlay.mjs';
+import {ctaWindows, fitInserts, trimPlan} from './lib/timeline.mjs';
+import {clipCount, clipSecondsOf, ctaArrowOn, isProductOnly, loadVideo, styleOption, subtitlesOn, trimsToSpeech, tvcInsertsOf, usesVoiceover} from './lib/video.mjs';
+
+const MUSIC_BY_STYLE = {
+  motion: ['funny', 'upbeat'], hai_huoc: ['funny'], drama: ['mystery', 'epic'], cinematic: ['epic', 'chill'],
+  cam_xuc: ['sad', 'chill'], lifestyle: ['chill', 'upbeat'], pov: ['upbeat', 'chill'], tvc: ['epic', 'chill'], chot_don: ['upbeat'],
+};
+
+function pickMusic(spec, seed) {
+  const dir = config.assemble.musicDir ? path.resolve(ROOT, expandHome(config.assemble.musicDir)) : '';
+  if (!dir || !existsSync(dir) || spec.music === false || spec.music === 'none') return null;
+  const moods = spec.music ? [spec.music] : MUSIC_BY_STYLE[spec.style] ?? ['upbeat'];
+  const files = readdirSync(dir).filter((f) => f.endsWith('.mp3') && moods.some((m) => f.startsWith(`${m}-`))).sort();
+  if (!files.length) return null;
+  const file = files[seed % files.length];
+  const credits = readJson(path.join(dir, 'credits.json'), {});
+  return {file: path.join(dir, file), credit: credits[file] ?? null};
+}
+
+/** Channel logo from config.assemble.logo, placed over the Gemini sparkle Flow stamps on every clip. */
+function channelLogo() {
+  const logo = config.assemble.logo;
+  if (!logo?.file) return null;
+  const file = path.resolve(ROOT, expandHome(logo.file));
+  if (!existsSync(file)) throw new Error(`Không thấy logo ${logo.file} (assemble.logo trong affiliate.config.mjs)`);
+  // x, y are the CENTRE (where the sparkle is); the video overlay and the cover both convert to top-left.
+  return {file, size: logo.size ?? 240, x: logo.x ?? 900, y: logo.y ?? 1740};
+}
+
+/**
+ * Text of caption.txt (what publish.mjs posts, minus the per-platform link and music credit).
+ * Short on purpose: the caption line, then the product's full name. No title (it is the YouTube
+ * title and the cover already carried it) and no hashtags unless the script has them.
+ */
+export function captionText(spec, product) {
+  const name = productFullName(product);
+  return [spec.caption, name ? `🛍️ Sản phẩm: ${name}` : '', (spec.hashtags ?? []).join(' ')].filter(Boolean).join('\n\n');
+}
+
+/** One frame at `at` seconds of the video (clips are clipSeconds long each), scaled to the cover size. */
+async function grabFrame(clipFiles, at, out, len = config.clipSeconds) {
+  const {width: W, height: H} = config.output;
+  const vf = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
+  const i = Math.min(clipFiles.length - 1, Math.floor(at / len));
+  await ffmpeg(['-ss', String(Math.max(0, at - i * len)), '-i', clipFiles[i], '-frames:v', '1', '-vf', vf, out], {label: 'khung ảnh bìa'});
+  return out;
+}
+
+/** Photo of the product on the cover: cardImage, else a clean photo (images.json), else the first image. */
+function coverPhoto(product) {
+  const dir = productDir(product.slug);
+  if (product.cardImage && existsSync(path.join(dir, product.cardImage))) return path.join(dir, product.cardImage);
+  // A packshot reads better on the small card than a portrait scene image.
+  const clean = cleanPhotos(product.slug);
+  return (clean.find((p) => !isPortrait(imageSize(p.path))) ?? clean[0])?.path ?? productImages(product)[0] ?? null;
+}
+
+/** Cover layout + palette: script.json, else the one already used for this video, else rotated (thumbnail-layouts.mjs). */
+function coverLook(video, {fresh = false} = {}) {
+  const t = video.spec.thumbnail ?? {};
+  const cfg = config.assemble.thumbnail ?? {};
+  return pickLook({
+    requested: {layout: t.layout, palette: t.palette},
+    previous: readJson(path.join(video.dir, 'render.json'))?.thumbnail ?? null,
+    recent: recentLooks({exclude: video.slug, limit: 6}),
+    seed: [...video.slug].reduce((s, c) => s + c.charCodeAt(0), 0),
+    // A speech bubble needs someone to speak: not for product-only videos.
+    rotation: isProductOnly(video.spec) ? (cfg.layouts ?? AUTO_LAYOUTS).filter((k) => k !== 'bong-thoai') : cfg.layouts,
+    avoid: cfg.avoidRecent,
+    fresh,
+  });
+}
+
+/**
+ * thumbnail.jpg: a sharp, representative frame (script.json thumbnail.at, else ffmpeg's
+ * `thumbnail` pick over the first seconds of clip 1) with product and logo (and, in the older
+ * layouts only, a headline), drawn in the layout/palette of coverLook(). Returns {out, look}.
+ */
+async function makeThumbnail(video, clipFiles, tmp, {fresh = false} = {}) {
+  const {spec, dir, product} = video;
+  const t = spec.thumbnail ?? {};
+  const look = coverLook(video, {fresh});
+  const frame = path.join(tmp, 'thumb-frame.png');
+  const {width: W, height: H} = config.output;
+  const vf = `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`;
+  const len = clipSecondsOf(spec);
+  if (Number.isFinite(t.at)) await grabFrame(clipFiles, t.at, frame, len);
+  else await ffmpeg(['-ss', '0.4', '-t', '6', '-i', clipFiles[0], '-vf', `thumbnail=60,${vf}`, '-frames:v', '1', frame], {label: 'khung ảnh bìa'});
+  // Before/after cover: the "after" frame defaults to 2 s before the end of the video.
+  let frameAfter = null;
+  if (look.layout === 'truoc-sau') {
+    const total = clipFiles.length * len;
+    frameAfter = await grabFrame(clipFiles, Number.isFinite(t.atAfter) ? t.atAfter : total - 2, path.join(tmp, 'thumb-frame-after.png'), len);
+  }
+  const out = path.join(dir, 'thumbnail.jpg');
+  await renderThumbnail({
+    frame,
+    frameAfter,
+    out,
+    width: W,
+    height: H,
+    font: config.assemble.subtitleFont,
+    layout: look.layout,
+    palette: look.palette,
+    // renderThumbnail takes the logo's top-left corner; channelLogo() gives its centre. Clean
+    // layouts use a smaller logo, still centred on Flow's Gemini sparkle so it hides it.
+    logo: ((l) => {
+      if (!l) return null;
+      const size = LAYOUTS[look.layout]?.logoSize ?? l.size;
+      return {...l, size, x: Math.round(l.x - size / 2), y: Math.round(l.y - size / 2)};
+    })(channelLogo()),
+    // Product photo: products.json `cardImage`, else the first photo marked clean in images.json, else
+    // the Flow reference image (which may be cropped/masked for Flow and look odd on the cover).
+    productImage: product ? coverPhoto(product) : null,
+    headline: t.headline ?? spec.title,
+    quote: t.quote ?? null,
+    badge: t.badge ?? null,
+    // The product photo and its name (thumbnail.name to write it by hand).
+    name: t.name ?? (product?.shortName || productFullName(product) || ''),
+    category: product?.category ?? null,
+    price: config.assemble.thumbnailPrice === false ? null : formatPrice(t.price ?? product?.price),
+    points: t.points ?? [],
+  });
+  rmSync(path.join(dir, 'thumbnail.png'), {force: true}); // old-style cover, replaced by thumbnail.jpg
+  return {out, look};
+}
+
+export async function thumbnailOnly(arg, {fresh = false} = {}) {
+  const video = await loadVideo(arg);
+  const clips = Array.from({length: clipCount(video.spec)}, (_, i) => path.join(video.dir, 'clips', `clip-${i + 1}.mp4`));
+  if (clips.some((f) => !existsSync(f))) throw new Error('Thiếu clip trong clips/ để lấy khung ảnh bìa');
+  const {out, look} = await makeThumbnail(video, clips, runDir(), {fresh});
+  const renderFile = path.join(video.dir, 'render.json');
+  if (existsSync(renderFile)) writeJson(renderFile, {...readJson(renderFile), thumbnail: look});
+  writeFileSync(path.join(video.dir, 'caption.txt'), `${captionText(video.spec, video.product)}\n`);
+  console.log(`✔ ${video.slug}: ${path.relative(process.cwd(), out)} (mẫu ${look.layout}, màu ${look.palette})`);
+  return out;
+}
+
+/**
+ * Subtitle timeline: from the voice timings; else from audio/dialogue.json (dialogue.mjs: when the
+ * character really says each caption in the Flow clips); else, when the clips were not checked, each
+ * clip's dialogue spread evenly across its clip, which drifts when Flow speaks faster or slower than
+ * the clip length. `map` moves untrimmed times onto the trimmed video.
+ */
+function subtitleSegments(video, voiceJson, dialogue, map = (t) => t) {
+  if (voiceJson) return voiceJson.segments;
+  if (dialogue?.segments?.length) return dialogue.segments.map((s) => ({...s, start: map(s.start), end: map(s.end)})).filter((s) => s.end - s.start >= 0.2);
+  const len = clipSecondsOf(video.spec);
+  return video.spec.clips
+    .map((c, i) => ({text: (c.dialogue ?? '').trim(), start: i * len + 0.6, end: (i + 1) * len - 0.6}))
+    .filter((s) => s.text);
+}
+
+/** Video filter that brings any footage to the output frame (Flow clips are 720p: lanczos + light sharpen). */
+function frameFilter(height) {
+  const {width: W, height: H, fps} = config.output;
+  const sharpen = height < H ? Number(config.assemble.upscaleSharpen ?? 0) : 0;
+  return `scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H}${sharpen > 0 ? `,cas=${Math.min(sharpen, 1)}` : ''},fps=${fps},setsar=1,format=yuv420p`;
+}
+
+/**
+ * A still product photo as B-roll, with a slow move: zoom in | out, or a pan left | right.
+ * A portrait scene image (links.mjs scene-image, 9:16) fills the frame. Any other photo (a square
+ * packshot) is shown whole on a blurred, darker copy of itself: it reads as a pasted picture, so
+ * lint asks for a scene image instead.
+ */
+async function stillClip(image, seconds, zoom, out, tmp, n) {
+  const {width: W, height: H, fps} = config.output;
+  const still = path.join(tmp, `still-${n}.png`);
+  const info = await probe(image);
+  const portrait = info.height / Math.max(1, info.width) >= 1.5;
+  await ffmpeg(['-i', image, '-filter_complex', portrait
+    ? `[0]scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H}`
+    : `[0]scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H},boxblur=40:2,eq=brightness=-0.08[bg];` +
+      `[0]scale=${Math.round(W * 0.92)}:${Math.round(H * 0.7)}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`,
+    '-frames:v', '1', still], {label: 'ảnh B-roll'});
+  // zoompan on a still drawn at twice the output size: sub-pixel steps, so the move does not judder.
+  const frames = Math.max(2, Math.round(seconds * fps));
+  const p = `on/${frames - 1}`;
+  const z = {in: `1+0.12*${p}`, out: `1.12-0.12*${p}`}[zoom] ?? '1.12';
+  const x = zoom === 'left' ? `(iw-iw/zoom)*${p}` : zoom === 'right' ? `(iw-iw/zoom)*(1-${p})` : 'iw/2-(iw/zoom/2)';
+  const big = path.join(tmp, `still-${n}-2x.png`);
+  await ffmpeg(['-i', still, '-vf', `scale=${W * 2}:${H * 2}:flags=lanczos`, '-frames:v', '1', big], {label: 'ảnh B-roll'});
+  await ffmpeg(['-i', big, '-vf', `zoompan=z='${z}':x='${x}':y='ih/2-(ih/zoom/2)':d=${frames}:s=${W}x${H}:fps=${fps},setsar=1,format=yuv420p`, '-frames:v', String(frames), '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', out], {label: 'chuyển động ảnh B-roll'});
+  return out;
+}
+
+/**
+ * Cuts pasted over the picture (tvcInserts / tvcInsert), placed on the final timeline: timed by the
+ * speech check and moved by the trim plan, or at their script.json `at` (final-video seconds).
+ * Inserts timed by speech are fitted around each other and end before the cart arrow (`avoid`:
+ * arrow windows timed by speech), see fitInserts. Each is cut from its source clip or made from its
+ * still photo. Returns [{…insert, at, duration, file: mp4}].
+ */
+async function prepareInserts(video, words, plan, total, tmp, avoid = []) {
+  const labelOf = (insert) => `đoạn chèn ${insert.index + 1}${insert.on ? ` ("${insert.on}")` : ''}`;
+  // 1. Timing on the final timeline.
+  const timed = [];
+  for (const insert of tvcInsertsOf(video, words)) {
+    const label = labelOf(insert);
+    if (insert.at == null) throw new Error(`${label}: chưa biết câu này được nói ở giây nào (chạy node scripts/dialogue.mjs <video>, hoặc ghi thêm at)`);
+    if (insert.on && !insert.timedBySpeech) console.log(`  ⚠ ${label}: chưa căn được theo câu, dùng at ${insert.at}s trong script.json`);
+    if (insert.timedBySpeech) {
+      const end = plan.map(insert.at + insert.duration);
+      insert.at = plan.map(insert.at);
+      insert.duration = Number((end - insert.at).toFixed(2));
+    }
+    const source = insert.image ?? insert.file;
+    if (!existsSync(source)) throw new Error(`${label}: không thấy ${path.relative(ROOT, source)}`);
+    if (insert.duration < 0.8) {
+      console.log(`  ⚠ ${label}: chỉ còn ${insert.duration}s sau khi cắt gọn, bỏ qua`);
+      continue;
+    }
+    if (!insert.image) {
+      insert.src = await probe(insert.file);
+      // A short source clip may end before the phrase does: show what there is rather than fail,
+      // unless the script fixed the length.
+      const room = Number((insert.src.duration - insert.from - 0.05).toFixed(2));
+      if (!insert.durationSet && insert.duration > room && room >= 1.5) {
+        console.log(`  · ${label}: rút còn ${room}s (clip nguồn chỉ còn chừng đó từ giây ${insert.from})`);
+        insert.duration = room;
+      }
+      if (insert.from + insert.duration > insert.src.duration + 0.05) throw new Error(`${label}: clip dài ${insert.src.duration.toFixed(1)}s, không đủ cho đoạn ${insert.from}–${insert.from + insert.duration}s`);
+    }
+    timed.push(insert);
+  }
+
+  // 2. Small overlaps at clip joins and the cart sentence: trim (or drop) inserts timed by speech.
+  const fit = fitInserts(timed, avoid);
+  for (const note of fit.notes) {
+    const why = note.reason === 'arrow' ? 'để thấy người nói câu giỏ hàng' : 'để không chồng lên đoạn chèn sau';
+    const label = labelOf(timed.find((x) => x.index === note.index));
+    if (note.action === 'drop') console.log(`  ⚠ ${label}: bỏ, ${why} thì chỉ còn ${note.to}s`);
+    else console.log(`  · ${label}: rút ${note.from}s → ${note.to}s ${why}`);
+  }
+  const out = fit.inserts;
+  for (const [i, x] of out.entries()) {
+    if (x.at + x.duration > total) throw new Error(`đoạn chèn ${x.index + 1} vượt quá cuối video (${x.at}+${x.duration}s > ${total}s)`);
+    const next = out[i + 1];
+    if (next && next.at < x.at + x.duration) throw new Error(`đoạn chèn ${x.index + 1} và ${next.index + 1} chồng lên nhau (giây ${x.at}–${(x.at + x.duration).toFixed(2)} và ${next.at})`);
+  }
+
+  // 3. Cut each one.
+  for (const insert of out) {
+    const file = path.join(tmp, `insert-${insert.index + 1}.mp4`);
+    if (insert.image) await stillClip(insert.image, insert.duration, insert.zoom, file, tmp, insert.index + 1);
+    else await ffmpeg(['-ss', String(insert.from), '-t', String(insert.duration), '-i', insert.file, '-vf', frameFilter(insert.src.height), '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', file], {label: `cắt ${labelOf(insert)}`});
+    insert.video = file;
+    delete insert.src;
+  }
+  return out;
+}
+
+/**
+ * Speech bounds of each clip for the trim plan, with `clips[].endAfter`: the clip ends right after
+ * that phrase of its own dialogue and the lines said after it are cut (e.g. a second cart line).
+ */
+function clipEnds(spec, dialogue, len) {
+  return dialogue.clips.map((c, i) => {
+    const phrase = spec.clips?.[i]?.endAfter;
+    if (!phrase) return c;
+    const own = dialogue.words.filter((w) => w.start != null && w.start >= i * len && w.start < (i + 1) * len);
+    const hit = phraseTiming(phrase, own);
+    if (!hit) throw new Error(`clip ${i + 1}: endAfter "${phrase}" không nghe thấy trong lời thoại của clip (soát lại audio/dialogue.json)`);
+    console.log(`  · clip ${i + 1}: cắt sau "${phrase}" (giây ${(hit.end - i * len).toFixed(1)})`);
+    return {...c, scriptEnd: Number((hit.end - i * len).toFixed(2))};
+  });
+}
+
+export async function assemble(arg) {
+  const video = await loadVideo(arg);
+  const {spec, dir} = video;
+  const {width: W, height: H} = config.output;
+  const n = clipCount(spec);
+  const len = clipSecondsOf(spec);
+  const tmp = runDir();
+  const seed = [...video.slug].reduce((s, c) => s + c.charCodeAt(0), 0);
+
+  const clips = Array.from({length: n}, (_, i) => path.join(dir, 'clips', `clip-${i + 1}.mp4`));
+  const missing = clips.filter((f) => !existsSync(f));
+  if (missing.length) throw new Error(`Thiếu clip: ${missing.map((f) => path.basename(f)).join(', ')} (chạy flow.mjs render)`);
+
+  // 1. Normalize every clip: 9:16 1080x1920, fps, stereo 48 kHz audio (silent if the clip has none).
+  const norm = [];
+  for (const [i, file] of clips.entries()) {
+    const info = await probe(file);
+    const out = path.join(tmp, `norm-${i}.mp4`);
+    const args = ['-i', file];
+    if (!info.hasAudio) args.push('-f', 'lavfi', '-t', String(info.duration), '-i', 'anullsrc=r=48000:cl=stereo');
+    args.push('-vf', frameFilter(info.height), '-map', '0:v', '-map', info.hasAudio ? '0:a' : '1:a', '-ar', '48000', '-ac', '2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out);
+    await ffmpeg(args, {label: `chuẩn hoá clip ${i + 1}`});
+    norm.push(out);
+  }
+
+  // What the character really says and when (null: SaydiVoice narration, or the clips were not checked).
+  const dialogue = usesVoiceover(spec) ? null : readDialogue(video);
+  // Trim plan: style chot_don keeps only the spoken part of each clip; other styles keep clips whole.
+  const trim = trimsToSpeech(spec) && Boolean(dialogue?.clips?.length);
+  if (trimsToSpeech(spec) && !trim) console.log('  ⚠ chưa soát lời thoại (audio/dialogue.json): không cắt gọn được, ghép nguyên các clip');
+  const plan = trimPlan(n, len, trim ? clipEnds(spec, dialogue, len) : null, {trim, lead: config.assemble.trimLead ?? 0.15, tail: config.assemble.trimTail ?? 0.3});
+  const total = trim ? plan.total : spec.duration ?? config.duration;
+
+  // Cart arrow while the cart sentence is spoken (else the last 3 seconds).
+  let cta = null;
+  if (ctaArrowOn(spec)) {
+    const opts = config.assemble.ctaArrow ?? {};
+    // Sentences cut out by the trim (clips[].endAfter) are not shown: at least half of it must stay.
+    const heard = ctaWindows(dialogue?.words, ['giỏ hàng', ...rules.allowedCta], {minSeconds: opts.minSeconds ?? 2.5, clipSeconds: len}).filter((w) => plan.map(w.end) - plan.map(w.start) >= 0.5 * (w.end - w.start));
+    const windows = heard.length
+      ? heard.map((w) => ({start: plan.map(w.start), end: Math.min(total, Math.max(plan.map(w.end), plan.map(w.start) + (opts.minSeconds ?? 2.5)))}))
+      : [{start: Math.max(0, total - 3), end: total}];
+    cta = {windows, images: await renderCtaImages(tmp, {label: opts.label ?? 'Giỏ hàng'}), x: opts.x ?? 40, y: opts.y ?? 1230, timedBySpeech: heard.length > 0};
+  }
+
+  // Cuts pasted over the picture (product-only clips, clean product photos). Only the picture: the
+  // character's voice keeps running underneath. They end before the cart arrow shows up.
+  const inserts = await prepareInserts(video, dialogue?.words, plan, total, tmp, cta?.timedBySpeech ? cta.windows : []);
+
+  // 2. Inputs for the final pass.
+  const voiceFile = path.join(dir, 'audio', 'voice.mp3');
+  const voiceJson = usesVoiceover(spec) ? readJson(path.join(dir, 'audio', 'voice.json')) : null;
+  if (usesVoiceover(spec) && (!voiceJson || !existsSync(voiceFile))) throw new Error('Thiếu audio/voice.mp3 (chạy voice.mjs)');
+  const music = pickMusic(spec, seed);
+  const captions = subtitlesOn(spec) ? await renderCaptionImages(timeChunks(subtitleSegments(video, voiceJson, dialogue, plan.map)), tmp) : [];
+
+  const inputs = norm.flatMap((f) => ['-i', f]);
+  let idx = norm.length;
+  const voiceIdx = voiceJson ? idx++ : null;
+  if (voiceJson) inputs.push('-i', voiceFile);
+  const musicIdx = music ? idx++ : null;
+  if (music) inputs.push('-stream_loop', '-1', '-i', music.file);
+  const capStart = idx;
+  for (const c of captions) inputs.push('-i', c.file), idx++;
+  const logo = channelLogo();
+  const logoIdx = logo ? idx++ : null;
+  if (logo) inputs.push('-i', logo.file);
+  const insertStart = idx;
+  for (const x of inserts) inputs.push('-i', x.video), idx++;
+  const ctaIdx = cta ? idx : null;
+  if (cta) inputs.push('-i', cta.images.button.file, '-i', cta.images.arrow.file), (idx += 2);
+
+  const f = [];
+  if (trim) {
+    // Each clip cut to its spoken part, with a few ms of fade so the cuts do not click.
+    for (const [i, seg] of plan.segments.entries()) {
+      const d = (seg.to - seg.from).toFixed(3);
+      f.push(`[${i}:v]trim=${seg.from}:${seg.to},setpts=PTS-STARTPTS[tv${i}]`);
+      f.push(`[${i}:a]atrim=${seg.from}:${seg.to},asetpts=PTS-STARTPTS,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, d - 0.04).toFixed(3)}:d=0.04[ta${i}]`);
+    }
+    f.push(`${norm.map((_, i) => `[tv${i}][ta${i}]`).join('')}concat=n=${norm.length}:v=1:a=1[cv][ca]`);
+  } else {
+    f.push(`${norm.map((_, i) => `[${i}:v][${i}:a]`).join('')}concat=n=${norm.length}:v=1:a=1[cv][ca]`);
+  }
+  f.push(`[cv]trim=0:${total},setpts=PTS-STARTPTS[v0]`);
+  const flowVol = voiceJson ? config.assemble.flowAudioUnderVoice : 1;
+  f.push(`[ca]atrim=0:${total},asetpts=PTS-STARTPTS,volume=${flowVol}[fa]`);
+  const mix = ['[fa]'];
+  if (voiceJson) {
+    f.push(`[${voiceIdx}:a]volume=1.0,apad=whole_dur=${total}[vo]`);
+    mix.push('[vo]');
+  }
+  if (music) {
+    const vol = voiceJson ? config.assemble.musicVolume : config.assemble.musicVolume * 0.7;
+    f.push(`[${musicIdx}:a]atrim=0:${total},asetpts=PTS-STARTPTS,volume=${vol},afade=t=in:d=0.4,afade=t=out:st=${Math.max(0, total - 1)}:d=1[mu]`);
+    mix.push('[mu]');
+  }
+  f.push(`${mix.join('')}amix=inputs=${mix.length}:normalize=0:duration=first,alimiter=limit=0.95[aout]`);
+  let last = 'v0';
+  // Inserts go under the logo, the cart arrow and the subtitles, so those stay on screen across the
+  // cut (a Flow B-roll clip carries the Gemini sparkle in the same corner as every other clip).
+  inserts.forEach((x, i) => {
+    f.push(`[${insertStart + i}:v]setpts=PTS-STARTPTS+${x.at}/TB[ins${i}]`);
+    f.push(`[${last}][ins${i}]overlay=x=0:y=0:eof_action=pass:enable='between(t,${x.at},${x.at + x.duration})'[vi${i}]`);
+    last = `vi${i}`;
+  });
+  if (logo) {
+    f.push(`[${logoIdx}:v]scale=${logo.size}:${logo.size}:flags=lanczos,format=rgba[logo]`);
+    f.push(`[${last}][logo]overlay=x=${Math.round(logo.x - logo.size / 2)}:y=${Math.round(logo.y - logo.size / 2)}:format=auto[vl]`);
+    last = 'vl';
+  }
+  if (cta) {
+    const on = cta.windows.map((w) => `between(t,${w.start},${w.end})`).join('+');
+    const {arrow, button} = cta.images;
+    const arrowX = cta.x + Math.max(0, Math.round((button.width - arrow.width) / 2) - 60);
+    const buttonY = cta.y + arrow.height + 10;
+    f.push(`[${last}][${ctaIdx}:v]overlay=x=${cta.x}:y=${buttonY}:enable='${on}'[vcb]`);
+    // The arrow bounces (about 1.6 times a second) above the button.
+    f.push(`[vcb][${ctaIdx + 1}:v]overlay=x=${arrowX}:y='${cta.y}-26*abs(sin(2*PI*1.6*t))':enable='${on}'[vca]`);
+    last = 'vca';
+  }
+  captions.forEach((c, i) => {
+    const y = Math.round(H * 0.70 - c.height / 2);
+    f.push(`[${last}][${capStart + i}:v]overlay=x=(W-w)/2:y=${y}:enable='between(t,${c.start},${c.end})'[vc${i}]`);
+    last = `vc${i}`;
+  });
+
+  const out = path.join(dir, 'video.mp4');
+  await ffmpeg([
+    ...inputs,
+    '-filter_complex', f.join(';'),
+    '-map', `[${last}]`, '-map', '[aout]',
+    '-t', String(total),
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '192k', '-ar', '48000',
+    '-movflags', '+faststart',
+    out,
+  ], {label: 'ghép video'});
+
+  // 3. Cover, contact sheet for review, render info, caption text.
+  const cover = await makeThumbnail(video, norm, tmp);
+  await ffmpeg(['-i', out, '-vf', `fps=6/${total},scale=360:-1,tile=3x2`, '-frames:v', '1', '-q:v', '4', path.join(dir, 'check.jpg')], {label: 'ảnh soát'});
+  const finalDur = await duration(out);
+  const [minSec, maxSec] = styleOption(spec, 'seconds', []) ?? [];
+  if (trim && minSec && (finalDur < minSec - 0.5 || finalDur > maxSec + 0.5)) {
+    console.log(`  ⚠ video dài ${finalDur.toFixed(1)}s sau khi cắt gọn (mong muốn ${minSec}–${maxSec}s): lời thoại ${finalDur < minSec ? 'ngắn' : 'dài'} quá, viết lại cho lần sau`);
+  }
+  const cut = (x) => ({source: x.source, file: x.file ? path.relative(ROOT, x.file) : null, image: x.image ? path.relative(ROOT, x.image) : null, zoom: x.zoom, on: x.on, timedBySpeech: x.timedBySpeech, at: x.at, duration: x.duration, from: x.from});
+  writeJson(path.join(dir, 'render.json'), {
+    width: W, height: H, fps: config.output.fps,
+    durationInFrames: Math.round(finalDur * config.output.fps),
+    seconds: Number(finalDur.toFixed(2)),
+    voice: voiceJson ? {voice: voiceJson.voice, speed: voiceJson.speed} : null,
+    music: music ? path.basename(music.file) : null,
+    musicCredit: music?.credit ?? null,
+    captions: captions.length,
+    logo: logo ? path.relative(ROOT, logo.file) : null,
+    // Clip parts kept (style chot_don): seconds of each clip, and where it starts in video.mp4.
+    trimmed: trim ? plan.segments : null,
+    tvcInsert: inserts[0] ? cut(inserts[0]) : null,
+    tvcInserts: inserts.map(cut),
+    ctaArrow: cta ? {windows: cta.windows, timedBySpeech: cta.timedBySpeech} : null,
+    // Speech check of the Flow clips (dialogue.mjs). ok: false keeps the video out of the schedule
+    // until it is fixed or explicitly allowed.
+    dialogue: dialogue ? {ok: dialogue.ok, issues: dialogue.issues.map((i) => i.message)} : null,
+    thumbnail: cover.look,
+    assembledAt: new Date().toISOString(),
+  });
+  writeFileSync(path.join(dir, 'caption.txt'), `${captionText(spec, video.product)}\n`);
+  // Remember which footage this video shows, so the next video of the product takes other shots.
+  if (inserts.length) {
+    recordUse(spec.product, video.slug, inserts.map((x) => (x.image ? {image: path.relative(productDir(spec.product), x.image), zoom: x.zoom} : {file: path.relative(productDir(spec.product), x.file), from: x.from, duration: x.duration})));
+  }
+  const extras = [
+    voiceJson ? `giọng ${voiceJson.voice}` : '',
+    music ? `nhạc ${path.basename(music.file)}` : '',
+    `${captions.length} phụ đề`,
+    logo ? 'logo' : '',
+    inserts.length ? `${inserts.length} đoạn chèn` : '',
+    cta ? `mũi tên giỏ hàng ${cta.windows.map((w) => `${w.start}–${w.end}s`).join(', ')}` : '',
+    trim ? `cắt gọn từ ${n * len}s` : '',
+  ].filter(Boolean);
+  console.log(`✔ ${video.slug}: video.mp4 ${finalDur.toFixed(1)}s ${W}x${H} · ${extras.join(' · ')}`);
+  console.log(`  Soát lại: ${path.relative(process.cwd(), path.join(dir, 'check.jpg'))}`);
+  return out;
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  main(() => (process.argv.includes('--thumbnail-only') ? thumbnailOnly(process.argv[2], {fresh: process.argv.includes('--new-look')}) : assemble(process.argv[2])));
+}

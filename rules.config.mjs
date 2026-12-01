@@ -1,0 +1,137 @@
+// =============================================================================
+//  LUẬT NỘI DUNG
+//  `node scripts/lint.mjs <video>` soát script.json theo file này TRƯỚC khi gửi lên Google Flow
+//  (kịch bản phạm luật thì không tạo video, không tốn credit). Sửa file này là có tác dụng ngay.
+// =============================================================================
+
+export default {
+  // Cấm đường link / tên miền / mã giảm giá trong video: hình, lời thoại, phụ đề, prompt.
+  // (Link affiliate chỉ được nằm trong mô tả bài đăng, xem captionLink.)
+  forbidLinkInVideo: true,
+
+  // Cấm Flow vẽ chữ trong khung hình (Flow hay vẽ chữ sai). Phụ đề do bước ghép video chèn sau.
+  forbidOnScreenText: true,
+
+  // Từ ngữ cấm trong lời thoại, phụ đề, caption (so khớp không phân biệt hoa thường).
+  // Lý do: quảng cáo tuyệt đối hoá / cam kết sai sự thật dễ bị nền tảng gỡ và vi phạm luật quảng cáo.
+  forbidWords: [
+    'tốt nhất', 'số 1', 'số một', 'rẻ nhất', 'đỉnh nhất', 'duy nhất', 'nhất thị trường',
+    '100%', 'cam kết', 'bảo đảm', 'đảm bảo hiệu quả', 'chữa khỏi', 'chữa bệnh', 'trị dứt điểm',
+    'vĩnh viễn', 'không tác dụng phụ', 'hàng chính hãng 100%', 'giảm cân cấp tốc',
+  ],
+
+  // Không có lời lẽ đưa người dùng ra khỏi nền tảng TikTok (TikTok hạ/gỡ video dẫn ra ngoài):
+  // cấm trong lời thoại, phụ đề, caption, title. Chỉ hướng người xem tới giỏ hàng.
+  forbidOffPlatform: [
+    'link ở bio', 'link trong bio', 'link bio', 'mô tả video', 'link dưới mô tả', 'bấm link',
+    'zalo', 'facebook', 'messenger', 'inbox', 'ib', 'nhắn tin cho mình', 'gọi điện', 'số điện thoại', 'hotline',
+    'shopee', 'lazada', 'tiki', 'website', 'web của shop', 'google', 'youtube', 'instagram', 'telegram',
+    'ra cửa hàng', 'mua ngoài', 'kênh khác',
+  ],
+
+  // Câu sáo rỗng AI hay lặp (lấy từ app affiliate cũ): cấm hẳn.
+  bannedPhrases: [
+    'đỉnh của chóp', 'thứ tôi ước biết sớm hơn', 'tôi đã tốn bao nhiêu tiền', 'không cần giải thích thêm',
+    'nâng tầm cuộc sống', 'hồ sơ công bố', 'xuất hóa đơn công ty', 'giấy tờ',
+  ],
+
+  // Người dùng chọn 23/11/2026 (học từ video mẫu nhưng không làm theo):
+  //  - không thẻ tên / bảng tên trên người nhân vật: dễ thành giả danh nhân viên của hãng;
+  //  - không nói "bán giá này không có đồng lời nào" / bán lỗ: claim không kiểm chứng được.
+  // So khớp trên chữ CÓ dấu (không bỏ dấu, để "tiền lời" không trùng "tiện lợi"), không phân biệt hoa thường.
+  forbidVisual: ['thẻ tên', 'thẻ nhân viên', 'bảng tên', 'name tag', 'dây đeo thẻ', 'thẻ đeo'],
+  forbidClaims: ['đồng lời', 'tiền lời', 'không có lời', 'không lấy lời', 'không lời', 'bán lỗ', 'nhân viên của hãng', 'nhân viên chính hãng', 'người của hãng'],
+
+  // Mọi claim về sản phẩm (công dụng, thông số, số liệu) phải có nguồn trong research.md
+  // (trường claims[].source trong script.json).
+  claimsOnlyFromProductPage: true,
+
+  // Số lần tối đa lời thoại nhắc "giỏ hàng" (người dùng chọn 23/11/2026: chỉ chốt 1 lần, ở cuối video).
+  // Phần lời bị cắt bằng clips[].endAfter không tính.
+  maxCartMentions: 1,
+
+  // CTA cho phép ở cuối video (lời thoại/phụ đề). Cần ít nhất 1 câu chứa một trong các cụm này.
+  allowedCta: ['giỏ hàng', 'bấm vào giỏ hàng để mua ngay', 'giỏ hàng ở góc trái màn hình'],
+
+  // Link affiliate trong mô tả bài đăng theo nền tảng.
+  //   TikTok không cho link bấm được trong caption → false (dùng giỏ hàng / Showcase / bio).
+  captionLink: {tiktok: false, youtube: true, facebook: true, instagram: false},
+
+  // Đánh dấu nội dung tạo bằng AI khi đăng (TikTok: video_made_with_ai, YouTube: containsSyntheticMedia).
+  aiLabel: true,
+
+  // Tốc độ lời thoại tiếng Việt (từ/giây) để kiểm tra lời thoại có vừa thời lượng không.
+  wordsPerSecond: [2.6, 4.6],
+  // Lời thoại nhân vật nói trong clip Flow (giọng Flow, khớp môi) chậm hơn giọng đọc AI:
+  // mỗi clip 15 giây nên khoảng 30–48 từ, quá nhiều thì Flow nói vội hoặc cắt câu.
+  flowDialogueWordsPerSecond: [1.8, 3.2],
+  // Riêng từng style (thay cho dòng trên). chot_don: người dẫn chốt đơn nói nhanh như livestream
+  // (video mẫu ~4,7 từ/giây), clip 10 giây khoảng 32–45 từ. Chỉnh lại sau khi thử thật trên Flow.
+  flowDialogueWordsPerSecondByStyle: {chot_don: [3.2, 4.5]},
+
+  // Kể giá lùi dần ("không phải 500 đâu, không phải 400… mỗi tài khoản thấy một mức giá khác nhau"):
+  // lint so các con số trong lời thoại với giá trên trang (meta.json / products.json).
+  //   mốc cao nhất ≤ giá gốc (trang có giá gốc), hoặc ≤ maxTimesPrice × giá bán (trang không có giá gốc)
+  //   "chưa tới X" / "dưới X" phải có X ≥ giá bán, không thì người xem bấm vào thấy giá cao hơn lời nói
+  priceLadder: {maxTimesPrice: 5},
+
+  // Chống "video trùng lặp" (TikTok phạt 16/11/2026): kịch bản mới được so với các video gần đây
+  // (cả video đã đăng, đọc từ lich-dang.json). Chỉ soát khi video chưa có clip, tức trước khi gửi Flow.
+  variety: {
+    recent: 12, //           so với bấy nhiêu video gần nhất (5 bài/ngày: khoảng 2 ngày)
+    maxSameStyleInRow: 2, // style trùng cả 2 video liền trước (thành 3 liền) → LỖI, không gửi Flow
+    // Style được làm cả lô liền nhau (người dùng chọn 23/11/2026): chot_don không bị luật trên chặn,
+    // vì nó có luật riêng: 2 video liền nhau khác ít nhất minDifferentAxes trong 5 trục (bên dưới).
+    styleRunExempt: ['chot_don'],
+    // Cảnh báo (vẫn làm được) khi trùng trong bấy nhiêu video gần nhất:
+    hookFormula: 3, //       công thức hook
+    titleStart: 4, //        kiểu mở đầu tiêu đề ("Soi kỹ…", "POV:…", "Đừng…")
+    setting: 4, //           bối cảnh clip 1 gần giống (≥ settingOverlap từ chung)
+    settingOverlap: 0.5,
+    cta: 3, //               câu kết giống hệt
+    outfit: 3, //            trang phục giống hệt
+    concept: 10, //          cùng concept trang phục (tóc + đồ + trang điểm) của nhân vật
+    conceptBlock: 3, //      cùng concept trong bấy nhiêu video gần nhất → LỖI, không gửi Flow
+    // Kiểu dáng (`family` của concept trong character.mjs: một kiểu may nhiều màu, vd mọi tre-vai-om-*):
+    // đổi màu cùng kiểu thì người xem vẫn thấy là một bộ.
+    familyBlock: 3, //       cùng kiểu dáng (khác màu) trong bấy nhiêu video gần nhất → LỖI
+    family: 10, //           cùng kiểu dáng trong bấy nhiêu video gần nhất → cảnh báo
+    offerFormula: 3, //      cùng cách kể giá / ưu đãi (offerFormula trong script.json, style chot_don)
+    ctaFormula: 3, //        cùng kiểu câu chốt giỏ hàng (ctaFormula trong script.json, style chot_don)
+    // Style chot_don: tư thế (pose), vai người dẫn (persona), kiểu mở đầu (opening) trùng video liền trước;
+    // và 2 video liền nhau phải khác ít nhất minDifferentAxes trong 5 trục (pose, persona, bối cảnh, opening, hook).
+    pose: 1,
+    persona: 1,
+    opening: 1,
+    minDifferentAxes: 3,
+  },
+
+  // Luật chung gắn vào cuối MỌI prompt Flow (mục CORE RULES), đánh số tự động.
+  coreRules: [
+    'Giữ khuôn mặt giống ảnh chân dung tham chiếu; giữ nguyên trang phục và kiểu tóc đã mô tả trong suốt video.',
+    'Sản phẩm phải giống hệt ảnh sản phẩm tham chiếu (hình dáng, màu sắc, logo, chi tiết).',
+    'Chuyển động môi khớp với lời thoại nếu có nhân vật nói chuyện.',
+    'Bối cảnh điện ảnh chuyên nghiệp. 4K quality. Khung hình dọc 9:16.',
+    'Không xuất hiện chữ, phụ đề, logo lạ, đường link, mã QR hay watermark trong khung hình.',
+  ],
+
+  // CORE RULES cho clip B-roll có tay / người ở hậu cảnh (clip nguồn kind dong-goi, cam-sat, day-chuyen
+  // của tvc.mjs), thay cho coreRulesProductOnly.
+  coreRulesBroll: [
+    'Sản phẩm phải giống hệt ảnh sản phẩm tham chiếu trong mọi cảnh (hình dáng, tỉ lệ, màu sắc, nhãn, chi tiết); không biến dạng, không đổi màu, không thêm bớt chi tiết.',
+    'Chỉ được có bàn tay (đeo găng tay y tế màu trắng nếu là cảnh đóng gói) và người ở hậu cảnh mờ; không thấy rõ khuôn mặt ai, không có ai nói.',
+    'Tay cầm sản phẩm tự nhiên, đủ 5 ngón, không che nhãn sản phẩm.',
+    'Bối cảnh sạch, sáng, chuyên nghiệp (kho hàng, xưởng đóng gói, bàn làm việc). 4K quality. Khung hình dọc 9:16.',
+    'Không xuất hiện chữ, phụ đề, logo lạ, đường link, mã QR hay watermark trong khung hình.',
+  ],
+
+  // CORE RULES cho video chỉ quay sản phẩm (productOnlyStyles trong affiliate.config.mjs, ví dụ 'tvc'),
+  // thay cho coreRules ở trên vì không có nhân vật.
+  coreRulesProductOnly: [
+    'Sản phẩm phải giống hệt ảnh sản phẩm tham chiếu trong mọi cảnh (hình dáng, tỉ lệ, màu sắc, chất liệu, chi tiết); không biến dạng, không đổi màu, không thêm bớt chi tiết.',
+    'Không có người, khuôn mặt hay bàn tay trong khung hình. Sản phẩm tự chuyển động hoặc máy quay chuyển động.',
+    'Hiệu ứng chỉ gồm ánh sáng, phản chiếu, chuyển động máy quay và môi trường xung quanh; không thể hiện công dụng mà sản phẩm không có.',
+    'Bối cảnh điện ảnh chuyên nghiệp, ánh sáng studio. 4K quality. Khung hình dọc 9:16.',
+    'Không xuất hiện chữ, phụ đề, logo lạ, đường link, mã QR hay watermark trong khung hình.',
+  ],
+};

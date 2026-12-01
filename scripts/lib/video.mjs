@@ -1,0 +1,276 @@
+// A video lives in videos/<yyyy-mm-dd>-<product>-<n>/: script.json (written by Claude), prompts/,
+// clips/, audio/, video.mp4, render.json, check.jpg, thumbnail.png, caption.txt.
+import {existsSync, readFileSync} from 'node:fs';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import config from '../../affiliate.config.mjs';
+import rules from '../../rules.config.mjs';
+import voiceConfig from '../../voice.config.mjs';
+import {getProduct, productDir, productImages} from './products.mjs';
+import {approvedOutfit} from './outfit.mjs';
+import {museAttachments, museWrap} from './muse-prompt.mjs';
+import {phraseTiming} from './speech.mjs';
+import {P, readJson} from './util.mjs';
+
+export function resolveVideoDir(arg) {
+  if (!arg) throw new Error('Cần chỉ định video (videos/<slug> hoặc <slug>)');
+  let dir = arg.endsWith('script.json') ? path.dirname(arg) : arg.replace(/\/+$/, '');
+  if (!existsSync(dir) && existsSync(path.join(P.videos, dir))) dir = path.join(P.videos, dir);
+  if (!existsSync(path.join(dir, 'script.json'))) throw new Error(`Không thấy ${dir}/script.json`);
+  return path.resolve(dir);
+}
+
+export async function loadCharacter(id) {
+  const file = path.join(P.characters, id, 'character.mjs');
+  if (!existsSync(file)) throw new Error(`Không có nhân vật "${id}" (characters/${id}/character.mjs)`);
+  const {default: c} = await import(`${pathToFileURL(file).href}?t=${Date.now()}`);
+  const portrait = ['portrait.jpg', 'portrait.png', 'portrait.jpeg', 'portrait.webp'].map((f) => path.join(P.characters, id, f)).find(existsSync);
+  return {...c, id, portrait};
+}
+
+/** Product-only styles (e.g. 'tvc'): no character in frame, no portrait sent to Flow, no outfit concept. */
+export const isProductOnly = (spec) => (config.productOnlyStyles ?? []).includes(spec?.style);
+
+export async function loadVideo(arg) {
+  const dir = resolveVideoDir(arg);
+  const spec = readJson(path.join(dir, 'script.json'));
+  const product = spec.product ? getProduct(spec.product) : null;
+  const character = spec.character && !isProductOnly(spec) ? await loadCharacter(spec.character) : null;
+  return {
+    dir,
+    slug: path.basename(dir),
+    spec,
+    product,
+    productImage: product ? productImages(product)[0] ?? null : null,
+    character,
+    researchFile: product ? path.join(productDir(product.slug), 'research.md') : null,
+    // Approved clean outfit picture (outfit.mjs), sent to Flow with every clip; null when none.
+    outfitImage: approvedOutfit(dir),
+  };
+}
+
+/** A per-style option of config.styleOptions (e.g. chot_don: clipSeconds, subtitles, ctaArrow…), else `fallback`. */
+export const styleOption = (spec, key, fallback = undefined) => config.styleOptions?.[spec?.style]?.[key] ?? fallback;
+
+/** Burned-in subtitles: script.json `subtitles`, else the style's option, else assemble.subtitles. */
+export const subtitlesOn = (spec) => spec.subtitles ?? styleOption(spec, 'subtitles', config.assemble.subtitles);
+
+/** Cart arrow while the CTA is spoken: script.json `ctaArrow`, else the style's option (off by default). */
+export const ctaArrowOn = (spec) => Boolean(spec.ctaArrow ?? styleOption(spec, 'ctaArrow', false));
+
+/** Cut the silence at the start/end of each clip, timed by the speech check. */
+export const trimsToSpeech = (spec) => Boolean(styleOption(spec, 'trimToSpeech', false));
+
+const num = (v) => (v == null || v === '' ? null : Number(v));
+
+/** Kind of a B-roll source clip (tvc.mjs --kind). HANDS_KINDS show hands / blurred people. */
+export const BROLL_KINDS = {
+  hero: 'sản phẩm một mình, ánh sáng và chuyển động máy quay (không người, không tay)',
+  'hero-khong-gian': 'sản phẩm xoay chậm lơ lửng giữa nền tối như không gian, có đốm sáng li ti, không người, không tay',
+  macro: 'cận cảnh macro từng chi tiết của sản phẩm (nút, khe, ống kính, đường may, bề mặt), máy lướt chậm, không người, không tay',
+  'dong-goi': 'tay đeo găng đặt sản phẩm vào hộp carton, gấp nắp hộp',
+  'cam-sat': 'bàn tay cầm sản phẩm đưa sát máy quay, nhãn sản phẩm rõ nét',
+  'day-chuyen': 'băng chuyền / kệ kho xếp nhiều sản phẩm, nhân viên mờ ở hậu cảnh',
+  'ung-dung': 'sản phẩm đang được dùng đúng công dụng trong nhà thật (chỉ thấy tay hoặc người mờ, không thấy rõ mặt)',
+};
+export const HANDS_KINDS = new Set(['dong-goi', 'cam-sat', 'day-chuyen', 'ung-dung']);
+
+/**
+ * Looks of a sales-host video (style chot_don), rotated across videos so a batch does not look
+ * like one template: pose, host role (picks the outfit concept) and opening shot. The setting and
+ * hook formula are the other two of the five axes lint compares (variety.mjs).
+ */
+export const SALES_AXES = {
+  pose: {
+    dung: 'Nhân vật đứng, khung hình từ đầu gối trở lên, cầm sản phẩm ngang ngực.',
+    'ngoi-ban': 'Nhân vật ngồi sau một chiếc bàn, trước mặt xếp ngay ngắn nhiều hộp / sản phẩm giống hệt sản phẩm tham chiếu, cầm một chiếc lên giới thiệu.',
+  },
+  persona: {
+    'nguoi-mau': 'người mẫu chốt đơn, trang phục ôm dáng nổi bật',
+    'nhan-vien': 'nhân viên kho / xưởng, áo sơ mi trắng gọn gàng (không thẻ tên, không bảng tên, không logo)',
+    'chu-shop': 'chủ shop thân thiện, trang phục thường ngày trẻ trung',
+  },
+  opening: {
+    'trung-canh': '',
+    'can-sat': '2–3 giây đầu: cận mặt nhân vật, nhân vật đưa sản phẩm sát ống kính cho thấy rõ chi tiết, rồi máy lùi dần ra trung cảnh.',
+  },
+};
+
+/**
+ * Footage pasted over the picture of a character video while the character's voice keeps running:
+ * script.json `tvcInserts` [{…}] (several cuts, style chot_don), or the older single `tvcInsert` {…}.
+ * Each cut:
+ *   on        phrase of the dialogue the cut should cover: its real timing is read from `words`
+ *             (audio/dialogue.json, written by dialogue.mjs once the clips exist)
+ *   at        second where the cut starts; used when `on` is absent or cannot be timed yet
+ *   duration  seconds; default = length of the `on` phrase kept within 2–4 s, else 3
+ *   file      source clip, relative to the product folder (default tvc/clip-1.mp4: a product-only
+ *             clip kept with the product, because video folders are deleted after posting)
+ *   from      second where the cut starts in the source clip
+ *   image     a clean product photo instead of a clip (relative to the product folder, e.g.
+ *             images/clean-01.jpg): shown with a slow move, `zoom` in | out | left | right
+ * Returns [] when unset; `at` is null when only `on` is given and it has no timing yet.
+ */
+export function tvcInsertsOf(video, words = null) {
+  const {spec} = video;
+  const list = Array.isArray(spec.tvcInserts) ? spec.tvcInserts : spec.tvcInsert ? [spec.tvcInsert] : [];
+  if (!spec.product) return [];
+  return list.filter(Boolean).map((t, index) => {
+    let at = num(t.at);
+    let duration = num(t.duration);
+    const heard = t.on && words ? phraseTiming(t.on, words) : null;
+    if (heard) {
+      // Cut a breath before the first word and after the last one, so the cuts fall in the pauses.
+      at = Number(Math.max(0, heard.start - 0.1).toFixed(2));
+      duration ??= Number(Math.min(4, Math.max(2, heard.end + 0.1 - at)).toFixed(2));
+    }
+    const image = t.image ? path.resolve(productDir(spec.product), t.image) : null;
+    return {
+      index,
+      source: image ? 'image' : 'clip',
+      file: image ? null : path.resolve(productDir(spec.product), t.file ?? 'tvc/clip-1.mp4'),
+      image,
+      zoom: image ? (['in', 'out', 'left', 'right'].includes(t.zoom) ? t.zoom : 'in') : null,
+      on: t.on ?? null,
+      durationSet: num(t.duration) != null, // false: the length follows the phrase and may shrink to fit the source clip
+      timedBySpeech: Boolean(heard),
+      at,
+      duration: duration ?? 3,
+      from: image ? 0 : num(t.from) ?? 0,
+    };
+  });
+}
+
+/** The first cut of tvcInsertsOf (the single `tvcInsert` of older scripts). */
+export const tvcInsertOf = (video, words = null) => tvcInsertsOf(video, words)[0] ?? null;
+
+/** Whether this video's narration comes from SaydiVoice (vs. the character speaking inside the Flow clip). */
+export const usesVoiceover = (spec) => spec.voiceover?.enabled ?? voiceConfig.voiceoverStyles.includes(spec.style);
+
+/**
+ * Length of each Flow clip: a TVC source draft is one clip of its own (short) duration; some styles
+ * use shorter clips (styleOptions.clipSeconds, e.g. chot_don: 10 s).
+ */
+export const clipSecondsOf = (spec) =>
+  spec?.purpose === 'tvc-source' && Number(spec.duration) > 0
+    ? Number(spec.duration)
+    : styleOption(spec, 'clipSeconds', providerOf(spec) === 'muse' ? config.muse?.clipSeconds ?? 10 : config.clipSeconds);
+
+/** Where this video's clips are made: script.json `provider`, else config.provider ('flow' | 'muse'). */
+export const providerOf = (spec) => spec?.provider ?? config.provider ?? 'flow';
+
+/** Video lengths allowed for the video's provider, and the default one. */
+export const durationsOf = (spec) => (providerOf(spec) === 'muse' ? config.muse?.durations ?? [10, 20, 30] : config.durations);
+export const defaultDurationOf = (spec) => (providerOf(spec) === 'muse' ? config.muse?.duration ?? 30 : config.duration);
+
+export const clipCount = (spec) => Math.max(1, Math.round((spec.duration ?? defaultDurationOf(spec)) / clipSecondsOf(spec)));
+
+const markerRe = /\[[^\]]+\]/g;
+/** Spoken text, in order: voiceover segments (SFX markers removed) or the clips' dialogue. */
+export function spokenLines(spec) {
+  if (usesVoiceover(spec)) return (spec.voiceover?.segments ?? []).map((s) => s.replace(markerRe, '').trim()).filter(Boolean);
+  return (spec.clips ?? []).map((c) => (c.dialogue ?? '').trim()).filter(Boolean);
+}
+
+/**
+ * What stays in the video of a clip's dialogue: with `endAfter`, the lines after that phrase are cut
+ * at assembly (they are still spoken in the Flow clip). null when endAfter is not in the dialogue.
+ */
+export function keptDialogue(clip) {
+  const text = (clip?.dialogue ?? '').trim();
+  if (!clip?.endAfter) return text;
+  const at = text.toLowerCase().indexOf(clip.endAfter.trim().toLowerCase());
+  return at < 0 ? null : text.slice(0, at + clip.endAfter.trim().length);
+}
+
+export const wordCount = (s) => s.split(/\s+/).filter(Boolean).length;
+
+/**
+ * What the character wears in this video: the chosen concept of character.concepts (outfit + hair +
+ * makeup), with `spec.outfit` replacing only the clothes (e.g. wearing the product itself).
+ */
+export function lookOf(spec, character) {
+  const concept = spec.concept ? character?.concepts?.[spec.concept] : null;
+  return {
+    outfit: spec.outfit?.trim() || concept?.outfit || '',
+    hair: spec.hair?.trim() || concept?.hair || '',
+    makeup: concept?.makeup ?? '',
+  };
+}
+
+function characterLine(character) {
+  if (!character) return '';
+  const traits = character.personality?.length ? `; tính cách ${character.personality.slice(0, 3).join(', ')}` : '';
+  const body = character.body ? ` ${character.body.trim().replace(/\.?$/, '.')}` : '';
+  return `${character.appearance.trim().replace(/\.?$/, '.')}${body} Nghề nghiệp: ${character.job}${traits}.`;
+}
+
+function render(template, vars) {
+  return template
+    .replace(/\{\{#(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, key, body) => (vars[key] ? body : ''))
+    .replace(/\{\{(\w+)\}\}/g, (_, key) => vars[key] ?? '');
+}
+
+/**
+ * Builds the Google Flow prompt of every clip from templates/flow-prompt.md, or from
+ * templates/flow-prompt-product.md (no character lines, its own CORE RULES) for product-only styles.
+ */
+/** The prompt of every clip for the video's provider (Flow: templates/flow-prompt.md; Muse: the same brief wrapped for a chat agent). */
+export function buildPrompts(video) {
+  const prompts = buildFlowPrompts(video);
+  if (providerOf(video.spec) !== 'muse') return prompts;
+  const attachments = museAttachments({portrait: isProductOnly(video.spec) ? null : video.character?.portrait, product: video.productImage, outfit: video.outfitImage});
+  return prompts.map((p) => museWrap(p, {seconds: clipSecondsOf(video.spec), attachments, talking: !usesVoiceover(video.spec), gender: video.character?.gender, characterName: video.character?.name}));
+}
+
+function buildFlowPrompts(video) {
+  const {spec, character} = video;
+  const productOnly = isProductOnly(spec);
+  const template = readFileSync(path.join(P.templates, productOnly ? 'flow-prompt-product.md' : 'flow-prompt.md'), 'utf8');
+  const voiceover = usesVoiceover(spec);
+  // A B-roll source clip with hands / blurred people (tvc.mjs --kind) has its own rules.
+  const broll = productOnly && HANDS_KINDS.has(spec.kind);
+  const coreRules = ((broll && rules.coreRulesBroll) || (productOnly && rules.coreRulesProductOnly) || rules.coreRules).map((r, i) => `${i + 1}. ${r}`).join('\n');
+  // Sales-host style: talks from the first frame, fast and without pauses, like a livestream seller.
+  const fastTalk = styleOption(spec, 'fastTalk', false);
+  const total = spec.clips.length;
+  const sameAsBefore = productOnly ? 'cùng sản phẩm, cùng bối cảnh và ánh sáng' : 'cùng nhân vật, cùng trang phục và kiểu tóc, cùng bối cảnh và ánh sáng';
+  return spec.clips.map((clip, i) => {
+    const dialogue = productOnly
+      ? 'Không có lời thoại, không có giọng nói (giọng đọc được lồng sau). Chỉ có tiếng động tự nhiên của cảnh.'
+      : voiceover
+        ? 'Nhân vật không nói, không nhép miệng (giọng đọc được lồng sau). Chỉ có âm thanh môi trường tự nhiên của hành động.'
+        : clip.dialogue
+          ? // Without the closing instruction Flow keeps the mouth busy once the lines run out: it
+            // repeats earlier words as garbled speech until the clip ends.
+            fastTalk
+            ? `Nhân vật nói bằng tiếng Việt, giọng chốt đơn livestream: nhanh, rõ chữ, hào hứng, thân thiện: "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên, nói liền mạch không ngập ngừng, chỉ nói đúng lời thoại này một lần; không lặp lại, không nói thêm câu nào khác; nói hết thì ngừng nói, mỉm cười nhìn máy.`
+            : `Nhân vật nói bằng tiếng Việt (${character?.speakingStyle ?? 'tự nhiên, gần gũi'}): "${clip.dialogue.trim()}" Chỉ nói đúng lời thoại này một lần, nhịp thong thả trải đều suốt clip, có quãng nghỉ ngắn giữa các câu; không lặp lại, không nói thêm câu nào khác; nói hết thì ngừng nói, ngậm miệng mỉm cười.`
+          : 'Không có lời thoại. Chỉ có âm thanh môi trường tự nhiên.';
+    return render(template, {
+      continuity: total > 1 && i > 0 ? `Đây là clip ${i + 1}/${total}, nối tiếp liền mạch clip trước: ${sameAsBefore}.` : '',
+      intro: broll
+        ? `Cảnh quay sản phẩm (B-roll): ${BROLL_KINDS[spec.kind] ?? spec.kind}. Chỉ thấy bàn tay và người mờ ở hậu cảnh, không thấy rõ mặt ai.`
+        : spec.kind && spec.kind !== 'hero'
+          ? `Quảng cáo sản phẩm, không có người: ${BROLL_KINDS[spec.kind] ?? spec.kind}.`
+          : 'Quảng cáo sản phẩm, không có người.',
+      character: characterLine(character),
+      ...((look) => (video.outfitImage
+        // The outfit picture fixes colours and details; the words only name the pieces.
+        ? {...look, outfit: `mặc đúng bộ trang phục trong ảnh tham chiếu bộ đồ kèm theo (giữ nguyên màu sắc, chất liệu, kiểu dáng và chi tiết của từng món): ${look.outfit}`}
+        : look))(lookOf(spec, character)),
+      // The character's presence line describes a standing pose; a seated host (pose ngoi-ban) would get
+      // two contradicting instructions, so the posture words follow the pose.
+      presence: spec.pose === 'ngoi-ban' ? (character?.presence ?? '').replace(/dáng đứng/g, 'dáng ngồi') : character?.presence ?? '',
+      product_visual: spec.productVisual ?? video.product?.visual ?? video.product?.title ?? 'sản phẩm',
+      // chot_don: the opening shot (can-sat) belongs to clip 1, the pose to every clip.
+      hook: i === 0 ? [clip.hook, SALES_AXES.opening[spec.opening] ?? ''].filter(Boolean).join(' ') : '',
+      scene: clip.scene,
+      action: clip.action,
+      setting: [SALES_AXES.pose[spec.pose] ?? '', clip.setting].filter(Boolean).join(' '),
+      camera: clip.camera ?? '',
+      dialogue,
+      core_rules: coreRules,
+    }).trim();
+  });
+}

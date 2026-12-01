@@ -1,0 +1,15 @@
+node_modules/
+.env
+.cache/
+videos/
+products/
+products.json
+lich-dang.json
+lich-dang.md
+hashtag-goi-y.md
+*.tmp
+.DS_Store
+resource/
+characters/*
+plans/*
+*.local.mjs

@@ -1,0 +1,79 @@
+---
+name: lam-video-aff
+description: "Làm một video affiliate cho một sản phẩm TikTok Shop: viết kịch bản (hook mạnh, đúng phong cách, có nhân vật), tạo clip trên Google Flow chạy ngầm và tự xoay tài khoản, video thường để nhân vật nói bằng giọng Google Flow, video motion lồng giọng SaydiVoice, ghép phụ đề và nhạc. Người dùng gọi /lam-video-aff <slug|link> [style] [15|30s] [nhân vật] (Codex: $lam-video-aff …)."
+disable-model-invocation: true
+---
+
+Yêu cầu: $ARGUMENTS
+
+(Nếu dòng trên còn nguyên chữ `$ARGUMENTS`, yêu cầu là phần người dùng viết sau tên lệnh.)
+
+Mặc định lấy từ `affiliate.config.mjs` (thời lượng, style, nhân vật, số biến thể). Người dùng nói khác thì theo người dùng cho lần này, không sửa file cấu hình.
+
+## 1. Sản phẩm
+
+- Người dùng đưa link chưa có trong `products.json`: làm theo [them-link](../them-link/SKILL.md) cho link đó trước.
+- Sản phẩm chưa `researched` (chưa có `products/<slug>/research.md`): làm bước 3 của them-link. **Không viết kịch bản khi chưa tìm hiểu sản phẩm.**
+
+Xong khi có research.md, ảnh sạch (them-link bước 3: thẻ sản phẩm trên ảnh bìa lấy ảnh này) và ảnh tham chiếu (`refImage`).
+
+## 2. Chọn nhân vật, style, hook
+
+- Nhân vật: người dùng chỉ định, hoặc `character` trong config, hoặc `auto` (chọn theo `fitsCategories` của các nhân vật trong `characters/`). Đọc `characters/<id>/character.mjs`: tính cách, sở thích, vóc dáng (`body`), tủ đồ `concepts`, giọng nói. Ngoại hình, vóc dáng và thần thái (`presence`) tự vào prompt, không viết lại trong script.
+- Trang phục: `new-video.mjs` đã chọn sẵn `concept` (kiểu dáng lâu chưa mặc nhất, hợp sản phẩm; docs/kich-ban.md mục 2): giữ nguyên, chỉ đổi khi rõ ràng không hợp sản phẩm / bối cảnh, và lấy ở đầu danh sách cuối `node scripts/lint.mjs --recent` (mỗi kiểu dáng một dòng; cùng concept hoặc cùng kiểu dáng khác màu trong 3 video gần nhất thì lint chặn). Sản phẩm là đồ mặc/đeo thì ghi thêm câu mô tả bộ đồ có chính sản phẩm vào `outfit`.
+- Chạy `node scripts/lint.mjs --recent` xem các video gần đây. Style, hook, kiểu mở đầu tiêu đề, bối cảnh, câu kết, trang phục, concept phải khác các video đó (docs/kich-ban.md mục 2): cùng style 3 video liền thì lint chặn, không làm được video.
+- Style: người dùng chỉ định, hoặc `auto` (chọn theo research.md, khác style của 2 video gần nhất). Thời lượng: 15 (1 clip) hoặc 30 (2 clip).
+- Hook: chọn công thức trong docs/kich-ban.md mục 2, khác các video gần đây và các video trước của cùng sản phẩm.
+- Style `tvc` (chỉ khi người dùng gọi rõ): quảng cáo chỉ quay sản phẩm, không nhân vật, không concept trang phục, lời bình ở `voiceover.segments` (SaydiVoice). Làm theo docs/kich-ban.md mục 7; trước hết kiểm tra `refImage` của sản phẩm là ảnh sạch chỉ có sản phẩm.
+
+## 3. Viết kịch bản
+
+1. `node scripts/new-video.mjs <slug> --style <style> --duration <15|30> --character <id>` tạo thư mục video và in đường dẫn.
+2. Điền `script.json` theo [docs/kich-ban.md](../../../docs/kich-ban.md) mục 4–6 (`thumbnail`: ảnh bìa không có tiêu đề, chỉ khung hình + ảnh và tên sản phẩm; `at` khi muốn chọn khung, `name` khi `shortName` dài quá 6 từ): hook 2 giây đầu, phân cảnh, hành động, bối cảnh, góc máy, lời thoại `clips[].dialogue` để nhân vật nói bằng giọng Google Flow (mọi style trừ motion, để `voiceover.enabled: null`) hoặc `voiceover.segments` (chỉ style motion, SaydiVoice), `claims` có nguồn, `title`, `caption`, `hashtags`. Tất cả bằng tiếng Việt. `productVisual` lấy từ `visual` của sản phẩm.
+3. `node scripts/lint.mjs <video>`: sửa đến khi hết `✖`. Cân nhắc cả `⚠`. Đọc lại `prompts/clip-N.txt` xem prompt có hợp lý không.
+
+Xong khi lint qua.
+
+## 4. Tạo video
+
+```bash
+node scripts/make.mjs <video>
+```
+
+Lệnh này lint lại, tạo clip trên Google Flow (trong Chrome profile riêng `auto` do script tự mở headless, không hiện cửa sổ, rồi tự tắt, không có popup nào cần bấm; chọn tài khoản còn nhiều credit nhất theo bộ nhớ, đọc lại credit trước/sau mỗi clip, hết credit hoặc lỗi thì sang tài khoản khác), lồng giọng nếu style motion, rồi ghép `video.mp4`. Mỗi clip mất vài phút, nên chạy nền (`run_in_background`) và chờ thông báo.
+
+- Mỗi lần chỉ chạy **một** lệnh `make.mjs`/`flow.mjs` cho nhiều video (`make.mjs <v1> <v2> …`), không chạy song song nhiều lệnh. Lệnh sau tự chờ (`⏳ Lượt chạy khác … đang dùng Chrome`) cho tới khi lệnh trước xong.
+- `⚠ lời thoại: …` (bước soát lời thoại nghe thấy nhân vật nói lặp, thiếu câu hoặc nói khác kịch bản, kèm giây): video vẫn ghép xong nhưng bị chặn lên lịch. Báo người dùng lỗi gì ở giây nào và hỏi tạo lại clip (`node scripts/make.mjs <video> --force-clips`, tốn credit) hay chấp nhận; không tự tạo lại khi chưa được đồng ý.
+- `needs_login` / `chưa đăng nhập Google`: profile `auto` chưa có tài khoản đó. Báo người dùng chạy `node scripts/flow.mjs login`, đăng nhập các tài khoản Google trong cửa sổ hiện ra rồi đóng cửa sổ. Không tự đăng nhập.
+- `Hết tài khoản Google Flow dùng được`: chạy `node scripts/flow.mjs accounts`, báo người dùng tài khoản nào hết credit (kèm giờ reset) hoặc cần đăng nhập (`/tai-khoan-flow`). Trước một lô lớn nên chạy `flow.mjs accounts` để biết còn khoảng bao nhiêu clip.
+- `Google Flow từ chối prompt`: sửa mô tả cảnh cho an toàn hơn (bớt bạo lực, thân thể, thương hiệu khác), lint, rồi chạy lại. Clip đã có không bị tạo lại.
+- Lỗi SaydiVoice refresh: báo người dùng lấy refresh token mới trong Studio dán vào `.env`.
+- Lời đọc quá dài: rút ngắn `voiceover.segments`, rồi `node scripts/make.mjs <video> --skip-flow` (không tốn credit Flow).
+
+### Chọn nguồn clip: Flow hay Muse
+
+Mặc định Google Flow (clip 15 giây, theo credit từng tài khoản). Người dùng muốn **Muse** (muse.ai): tạo video bằng `node scripts/new-video.mjs <slug> --provider muse …` (hoặc ghi `"provider": "muse"` vào script.json), rồi làm tiếp như bình thường (`lint`, `make.mjs`). Khác Flow:
+- Clip Muse dài **10 giây**, video 10/20/30 giây (`--duration`), mỗi clip 18–32 từ lời thoại; Muse nói tiếng Việt khớp môi như Flow.
+- Chưa đăng nhập Muse (`chưa đăng nhập` / `needs_login`): báo người dùng chạy `node scripts/muse.mjs login`, tự đăng nhập rồi đóng cửa sổ. Không dùng `MUSE_PASSWORD` trong `.env`, không nhập mật khẩu hay mã hộ.
+- Muse không báo credit: lỗi `limit` thì dừng và báo người dùng, không thử vòng quanh. Muse hỏi lại thì script tự trả lời "tạo ngay" tối đa 2 lần.
+- Soát `check.jpg` kỹ hơn: khuôn mặt có giống ảnh chân dung không (Muse hay làm trẻ hơn), có chữ hay logo lạ trên sản phẩm không.
+- Style chỉ quay sản phẩm (`tvc`) và clip B-roll vẫn dùng Flow.
+
+## 5. Soát
+
+Xem `check.jpg` (6 khung hình) và `thumbnail.jpg`:
+
+- mặt nhân vật giống ảnh chân dung; màu tóc, tóc mái giống ảnh, kiểu buộc tóc đúng concept
+- trang phục đúng concept (hoặc `outfit`), vóc dáng đúng `body` của nhân vật (đúng như mô tả trong character.mjs)
+- Flow có làm đủ cảnh hook không (hay bỏ qua, vào thẳng cảnh nói): hook quan trọng mà thiếu thì viết bớt hành động rồi tạo lại clip
+- sản phẩm giống ảnh tham chiếu
+- không có chữ lạ, logo hay link do Flow vẽ
+- logo kênh (`assets/logo.png`) che kín ngôi sao Gemini góc dưới phải; Flow đổi vị trí ngôi sao thì chỉnh `assemble.logo` (x, y, size) trong `affiliate.config.mjs`
+- phụ đề không che mặt hay sản phẩm
+- ảnh bìa: khung hình rõ mặt và sản phẩm, không nhắm mắt; tiêu đề và tên sản phẩm đọc được, không che mặt, ảnh sản phẩm đúng sản phẩm; logo nhỏ che kín ngôi sao Gemini. Mẫu và màu ảnh bìa tự xoay vòng cho khác các video gần đây (`render.json` → `thumbnail`). Chưa đẹp thì sửa `thumbnail` trong script.json (đổi `at`, `name`, hoặc chọn `layout`/`palette`) rồi `node scripts/assemble.mjs <video> --thumbnail-only` (không ghép lại video, giữ mẫu cũ); thêm `--new-look` để máy chọn mẫu/màu khác
+
+Clip hỏng thì `node scripts/flow.mjs render <video> --clip N --force` rồi `node scripts/make.mjs <video> --skip-flow`.
+
+## 6. Báo lại và dọn
+
+Báo: đường dẫn video, thời lượng, style, nhân vật, hook, tài khoản Flow đã dùng (`flow.json`), số ký tự SaydiVoice đã dùng. Gợi ý `/dang-video` để lên lịch. Chạy `npm run cleanup` để chắc chắn không còn Chrome hay thư mục tạm sót lại.
