@@ -97,6 +97,7 @@ main(async () => {
       theme: 'affiliate',
       title: 'TODO: tiêu đề ≤100 ký tự (YouTube)',
       hookFormula: 'TODO',
+      hookText: 'TODO: dòng chữ to hiện 2–3 giây đầu, ≤ 8 từ, *…* tô vàng (cùng ý với câu nói đầu, đọc là hiểu khi tắt tiếng)',
       ...(salesHost
         ? {
             offerFormula: 'TODO: cách kể giá / ưu đãi (thang giá, so với thứ quen thuộc, quà kèm, freeship, chỉ hôm nay)',

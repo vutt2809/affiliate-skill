@@ -53,6 +53,29 @@ function lintTvcSource(video) {
 }
 
 /** Returns {errors: string[], warnings: string[]}. */
+/**
+ * Warnings about a weak hook: a greeting before the point, a first sentence that is too long or has no pull
+ * (question, number, warning, contrast), and the big hookText line (missing, too long). Pure: spoken = spokenLines(spec).
+ */
+export function hookIssues(spec, spoken) {
+  const cfg = rules.hook ?? {};
+  const out = [];
+  const first = (spoken[0] ?? '').trim();
+  if (first) {
+    const folded = fold(first);
+    const opener = (cfg.weakOpeners ?? []).find((w) => folded.startsWith(fold(w)));
+    if (opener) out.push(`Hook yếu: câu đầu mở bằng lời chào "${opener}": vào thẳng điều khiến người xem dừng lại (con số, câu hỏi, cảnh báo), chào để sau`);
+    const sentence = first.split(/(?<=[.!?…])\s+/)[0];
+    if (wordCount(sentence) > (cfg.maxWords ?? 12)) out.push(`Hook dài: câu đầu ${wordCount(sentence)} từ (nên ≤ ${cfg.maxWords ?? 12}), cắt cho nhanh`);
+    const pull = /[?!]|\d/.test(sentence) || (cfg.triggers ?? []).some((t) => ` ${fold(sentence)} `.includes(` ${fold(t)} `)) || /\b(hai|ba|bốn|sáu|bảy|tám|chín|mười|trăm|nghìn|nửa)\b/i.test(sentence);
+    if (!opener && !pull) out.push('Hook thiếu lực kéo: câu đầu chưa có câu hỏi, con số, lời cảnh báo hay mâu thuẫn; thử mở bằng kết quả, nỗi đau cụ thể hoặc một con số');
+  }
+  const text = (spec.hookText ?? '').trim();
+  if (!text || /^TODO/i.test(text)) out.push('Thiếu hookText: dòng chữ to hiện 2–3 giây đầu (≤ 8 từ, *…* tô vàng), người lướt tắt tiếng sẽ đọc nó trước');
+  else if (wordCount(text.replace(/\*/g, '')) > (cfg.maxHookTextWords ?? 8)) out.push(`hookText dài ${wordCount(text.replace(/\*/g, ''))} từ (nên ≤ ${cfg.maxHookTextWords ?? 8})`);
+  return out;
+}
+
 export function lintVideo(video) {
   if (isTvcSource(video.spec)) return lintTvcSource(video);
   const errors = [];
@@ -169,6 +192,7 @@ export function lintVideo(video) {
     ['productVisual', spec.productVisual ?? ''],
     ['title', spec.title ?? ''],
     ['caption', spec.caption ?? ''],
+    ['hookText', /^TODO/i.test(spec.hookText ?? '') ? '' : spec.hookText ?? ''],
     ...(spec.hashtags ?? []).map((t) => ['hashtag', t]),
   ];
 
@@ -253,10 +277,13 @@ export function lintVideo(video) {
   if (usesVoiceover(spec)) pace('Lời đọc SaydiVoice', wordCount(spoken.join(' ')), spec.duration || config.duration, rules.wordsPerSecond, '');
   else {
     for (const [i, c] of (spec.clips ?? []).entries()) {
-      const range = rules.flowDialogueWordsPerSecondByStyle?.[spec.style] ?? rules.flowDialogueWordsPerSecond ?? [1.8, 3.2];
+      const range = rules.flowDialogueWordsPerSecondByStyle?.[spec.style] ?? rules.flowDialogueWordsPerSecondByProvider?.[providerOf(spec)] ?? rules.flowDialogueWordsPerSecond ?? [1.8, 3.2];
       pace(`Lời thoại clip ${i + 1} (giọng Flow)`, wordCount(c.dialogue ?? ''), clipSecondsOf(spec), range, ': Flow sẽ nói vội hoặc cắt câu');
     }
   }
+
+  // Hook: the first sentence decides whether the viewer stays (docs/kich-ban.md, "Hook mạnh").
+  warnings.push(...hookIssues(spec, spoken));
 
   // Variants of the same product must differ (hook, style+concept+outfit+setting), or platforms treat them
   // as duplicates and viewers see the same video twice. Hook formulas: varietyIssues below.

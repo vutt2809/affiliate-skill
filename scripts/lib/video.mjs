@@ -219,8 +219,9 @@ function render(template, vars) {
 export function buildPrompts(video) {
   const prompts = buildFlowPrompts(video);
   if (providerOf(video.spec) !== 'muse') return prompts;
-  const attachments = museAttachments({portrait: isProductOnly(video.spec) ? null : video.character?.portrait, product: video.productImage, outfit: video.outfitImage});
-  return prompts.map((p) => museWrap(p, {seconds: clipSecondsOf(video.spec), attachments, talking: !usesVoiceover(video.spec), gender: video.character?.gender, characterName: video.character?.name}));
+  const base = {portrait: isProductOnly(video.spec) ? null : video.character?.portrait, product: video.productImage, outfit: video.outfitImage};
+  // Clips after the first also get the last frame of the clip before them (renderVideoMuse attaches the real file).
+  return prompts.map((p, i) => museWrap(p, {seconds: clipSecondsOf(video.spec), attachments: museAttachments({...base, previous: i > 0 ? 'khung-hinh-cuoi-clip-truoc' : null}), talking: !usesVoiceover(video.spec), gender: video.character?.gender, characterName: video.character?.name, index: i + 1, total: prompts.length}));
 }
 
 function buildFlowPrompts(video) {

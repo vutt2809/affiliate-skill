@@ -231,6 +231,9 @@ const config = {
     trimTail: 0.3,
     // Ảnh bìa mẫu cũ (the-san-pham, tieu-de-lon, bong-thoai, truoc-sau) có hiện giá lấy từ trang sản
     // phẩm không (giá < 1.000₫ coi là lỗi, tự ẩn). Mẫu gọn không có giá.
+    // Dòng chữ hook to ở đầu video (script.json `hookText`, ≤ 8 từ, *…* tô vàng): hiện bấy nhiêu giây đầu, ở độ cao y
+    // (tỉ lệ chiều cao khung). Người lướt thường tắt tiếng, dòng này là thứ giữ họ lại. `hookBanner: false` để tắt.
+    hookBanner: {seconds: 2.8, y: 0.11},
     thumbnailPrice: true,
     // Mẫu ảnh bìa tự xoay vòng để ảnh bìa các video cạnh nhau không giống một khuôn (TikTok phạt
     // "video trùng lặp" 16/11/2026). Mẫu gọn (từ 22/11/2026): khung hình + tên sản phẩm ở dưới + logo

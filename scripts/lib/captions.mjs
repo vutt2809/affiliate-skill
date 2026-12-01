@@ -80,3 +80,32 @@ export async function renderCaptionImages(captions, dir) {
     await browser.close();
   }
 }
+
+/**
+ * The hook line shown big at the top for the first seconds (script.json `hookText`): most people scroll with
+ * the sound off, so the first line must be readable at a glance. `*…*` marks the words painted yellow.
+ * Returns {file, width, height}.
+ */
+export async function renderHookBanner(text, dir) {
+  const width = Math.round(config.output.width * 0.9);
+  const browser = await chromium.launch({executablePath: findChrome(), headless: true});
+  try {
+    const page = await browser.newPage({viewport: {width, height: 700}, deviceScaleFactor: 1});
+    await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
+      html,body{margin:0;background:transparent}
+      #w{width:${width}px;text-align:center}
+      #c{display:inline-block;max-width:${width}px;padding:14px 26px;text-align:center;
+         font:900 88px/1.12 '${config.assemble.subtitleFont}', 'Arial Black', sans-serif;color:#fff;text-transform:uppercase;
+         text-shadow:${outline(7)}}
+      #c b{color:#ffe14d}
+    </style></head><body><div id="w"><div id="c"></div></div></body></html>`);
+    const html = esc(text).replace(/\*([^*]+)\*/g, '<b>$1</b>');
+    await page.evaluate((h) => (document.getElementById('c').innerHTML = h), html);
+    const box = await page.locator('#c').boundingBox();
+    const file = path.join(dir, 'hook-banner.png');
+    await page.locator('#c').screenshot({path: file, omitBackground: true});
+    return {file, width: Math.round(box.width), height: Math.round(box.height)};
+  } finally {
+    await browser.close();
+  }
+}

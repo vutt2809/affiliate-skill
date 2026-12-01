@@ -10,7 +10,7 @@
 import {existsSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import config from '../affiliate.config.mjs';
-import {renderCaptionImages, timeChunks} from './lib/captions.mjs';
+import {renderCaptionImages, renderHookBanner, timeChunks} from './lib/captions.mjs';
 import {duration, ffmpeg, probe} from './lib/media.mjs';
 import {cleanPhotos, imageSize, isPortrait} from './lib/product-images.mjs';
 import {productDir, productImages} from './lib/products.mjs';
@@ -347,6 +347,10 @@ export async function assemble(arg) {
   if (usesVoiceover(spec) && (!voiceJson || !existsSync(voiceFile))) throw new Error('Thiếu audio/voice.mp3 (chạy voice.mjs)');
   const music = pickMusic(spec, seed);
   const captions = subtitlesOn(spec) ? await renderCaptionImages(timeChunks(subtitleSegments(video, voiceJson, dialogue, plan.map)), tmp) : [];
+  // Hook line big on top for the first seconds (script.json hookText; assemble.hookBanner in the config; hookBanner: false turns it off).
+  const bannerCfg = config.assemble.hookBanner;
+  const hookText = bannerCfg === false || /^TODO/i.test(spec.hookText ?? '') ? '' : (spec.hookText ?? '').trim();
+  const banner = hookText ? {...(await renderHookBanner(hookText, tmp)), seconds: Math.min(total, bannerCfg?.seconds ?? 2.8), y: Math.round(H * (bannerCfg?.y ?? 0.17))} : null;
 
   const inputs = norm.flatMap((f) => ['-i', f]);
   let idx = norm.length;
@@ -363,6 +367,8 @@ export async function assemble(arg) {
   for (const x of inserts) inputs.push('-i', x.video), idx++;
   const ctaIdx = cta ? idx : null;
   if (cta) inputs.push('-i', cta.images.button.file, '-i', cta.images.arrow.file), (idx += 2);
+  const bannerIdx = banner ? idx++ : null;
+  if (banner) inputs.push('-i', banner.file);
 
   const f = [];
   if (trim) {
@@ -412,6 +418,10 @@ export async function assemble(arg) {
     // The arrow bounces (about 1.6 times a second) above the button.
     f.push(`[vcb][${ctaIdx + 1}:v]overlay=x=${arrowX}:y='${cta.y}-26*abs(sin(2*PI*1.6*t))':enable='${on}'[vca]`);
     last = 'vca';
+  }
+  if (banner) {
+    f.push(`[${last}][${bannerIdx}:v]overlay=x=(W-w)/2:y=${banner.y}:enable='between(t,0,${banner.seconds})'[vhb]`);
+    last = 'vhb';
   }
   captions.forEach((c, i) => {
     const y = Math.round(H * 0.70 - c.height / 2);

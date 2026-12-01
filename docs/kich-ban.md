@@ -52,17 +52,62 @@ Phân loại luôn ảnh sản phẩm (`node scripts/links.mjs images <slug>`, r
 - **Lỗi, không làm video:** cùng style với cả 2 video liền trước (thành 3 video liền một style); cùng concept trang phục với một trong 3 video gần nhất (`variety.conceptBlock`); cùng kiểu dáng khác màu (`family`, vd hai bộ `tre-vai-om-*`) với một trong 3 video gần nhất (`variety.familyBlock`).
 - **Cảnh báo, nên sửa:** trùng công thức hook (3 video gần nhất), trùng kiểu mở đầu tiêu đề như "Soi kỹ…", "POV:…", "Đừng…", "Hết…" (4 video), bối cảnh clip 1 gần giống (4 video), câu kết giống hệt (3 video, đổi cách nói CTA), trang phục giống hệt (3 video), cùng concept trang phục hoặc cùng kiểu dáng (10 video).
 
-**Hook (2 giây đầu)** chọn 1 công thức, mỗi biến thể của cùng sản phẩm dùng công thức khác nhau:
-1. KẾT QUẢ trước (cảnh đã dùng xong), sau đó lùi lại kể vì sao
-2. CÂU HỎI chạm đúng nỗi khó chịu cụ thể
-3. HÀNH ĐỘNG hoặc ÂM THANH bất ngờ, chưa nói gì trong 1 giây đầu
-4. Câu CẢNH BÁO / PHỦ ĐỊNH ngắn khiến người xem dừng lại
-5. POV: người xem chính là nhân vật
-6. SO SÁNH trực quan ngay khung đầu (cái cũ vs sản phẩm)
-
 Gắn với nhân vật: dùng tính cách, sở thích và bối cảnh trong `characters/<id>/character.mjs`. Ví dụ nhân vật là một người vui tính, yêu gia đình, thích đồ gọn đẹp: tình huống đời thường như dọn nhà cuối tuần, chuẩn bị quà cho bố mẹ, góc làm việc sau giờ tan ca. Cài câu cửa miệng (`catchphrases`) của nhân vật vào lời thoại cho có dấu ấn riêng.
 
 **Trang phục**: mỗi video chọn một concept trong `concepts` của `characters/<id>/character.mjs` và ghi khoá vào `concept`. Concept là trọn bộ: trang phục, kiểu tóc, trang điểm. `new-video.mjs` tự chọn sẵn concept: kiểu dáng lâu chưa mặc nhất, hợp sản phẩm (so `fits` với tên và ngành hàng), mỗi video trong một lần chạy một kiểu dáng; giữ nguyên trừ khi rõ ràng không hợp sản phẩm / bối cảnh / vai, đổi thì lấy ở đầu danh sách `node scripts/lint.mjs --recent` (mỗi kiểu dáng một dòng, lâu chưa mặc nhất trước). Concept cùng `family` là một kiểu may nhiều màu (`tre-vai-om-*` 17 màu, `tweed-hai-day-*` 11 màu): người xem thấy là một bộ, nên máy xoay vòng theo kiểu dáng; cùng concept hoặc cùng kiểu dáng trong 3 video gần nhất thì lint chặn, trong 10 video thì cảnh báo. Thêm một kiểu nhiều màu thì đặt cùng `family` cho các màu. Tủ đồ của nhân vật chia nhóm công sở, buổi tối, dạo phố, thể thao, ở nhà, du lịch, và theo `outfitStyle` (phong cách, bảng màu, thứ cần tránh). Hướng chung: xinh đẹp, sexy nhẹ mà vẫn sang (ôm dáng, mỗi bộ một điểm gợi cảm: vai, eo hoặc chân), không hở hang vì Flow chặn prompt gợi cảm và TikTok hạn chế đề xuất. Sản phẩm là đồ mặc/đeo thì vẫn chọn concept (lấy tóc + trang điểm) và ghi câu mô tả bộ đồ có chính sản phẩm vào `outfit`; `outfit` chỉ thay phần quần áo. Thần thái chung (`presence`: ánh mắt, nụ cười, dáng, ánh sáng, khung hình khoe trọn bộ đồ) tự thêm vào mọi prompt.
+
+## 2b. Hook mạnh (giây 0–2): người lướt có dừng lại không?
+
+Người xem quyết định ở **1–2 giây đầu**, thường đang tắt tiếng. Hook gồm 3 thứ phải khớp nhau: **hình khung đầu**, **câu nói đầu tiên**, **dòng chữ to `hookText`** (hiện 2,8 giây đầu).
+
+Quy tắc cứng (lint cảnh báo khi vi phạm, `hookIssues` trong scripts/lib/lint.mjs):
+1. **Nói ngay từ khung hình đầu**, vào thẳng điều gây tò mò. Không chào ("anh em ơi", "xin chào", "hôm nay mình review…"): chào để sau, hoặc xen vào giữa câu.
+2. **Câu đầu ≤ 12 từ** và có ít nhất một **lực kéo**: một con số/giá cụ thể, một câu hỏi chạm nỗi đau, một lời cảnh báo/phủ định ("đừng…", "sai lầm…"), một mâu thuẫn ("rẻ vậy mà…"), hoặc một lời hứa nhỏ có thật ("xem 10 giây là hiểu").
+3. **`hookText` ≤ 8 từ**, đọc một mình vẫn hiểu, *…* tô vàng cụm quan trọng nhất. Cùng ý với câu nói đầu nhưng khác chữ (không lặp y nguyên).
+4. **Khung hình đầu phải có chuyển động hoặc sản phẩm** (tay đưa sản phẩm sát ống kính, cận mặt, đồ vật rơi/đổ): không mở bằng cảnh tĩnh, không mở bằng lời chào mỉm cười.
+
+**Công thức hook** (chọn 1, mỗi biến thể của cùng sản phẩm dùng công thức khác nhau). Ví dụ viết cho Vũ Kay:
+| # | Công thức | Câu nói đầu (ví dụ) | `hookText` |
+|---|---|---|---|
+| 1 | KẾT QUẢ trước | "Bàn làm việc của mình, từ ba ổ chen nhau thành bốn ổ có công tắc riêng." | `Bàn gọn trong *10 giây*` |
+| 2 | CON SỐ / GIÁ gây sốc | "Chưa tới bốn chục nghìn mà có bốn ổ cắm và hai cổng USB?" | `Chưa tới *40 nghìn*?` |
+| 3 | NỖI ĐAU cụ thể (câu hỏi) | "Cây mới thay chậu mà héo đọt thì sao?" | `Cây héo đọt? *Làm gì?*` |
+| 4 | CẢNH BÁO / PHỦ ĐỊNH | "Đừng thay chậu cho cây khi chưa làm bước này." | `Đừng thay chậu *vội*` |
+| 5 | HÀNH ĐỘNG hoặc ÂM THANH bất ngờ | (khung đầu: tay đổ bột vào nước, nói luôn) "Nhìn cái này đổ vào nước…" | `Nhìn *kỹ* nhé` |
+| 6 | SO SÁNH trực quan | "Bên trái gói cũ, bên phải gói này, khác ở đâu?" | `Khác ở *đâu*?` |
+| 7 | TÒ MÒ (mở vòng, đóng ở clip sau) | "Có một chi tiết trên cái ổ cắm này ít ai để ý." | `Chi tiết *ít ai để ý*` |
+| 8 | POV: người xem là nhân vật | "Bạn vừa thay chậu xong, sáng hôm sau cây rũ hết lá." | `POV: *cây rũ lá*` |
+
+Hook yếu hay gặp, tránh: lời chào dài, "Hôm nay mình giới thiệu…", đọc tên sản phẩm ngay câu đầu, khoe tính năng chung chung ("chất lượng cao, tiện lợi"), câu đầu không có gì để tò mò. **Tự thử:** che hình, chỉ đọc `hookText` + câu đầu: nếu mình lướt qua được thì viết lại.
+
+Hook vẫn phải đúng sự thật (chỉ nói điều có trong `claims`) và qua lint (không từ cấm, không link).
+
+## 2c. Giữ chân người xem: nhịp cho video 20–30 giây
+
+Khung cho video 20 giây (2 clip × 10 giây); video 30 giây thêm một nhịp "bằng chứng" ở giữa:
+| Giây | Việc | Ghi chú |
+|---|---|---|
+| 0–2 | **Hook** (mục 2b) | câu ≤ 12 từ, `hookText` hiện |
+| 2–7 | **Vấn đề → sản phẩm vào cảnh** | một cảnh đời thường cụ thể, sản phẩm cầm lên trong tay |
+| 7–10 | **Mở vòng cuối clip 1** | câu nói dở hoặc câu hỏi chưa trả lời, tay đang làm dở một động tác ("…và cái làm mình bất ngờ nhất là…") |
+| 10–16 | **Bằng chứng / "aha"** | cảnh cận sản phẩm đang dùng, một chi tiết có trong `claims` kèm con số |
+| 16–20 | **Giá + CTA** | một lần nhắc giá, một lần nhắc giỏ hàng, câu dứt khoát |
+
+- **Đổi góc máy hoặc động tác sau mỗi 3–4 giây** (trung cảnh → cận cảnh → tay chỉ), không để nhân vật đứng yên nói cả clip. Mô tả trong `action` theo từng khoảng giây ("0–3 giây…, 3–7 giây…").
+- **Câu ngắn, nhịp nhanh, một ý mỗi câu.** Cắt mọi chữ không mang thông tin. Số viết bằng chữ.
+- **Cảm xúc thật đúng chỗ** (ngạc nhiên khi nói giá, hào hứng khi cho xem chi tiết): ghi vào `action`.
+- **Một lời hứa nhỏ ở đầu, trả lời ở cuối**: câu hỏi hook được trả lời ở clip 2.
+- Cuối video không kết kiểu chào tạm biệt: câu cuối là CTA giỏ hàng, rồi dứt.
+
+## 2d. Nối hai clip liền mạch (clip 1 → clip 2)
+
+Mỗi clip do một lần tạo riêng, nên chỗ nối dễ lộ: đổi bối cảnh, ánh sáng, trang phục, tư thế. Cách làm:
+1. **Một bối cảnh, copy nguyên văn `setting` sang mọi clip** (cùng ánh sáng, cùng đồ vật trên bàn); chỉ đổi góc máy trong `camera`.
+2. **Clip 1 kết thúc giữa chừng**: nhân vật đang nói dở hoặc đang làm dở một động tác ở giây 8–10; **clip 2 mở đầu bằng đúng động tác/câu đó** ("0–2 giây: tiếp tục xoay chiếc ổ cắm đang cầm…"). Câu cuối clip 1 là vế đầu, câu đầu clip 2 là vế sau.
+3. **Cùng trang phục (`concept`), kiểu tóc, vị trí sản phẩm** giữa các clip. Không viết "chuyển sang", "cắt cảnh".
+4. **Nói gần hết clip**: lời thoại 26–36 từ mỗi clip 10 giây (Muse nói ~3 từ/giây) để không có quãng lặng ở chỗ nối.
+5. **Với Muse, máy tự làm phần khó nhất**: khung hình cuối của clip trước được đính kèm cho clip sau kèm lệnh "mở đầu bằng đúng khung hình này, diễn tiếp như một cú máy liên tục" (`clips/last-frame-N.jpg`). Vì vậy phải tạo clip theo thứ tự 1, 2, 3 (clip sau cần clip trước); `make.mjs` đã làm đúng thứ tự.
+6. Soát `check.jpg` ở khung giữa video (giây ~10): nhân vật, trang phục, bối cảnh, ánh sáng có khớp hai bên chỗ nối không. Lệch thì tạo lại **clip sau** (`flow.mjs render <video> --clip 2 --force` hoặc `make.mjs … --force-clips`), không tạo lại clip trước.
 
 ## 3. Cấu trúc thời gian
 
@@ -84,6 +129,7 @@ Gắn với nhân vật: dùng tính cách, sở thích và bối cảnh trong `
   "theme": "affiliate",
   "title": "Góc đồ nghề gọn gàng sau giờ code",   // ≤100 ký tự, dùng làm tiêu đề YouTube
   "hookFormula": "câu hỏi chạm nỗi đau",
+  "hookText": "Bàn gọn trong *10 giây*",     // dòng chữ to hiện ~3 giây đầu: ≤ 8 từ, *…* tô vàng (mục 2b)
   "concept": "tre-vai-thanh-lich",          // khoá trong character.concepts: trang phục + kiểu tóc + trang điểm
   "outfit": "",                             // để trống = đồ của concept; ghi câu mô tả khi nhân vật mặc chính sản phẩm
   "productVisual": "Hộp đựng đồ nghề Kapusi Japan màu cam phối đen, 3 khay phân tầng",

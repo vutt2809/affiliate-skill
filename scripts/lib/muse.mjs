@@ -118,6 +118,13 @@ async function downloadBlob(page, index) {
   return Buffer.from(b64, 'base64');
 }
 
+/** The last frame of a clip → jpg: the next clip is asked to continue from it (seamless join). */
+export function extractLastFrame(clipFile, outFile) {
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-sseof', '-0.12', '-i', clipFile, '-frames:v', '1', '-q:v', '2', outFile]);
+  if (!existsSync(outFile)) throw new MuseError('error', `Không lấy được khung hình cuối của ${path.basename(clipFile)}`);
+  return outFile;
+}
+
 export function probeVideo(file) {
   try {
     const out = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration', '-of', 'json', file], {encoding: 'utf8'});
@@ -227,13 +234,20 @@ export async function renderVideoMuse(video, prompts, {clip, force = false, visi
       console.log(`• clip ${n}: đã có, bỏ qua (--force để tạo lại)`);
       continue;
     }
+    // Clip 2, 3…: the last frame of the clip before is attached, so the new clip carries on from it.
+    let clipImages = images;
+    if (n > 1) {
+      const before = path.join(clipsDir, `clip-${n - 1}.mp4`);
+      if (!existsSync(before)) throw new Error(`Clip ${n} nối tiếp clip ${n - 1}: tạo clip ${n - 1} trước (thiếu ${path.relative(video.dir, before)})`);
+      clipImages = {...images, previous: extractLastFrame(before, path.join(clipsDir, `last-frame-${n - 1}.jpg`))};
+    }
     const rest = cfg().restSecondsBetweenJobs * 1000 - (Date.now() - lastEnd);
     if (lastEnd && rest > 0) await sleep(rest);
     let done = false;
     for (let attempt = 1; attempt <= cfg().maxAttempts && !done; attempt++) {
       console.log(`→ clip ${n}/${prompts.length}: Muse${attempt > 1 ? ` (lần ${attempt})` : ''}`);
       try {
-        const r = await renderMuseClip({prompt, images, outFile, order: n, mode, debugDir: video.dir});
+        const r = await renderMuseClip({prompt, images: clipImages, outFile, order: n, mode, debugDir: video.dir});
         lastEnd = Date.now();
         const vertical = r.height / r.width >= 1.5;
         if (!vertical && attempt < cfg().maxAttempts) {

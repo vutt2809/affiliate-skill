@@ -68,6 +68,18 @@ export default {
   // Riêng từng style (thay cho dòng trên). chot_don: người dẫn chốt đơn nói nhanh như livestream
   // (video mẫu ~4,7 từ/giây), clip 10 giây khoảng 32–45 từ. Chỉnh lại sau khi thử thật trên Flow.
   flowDialogueWordsPerSecondByStyle: {chot_don: [3.2, 4.5]},
+  // Riêng từng nguồn clip (khi style không có mức riêng): Muse nói khoảng 3 từ/giây trong clip 10 giây
+  // (26–36 từ mỗi clip là vừa, nói gần hết clip nên chỗ nối giữa hai clip không có quãng lặng).
+  flowDialogueWordsPerSecondByProvider: {muse: [2.6, 3.6]},
+
+  // Hook (câu nói đầu tiên của video): lint cảnh báo hook yếu. Lời chào/mào đầu làm người xem lướt đi.
+  hook: {
+    maxWords: 12, // câu đầu dài hơn bấy nhiêu từ thì cảnh báo
+    maxHookTextWords: 8, // dòng chữ hook hiện to ở đầu video
+    weakOpeners: ['anh em ơi', 'xin chào', 'chào mọi người', 'chào các bạn', 'các bạn ơi', 'mọi người ơi', 'hôm nay mình', 'hôm nay em', 'mình xin giới thiệu', 'giới thiệu với', 'hello'],
+    // Câu đầu cần ít nhất một "lực kéo": câu hỏi, con số, lời cảnh báo/phủ định, mâu thuẫn, tò mò.
+    triggers: ['đừng', 'sai lầm', 'thay vì', 'chưa tới', 'bí mật', 'không ngờ', 'ai cũng', 'tại sao', 'vì sao', 'bao giờ', 'có bao giờ', 'thử', 'quên', 'cẩn thận', 'ngừng', 'dừng lại', 'khoan'],
+  },
 
   // Kể giá lùi dần ("không phải 500 đâu, không phải 400… mỗi tài khoản thấy một mức giá khác nhau"):
   // lint so các con số trong lời thoại với giá trên trang (meta.json / products.json).

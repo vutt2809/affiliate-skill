@@ -30,9 +30,16 @@ Xong khi có research.md, ảnh sạch (them-link bước 3: thẻ sản phẩm 
 
 1. `node scripts/new-video.mjs <slug> --style <style> --duration <15|30> --character <id>` tạo thư mục video và in đường dẫn.
 2. Điền `script.json` theo [docs/kich-ban.md](../../../docs/kich-ban.md) mục 4–6 (`thumbnail`: ảnh bìa không có tiêu đề, chỉ khung hình + ảnh và tên sản phẩm; `at` khi muốn chọn khung, `name` khi `shortName` dài quá 6 từ): hook 2 giây đầu, phân cảnh, hành động, bối cảnh, góc máy, lời thoại `clips[].dialogue` để nhân vật nói bằng giọng Google Flow (mọi style trừ motion, để `voiceover.enabled: null`) hoặc `voiceover.segments` (chỉ style motion, SaydiVoice), `claims` có nguồn, `title`, `caption`, `hashtags`. Tất cả bằng tiếng Việt. `productVisual` lấy từ `visual` của sản phẩm.
-3. `node scripts/lint.mjs <video>`: sửa đến khi hết `✖`. Cân nhắc cả `⚠`. Đọc lại `prompts/clip-N.txt` xem prompt có hợp lý không.
+3. `node scripts/lint.mjs <video>`: sửa đến khi hết `✖`. Cân nhắc cả `⚠`, nhất là các cảnh báo "Hook yếu / thiếu lực kéo / thiếu hookText". Đọc lại `prompts/clip-N.txt` xem prompt có hợp lý không.
 
-Xong khi lint qua.
+### Hook, nhịp và chỗ nối (đọc [docs/kich-ban.md](../../../docs/kich-ban.md) mục 2b, 2c, 2d trước khi viết)
+
+Viết kịch bản theo 3 điều này, không chỉ cho qua lint:
+- **Hook:** câu nói đầu ≤ 12 từ, vào thẳng (con số/giá, câu hỏi nỗi đau, cảnh báo, mâu thuẫn), **không mở bằng lời chào**; ghi `hookText` ≤ 8 từ (dòng chữ to hiện ~3 giây đầu, `*…*` tô vàng). Chọn công thức khác các video gần đây (`lint.mjs --recent`). Tự thử: che hình, chỉ đọc `hookText` + câu đầu, nếu mình lướt qua được thì viết lại.
+- **Nhịp:** mỗi clip chia `action` theo 3–4 giây một nhịp (đổi góc máy hoặc động tác), có cảm xúc thật đúng chỗ; clip 1 kết thúc ở một câu/động tác **đang dở** (mở vòng), clip 2 trả lời và đi tới giá + CTA.
+- **Chỗ nối:** copy nguyên văn `setting` sang mọi clip, cùng `concept`; clip 2 mở bằng đúng động tác dở của clip 1; lời thoại 26–36 từ mỗi clip 10 giây (Muse) để nói gần hết clip. Muse tự đính kèm khung hình cuối của clip trước cho clip sau.
+
+Xong khi lint qua và 3 điều trên đã đúng.
 
 ## 4. Tạo video
 
@@ -61,7 +68,7 @@ Mặc định Google Flow (clip 15 giây, theo credit từng tài khoản). Ngư
 
 ## 5. Soát
 
-Xem `check.jpg` (6 khung hình) và `thumbnail.jpg`:
+Xem `check.jpg` (6 khung hình) và `thumbnail.jpg`. Với video 2 clip, nhìn **kỹ khung ở giữa video (giây ~10, chỗ nối)**: nhân vật, trang phục, bối cảnh, ánh sáng có khớp hai bên không; lệch nhiều thì tạo lại **clip sau** (`make.mjs <video> --force-clips` tạo lại cả hai, hoặc `flow.mjs render <video> --clip 2 --force`). Khung đầu có dòng chữ hook to chưa, câu đầu có vào thẳng không:
 
 - mặt nhân vật giống ảnh chân dung; màu tóc, tóc mái giống ảnh, kiểu buộc tóc đúng concept
 - trang phục đúng concept (hoặc `outfit`), vóc dáng đúng `body` của nhân vật (đúng như mô tả trong character.mjs)
