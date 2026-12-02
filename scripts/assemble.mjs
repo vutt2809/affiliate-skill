@@ -41,12 +41,17 @@ function pickMusic(spec, seed) {
   return {file: path.join(dir, file), credit: credits[file] ?? null};
 }
 
-/** Channel logo from config.assemble.logo, placed over the Gemini sparkle Flow stamps on every clip. */
-function channelLogo() {
-  const logo = config.assemble.logo;
+/**
+ * Logo placed over the Gemini sparkle Flow stamps on every clip. Each character brings its own (`logo` in
+ * character.mjs: a path, or {file, size, x, y}); config.assemble.logo is the default for videos without a
+ * character or a character without a logo, and gives the size / position the character's logo does not set.
+ */
+export function channelLogo(character = null) {
+  const own = character?.logo;
+  const logo = {...(config.assemble.logo ?? {}), ...(typeof own === 'string' ? {file: own} : own ?? {})};
   if (!logo?.file) return null;
   const file = path.resolve(ROOT, expandHome(logo.file));
-  if (!existsSync(file)) throw new Error(`Không thấy logo ${logo.file} (assemble.logo trong affiliate.config.mjs)`);
+  if (!existsSync(file)) throw new Error(`Không thấy logo ${logo.file} (${own ? `characters/${character.id}/character.mjs` : 'assemble.logo trong affiliate.config.mjs'})`);
   // x, y are the CENTRE (where the sparkle is); the video overlay and the cover both convert to top-left.
   return {file, size: logo.size ?? 240, x: logo.x ?? 900, y: logo.y ?? 1740};
 }
@@ -126,13 +131,13 @@ async function makeThumbnail(video, clipFiles, tmp, {fresh = false} = {}) {
     font: config.assemble.subtitleFont,
     layout: look.layout,
     palette: look.palette,
-    // renderThumbnail takes the logo's top-left corner; channelLogo() gives its centre. Clean
+    // renderThumbnail takes the logo's top-left corner; channelLogo(video.character) gives its centre. Clean
     // layouts use a smaller logo, still centred on Flow's Gemini sparkle so it hides it.
     logo: ((l) => {
       if (!l) return null;
       const size = LAYOUTS[look.layout]?.logoSize ?? l.size;
       return {...l, size, x: Math.round(l.x - size / 2), y: Math.round(l.y - size / 2)};
-    })(channelLogo()),
+    })(channelLogo(video.character)),
     // Product photo: products.json `cardImage`, else the first photo marked clean in images.json, else
     // the Flow reference image (which may be cropped/masked for Flow and look odd on the cover).
     productImage: product ? coverPhoto(product) : null,
@@ -341,7 +346,11 @@ export async function assemble(arg) {
   // character's voice keeps running underneath. They end before the cart arrow shows up.
   const inserts = await prepareInserts(video, dialogue?.words, plan, total, tmp, cta?.timedBySpeech ? cta.windows : []);
 
-  // 2. Inputs for the final pass.
+  // 2. Cover image + inputs for the final pass. Generating thumbnail.jpg first lets us stamp it
+  // onto the opening frames (0..coverIntroSeconds) of video.mp4 so TikTok (including Inbox Drafts,
+  // which ignore cover API fields) picks up thumbnail.jpg automatically at t = 0.0s.
+  const cover = await makeThumbnail(video, norm, tmp);
+  const coverSec = Math.max(0, Number(config.assemble.thumbnail?.coverIntroSeconds ?? 0));
   const voiceFile = path.join(dir, 'audio', 'voice.mp3');
   const voiceJson = usesVoiceover(spec) ? readJson(path.join(dir, 'audio', 'voice.json')) : null;
   if (usesVoiceover(spec) && (!voiceJson || !existsSync(voiceFile))) throw new Error('Thiếu audio/voice.mp3 (chạy voice.mjs)');
@@ -360,7 +369,7 @@ export async function assemble(arg) {
   if (music) inputs.push('-stream_loop', '-1', '-i', music.file);
   const capStart = idx;
   for (const c of captions) inputs.push('-i', c.file), idx++;
-  const logo = channelLogo();
+  const logo = channelLogo(video.character);
   const logoIdx = logo ? idx++ : null;
   if (logo) inputs.push('-i', logo.file);
   const insertStart = idx;
@@ -369,6 +378,8 @@ export async function assemble(arg) {
   if (cta) inputs.push('-i', cta.images.button.file, '-i', cta.images.arrow.file), (idx += 2);
   const bannerIdx = banner ? idx++ : null;
   if (banner) inputs.push('-i', banner.file);
+  const coverIdx = coverSec > 0 && existsSync(cover.out) ? idx++ : null;
+  if (coverIdx != null) inputs.push('-i', cover.out);
 
   const f = [];
   if (trim) {
@@ -382,7 +393,9 @@ export async function assemble(arg) {
   } else {
     f.push(`${norm.map((_, i) => `[${i}:v][${i}:a]`).join('')}concat=n=${norm.length}:v=1:a=1[cv][ca]`);
   }
-  f.push(`[cv]trim=0:${total},setpts=PTS-STARTPTS[v0]`);
+  // Opening punch effect: quick bright flash (0.22s right after the cover frame) so the video grabs attention immediately.
+  const t0 = coverSec;
+  f.push(`[cv]trim=0:${total},setpts=PTS-STARTPTS,eq=brightness='0.28*between(t,${t0},${t0 + 0.22})*max(0,1-(t-${t0})/0.22)':contrast='1+0.12*between(t,${t0},${t0 + 0.22})*max(0,1-(t-${t0})/0.22)':eval=frame[v0]`);
   const flowVol = voiceJson ? config.assemble.flowAudioUnderVoice : 1;
   f.push(`[ca]atrim=0:${total},asetpts=PTS-STARTPTS,volume=${flowVol}[fa]`);
   const mix = ['[fa]'];
@@ -420,7 +433,10 @@ export async function assemble(arg) {
     last = 'vca';
   }
   if (banner) {
-    f.push(`[${last}][${bannerIdx}:v]overlay=x=(W-w)/2:y=${banner.y}:enable='between(t,0,${banner.seconds})'[vhb]`);
+    // Slide-in + bounce pop effect right after the cover frame so the hook banner lands with energy.
+    const dt = `max(0,t-${coverSec})`;
+    const bannerY = `${banner.y}-140*pow(max(0,1-${dt}/0.26),2)-18*sin(PI*min(1,max(0,(${dt}-0.26)/0.16)))`;
+    f.push(`[${last}][${bannerIdx}:v]overlay=x=(W-w)/2:y='${bannerY}':enable='between(t,${coverSec},${Math.min(total, coverSec + banner.seconds)})'[vhb]`);
     last = 'vhb';
   }
   captions.forEach((c, i) => {
@@ -428,6 +444,11 @@ export async function assemble(arg) {
     f.push(`[${last}][${capStart + i}:v]overlay=x=(W-w)/2:y=${y}:enable='between(t,${c.start},${c.end})'[vc${i}]`);
     last = `vc${i}`;
   });
+  if (coverIdx != null) {
+    // Stamp thumbnail.jpg on top for the first ~0.1s (3 frames at 30fps) so t=0.0s is always the cover.
+    f.push(`[${last}][${coverIdx}:v]overlay=x=0:y=0:enable='between(t,0,${coverSec})'[vcov]`);
+    last = 'vcov';
+  }
 
   const out = path.join(dir, 'video.mp4');
   await ffmpeg([
@@ -441,8 +462,7 @@ export async function assemble(arg) {
     out,
   ], {label: 'ghép video'});
 
-  // 3. Cover, contact sheet for review, render info, caption text.
-  const cover = await makeThumbnail(video, norm, tmp);
+  // 3. Contact sheet for review, render info, caption text.
   await ffmpeg(['-i', out, '-vf', `fps=6/${total},scale=360:-1,tile=3x2`, '-frames:v', '1', '-q:v', '4', path.join(dir, 'check.jpg')], {label: 'ảnh soát'});
   const finalDur = await duration(out);
   const [minSec, maxSec] = styleOption(spec, 'seconds', []) ?? [];
@@ -482,6 +502,7 @@ export async function assemble(arg) {
     logo ? 'logo' : '',
     inserts.length ? `${inserts.length} đoạn chèn` : '',
     cta ? `mũi tên giỏ hàng ${cta.windows.map((w) => `${w.start}–${w.end}s`).join(', ')}` : '',
+    coverIdx != null ? `ảnh bìa đầu video (${coverSec}s)` : '',
     trim ? `cắt gọn từ ${n * len}s` : '',
   ].filter(Boolean);
   console.log(`✔ ${video.slug}: video.mp4 ${finalDur.toFixed(1)}s ${W}x${H} · ${extras.join(' · ')}`);

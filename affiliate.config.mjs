@@ -158,7 +158,7 @@ const config = {
   // Mỗi video ghi `provider` trong script.json (node scripts/new-video.mjs … --provider muse);
   // video cũ không ghi thì theo dòng dưới.
   // ---------------------------------------------------------------------------
-  provider: 'flow',
+  provider: 'muse',
 
   // MUSE: trợ lý chat, không có API: script mở https://muse.ai/thread/new trong Chrome profile `auto`,
   // đính kèm ảnh nhân vật / sản phẩm / bộ đồ, gửi prompt, chờ video rồi tải về. Đăng nhập 1 lần:
@@ -219,13 +219,13 @@ const config = {
     subtitleFont: 'Arial',
     // Logo kênh dán đè lên logo Gemini (ngôi sao 4 cánh góc dưới phải) mà Google Flow in vào clip.
     // x, y: tâm logo theo pixel của khung xuất (1080x1920); size: cạnh logo. null để tắt.
-    // Logo kênh Vũ Kay Khám Phá (assets/logo.png, PNG nền trong suốt, vuông). Cần tắt thì đặt logo: null
-    // (khi đó ngôi sao Gemini của Flow vẫn lộ ở góc dưới phải).
-    logo: {file: 'assets/logo.png', size: 240, x: 900, y: 1740},
-    // Mũi tên chỉ giỏ hàng (styleOptions.ctaArrow): nút "Giỏ hàng" góc dưới trái và mũi tên đỏ nảy
-    // phía trên, hiện trong câu nói có "giỏ hàng". x, y: góc trên trái của cả khối (pixel khung 1080x1920);
-    // label: chữ trên nút; minSeconds: hiện ít nhất bấy nhiêu giây.
-    ctaArrow: {x: 40, y: 1230, label: 'Giỏ hàng', minSeconds: 2.5},
+    // Logo kênh mặc định (mỗi nhân vật tự mang logo riêng trong character.mjs: vukay → assets/logo-nam.png,
+    // be-heo → assets/logo-nu.png; dòng dưới dùng làm kích thước/vị trí chung và logo mặc định khi video không có nhân vật).
+    logo: {file: 'assets/logo-nam.png', size: 240, x: 900, y: 1740},
+    // Mũi tên chỉ giỏ hàng (bật mặc định cho mọi video affiliate; script.json `ctaArrow: false` để tắt):
+    // nút "Giỏ hàng" góc dưới trái và mũi tên đỏ nảy phía trên, hiện trong câu nói có "giỏ hàng" (hoặc 3 giây cuối).
+    // x, y: góc trên trái của cả khối (pixel khung 1080x1920); label: chữ trên nút; minSeconds: hiện ít nhất bấy nhiêu giây.
+    ctaArrow: {enabled: true, x: 40, y: 1230, label: 'Giỏ hàng', minSeconds: 3},
     // Cắt gọn theo lời nói (styleOptions.trimToSpeech): giữ bấy nhiêu giây trước từ đầu và sau từ cuối mỗi clip.
     trimLead: 0.15,
     trimTail: 0.3,
@@ -242,8 +242,11 @@ const config = {
     // thẻ sản phẩm), 'tieu-de-lon', 'san-pham-lon', 'bong-thoai', 'truoc-sau' (ảnh chia đôi trước/sau).
     // avoidRecent: mẫu khác bấy nhiêu video gần nhất, bộ màu khác bấy nhiêu video gần nhất.
     thumbnail: {
-      layouts: ['gon', 'gon-dai'],
+      layouts: ['noi-bat', 'poster-review', 'the-san-pham'],
       avoidRecent: {layout: 1, palette: 3},
+      // Chèn thumbnail.jpg vào đầu file video.mp4 (giây; 0.1s = 3 khung hình ở 30fps) để TikTok
+      // (kể cả chế độ nháp draft: true) tự lấy đúng ảnh bìa ở mốc 0.0s. Đặt 0 để tắt.
+      coverIntroSeconds: 0.1,
     },
   },
 

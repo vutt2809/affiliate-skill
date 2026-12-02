@@ -49,7 +49,8 @@ test('chot_don: 3 clips of 10 s, no subtitles, cart arrow, trimmed to speech', (
   assert.equal(subtitlesOn(spec), false);
   assert.equal(subtitlesOn({...spec, subtitles: true}), true);
   assert.equal(ctaArrowOn(spec), true);
-  assert.equal(ctaArrowOn({style: 'drama'}), false);
+  assert.equal(ctaArrowOn({style: 'drama'}), true);
+  assert.equal(ctaArrowOn({style: 'drama', ctaArrow: false}), false);
   assert.equal(trimsToSpeech(spec), true);
   assert.equal(clipSecondsOf({style: 'drama'}), 15); // other styles unchanged
   assert.equal(trimsToSpeech({style: 'drama'}), false);

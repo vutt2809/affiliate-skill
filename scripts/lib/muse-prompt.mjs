@@ -20,7 +20,7 @@ export function museAttachments(images = {}) {
  * body: the Flow-style prompt of one clip (buildPrompts). talking: the character speaks in the clip
  * (otherwise a voice-over is added later). Returns the one message sent to Muse.
  */
-export function museWrap(body, {seconds = 10, attachments = [], talking = true, gender = 'nam', characterName = '', index = 1, total = 1} = {}) {
+export function museWrap(body, {seconds = 10, attachments = [], talking = true, gender = 'nam', characterName = '', voiceStyle = '', delivery = '', index = 1, total = 1} = {}) {
   const lines = [
     `Tạo video DỌC đúng tỉ lệ 9:16 (khung hình dọc 720x1280 trở lên, không phải ngang), dài ${seconds} giây, quay liền một cảnh, chất lượng điện ảnh. Không hỏi lại, tạo ngay.`,
   ];
@@ -30,10 +30,11 @@ export function museWrap(body, {seconds = 10, attachments = [], talking = true, 
   const portraitAt = attachments.findIndex((a) => a.key === 'portrait');
   if (portraitAt >= 0) lines.push(`Khuôn mặt, kính, kiểu tóc và độ tuổi của nhân vật phải giống hệt ảnh ${portraitAt + 1} (không trẻ hơn, không đổi kiểu tóc).`);
   lines.push(talking
-    ? `Nhân vật nói trực tiếp bằng tiếng Việt, khẩu hình khớp đúng lời thoại, giọng ${/^n[ữu]/i.test(gender) ? 'nữ' : 'nam'} trẻ tự nhiên, rõ chữ.`
+    ? `Nhân vật nói trực tiếp bằng tiếng Việt, khẩu hình khớp đúng lời thoại, ${voiceStyle || `giọng ${/^n[ữu]/i.test(gender) ? 'nữ' : 'nam'} trẻ tự nhiên`}, rõ chữ.`
     : 'Nhân vật không nói; chỉ có âm thanh môi trường tự nhiên.');
   // Energy and joins: what makes the video hold the viewer (docs/kich-ban.md, mục "Giữ chân người xem").
-  if (talking) lines.push('Nhân vật bắt đầu nói NGAY từ khung hình đầu tiên (không im lặng, không chào hỏi trước), nhịp nhanh, năng lượng cao, biểu cảm rõ (ngạc nhiên, hào hứng đúng lúc), đổi góc máy hoặc động tác sau mỗi 3 đến 4 giây, không đứng yên một chỗ nói.');
+  // `delivery` (character.mjs) sets the character's own manner: a funny guy talks fast, a gentle woman softly.
+  if (talking) lines.push(`Nhân vật bắt đầu nói NGAY từ khung hình đầu tiên (không im lặng, không chào hỏi trước), ${delivery || 'nhịp nhanh, năng lượng cao, biểu cảm rõ (ngạc nhiên, hào hứng đúng lúc), đổi góc máy hoặc động tác sau mỗi 3 đến 4 giây, không đứng yên một chỗ nói'}.`);
   if (index < total) lines.push('Clip KẾT THÚC khi nhân vật đang nói dở hoặc đang làm dở một động tác (không chào tạm biệt, không chốt hạ, không dừng im lặng ở cuối), để clip sau nối tiếp liền mạch.');
   else if (total > 1) lines.push('Đây là clip cuối: nhân vật nói câu chốt dứt khoát và mỉm cười ở giây cuối.');
   // The Flow prompt starts with its own header line; the rest is the brief itself.

@@ -10,6 +10,6 @@ hashtag-goi-y.md
 *.tmp
 .DS_Store
 resource/
-characters/*
+characters/*/body-reference.*
 plans/*
 *.local.mjs

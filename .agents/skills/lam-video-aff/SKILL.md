@@ -19,7 +19,10 @@ Xong khi có research.md, ảnh sạch (them-link bước 3: thẻ sản phẩm 
 
 ## 2. Chọn nhân vật, style, hook
 
-- Nhân vật: người dùng chỉ định, hoặc `character` trong config, hoặc `auto` (chọn theo `fitsCategories` của các nhân vật trong `characters/`). Đọc `characters/<id>/character.mjs`: tính cách, sở thích, vóc dáng (`body`), tủ đồ `concepts`, giọng nói. Ngoại hình, vóc dáng và thần thái (`presence`) tự vào prompt, không viết lại trong script.
+- Nhân vật: người dùng chỉ định (`--character vukay|be-heo|nam|nữ`), hoặc `character` trong config, hoặc `auto` (chọn theo `fitsCategories` của các nhân vật trong `characters/`). Hiện có 2 nhân vật với **logo riêng tự động gắn** khi ghép video & ảnh bìa:
+  - **Nam — Vũ Kay (`vukay`, logo `assets/logo-nam.png`):** đẹp trai, vui nhộn, tếu táo, năng lượng cao.
+  - **Nữ — Bé Heo (`be-heo`, logo `assets/logo-nu.png`):** nhẹ nhàng, ngọt ngào, quyến rũ, trang phục ôm dáng hơi sexy một điểm (vai/eo/chân) nhưng sang và kín đáo qua lọc Muse/TikTok.
+  Đọc `characters/<id>/character.mjs`: tính cách, sở thích, vóc dáng (`body`), thần thái (`presence`), tủ đồ `concepts`, giọng nói (`voiceStyle`, `delivery`). Ngoại hình, vóc dáng và thần thái tự vào prompt, không viết lại trong script.
 - Trang phục: `new-video.mjs` đã chọn sẵn `concept` (kiểu dáng lâu chưa mặc nhất, hợp sản phẩm; docs/kich-ban.md mục 2): giữ nguyên, chỉ đổi khi rõ ràng không hợp sản phẩm / bối cảnh, và lấy ở đầu danh sách cuối `node scripts/lint.mjs --recent` (mỗi kiểu dáng một dòng; cùng concept hoặc cùng kiểu dáng khác màu trong 3 video gần nhất thì lint chặn). Sản phẩm là đồ mặc/đeo thì ghi thêm câu mô tả bộ đồ có chính sản phẩm vào `outfit`.
 - Chạy `node scripts/lint.mjs --recent` xem các video gần đây. Style, hook, kiểu mở đầu tiêu đề, bối cảnh, câu kết, trang phục, concept phải khác các video đó (docs/kich-ban.md mục 2): cùng style 3 video liền thì lint chặn, không làm được video.
 - Style: người dùng chỉ định, hoặc `auto` (chọn theo research.md, khác style của 2 video gần nhất). Thời lượng: 15 (1 clip) hoặc 30 (2 clip).
@@ -29,14 +32,14 @@ Xong khi có research.md, ảnh sạch (them-link bước 3: thẻ sản phẩm 
 ## 3. Viết kịch bản
 
 1. `node scripts/new-video.mjs <slug> --style <style> --duration <15|30> --character <id>` tạo thư mục video và in đường dẫn.
-2. Điền `script.json` theo [docs/kich-ban.md](../../../docs/kich-ban.md) mục 4–6 (`thumbnail`: ảnh bìa không có tiêu đề, chỉ khung hình + ảnh và tên sản phẩm; `at` khi muốn chọn khung, `name` khi `shortName` dài quá 6 từ): hook 2 giây đầu, phân cảnh, hành động, bối cảnh, góc máy, lời thoại `clips[].dialogue` để nhân vật nói bằng giọng Google Flow (mọi style trừ motion, để `voiceover.enabled: null`) hoặc `voiceover.segments` (chỉ style motion, SaydiVoice), `claims` có nguồn, `title`, `caption`, `hashtags`. Tất cả bằng tiếng Việt. `productVisual` lấy từ `visual` của sản phẩm.
+2. Điền `script.json` theo [docs/kich-ban.md](../../../docs/kich-ban.md) mục 4–6 (`thumbnail`: luôn chọn mẫu nổi bật có tiêu đề lớn `tieu-de-lon` / `the-san-pham` / `san-pham-lon`, điền `headline` ngắn gọn gây dừng lướt với `*…*` tô màu nhấn, `badge` 2–3 từ gây chú ý như `"ĐANG ƯU ĐÃI"` / `"XEM NGAY"`, `points` nếu dùng `the-san-pham`, `at` chọn khung mặt + sản phẩm ấn tượng nhất, `name` khi `shortName` dài quá 6 từ): hook 2 giây đầu thật ấn tượng, phân cảnh, hành động, bối cảnh, góc máy, lời thoại `clips[].dialogue` để nhân vật nói bằng giọng Google Flow/Muse (mọi style trừ motion, để `voiceover.enabled: null`) hoặc `voiceover.segments` (chỉ style motion, SaydiVoice), `ctaArrow: true` (mũi tên đỏ nảy chỉ vào giỏ hàng cuối clip), `claims` có nguồn, `title`, `caption`, `hashtags`. Tất cả bằng tiếng Việt. `productVisual` lấy từ `visual` của sản phẩm.
 3. `node scripts/lint.mjs <video>`: sửa đến khi hết `✖`. Cân nhắc cả `⚠`, nhất là các cảnh báo "Hook yếu / thiếu lực kéo / thiếu hookText". Đọc lại `prompts/clip-N.txt` xem prompt có hợp lý không.
 
 ### Hook, nhịp và chỗ nối (đọc [docs/kich-ban.md](../../../docs/kich-ban.md) mục 2b, 2c, 2d trước khi viết)
 
 Viết kịch bản theo 3 điều này, không chỉ cho qua lint:
-- **Hook:** câu nói đầu ≤ 12 từ, vào thẳng (con số/giá, câu hỏi nỗi đau, cảnh báo, mâu thuẫn), **không mở bằng lời chào**; ghi `hookText` ≤ 8 từ (dòng chữ to hiện ~3 giây đầu, `*…*` tô vàng). Chọn công thức khác các video gần đây (`lint.mjs --recent`). Tự thử: che hình, chỉ đọc `hookText` + câu đầu, nếu mình lướt qua được thì viết lại.
-- **Nhịp:** mỗi clip chia `action` theo 3–4 giây một nhịp (đổi góc máy hoặc động tác), có cảm xúc thật đúng chỗ; clip 1 kết thúc ở một câu/động tác **đang dở** (mở vòng), clip 2 trả lời và đi tới giá + CTA.
+- **Hook mở đầu cực ấn tượng:** câu nói đầu ≤ 12 từ, vào thẳng nỗi đau/con số/cảnh báo/mâu thuẫn, **không mở bằng lời chào**; khung hình 0–2 giây phải có tương phản thị giác mạnh hoặc hành động gây chú ý ngay (bật sáng trong tối, đưa sản phẩm sát ống kính, thao tác thử trực tiếp kèm biểu cảm bất ngờ rõ rệt); ghi `hookText` ≤ 8 từ (dòng chữ to hiện ~3 giây đầu, `*…*` tô vàng). Chọn công thức khác các video gần đây (`lint.mjs --recent`). Tự thử: che hình, chỉ đọc `hookText` + câu đầu, nếu mình lướt qua được thì viết lại.
+- **Nhịp & Chốt đơn cuối clip:** mỗi clip chia `action` theo 3–4 giây một nhịp (đổi góc máy hoặc động tác), có cảm xúc thật đúng chỗ; clip 1 kết thúc ở một câu/động tác **đang dở** (mở vòng), clip 2 trả lời và đi tới CTA. **Cuối clip luôn bật mũi tên chỉ giỏ hàng (`ctaArrow: true`)**, nhân vật chỉ tay xuống góc dưới trái và câu kết kêu gọi bấm vào giỏ hàng để mua ngay khi đang có ưu đãi (vd: *"Bấm vào giỏ hàng góc trái mua ngay khi đang có ưu đãi nha!"*).
 - **Chỗ nối:** copy nguyên văn `setting` sang mọi clip, cùng `concept`; clip 2 mở bằng đúng động tác dở của clip 1; lời thoại 26–36 từ mỗi clip 10 giây (Muse) để nói gần hết clip. Muse tự đính kèm khung hình cuối của clip trước cho clip sau.
 
 Xong khi lint qua và 3 điều trên đã đúng.

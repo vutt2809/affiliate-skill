@@ -1,6 +1,6 @@
 // A video lives in videos/<yyyy-mm-dd>-<product>-<n>/: script.json (written by Claude), prompts/,
 // clips/, audio/, video.mp4, render.json, check.jpg, thumbnail.png, caption.txt.
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import config from '../../affiliate.config.mjs';
@@ -20,9 +20,29 @@ export function resolveVideoDir(arg) {
   return path.resolve(dir);
 }
 
-export async function loadCharacter(id) {
+const plain = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * The folder id of a character from whatever the user called it: the id (`be-heo`), the name (`Bé Heo`), or any of
+ * the `aliases` in character.mjs ("nữ", "nam"…), ignoring accents and case. null when nothing matches.
+ */
+export async function resolveCharacterId(input) {
+  if (!input || !existsSync(P.characters)) return null;
+  if (existsSync(path.join(P.characters, input, 'character.mjs'))) return input;
+  const want = plain(input);
+  for (const dir of readdirSync(P.characters)) {
+    const file = path.join(P.characters, dir, 'character.mjs');
+    if (!existsSync(file)) continue;
+    const {default: c} = await import(`${pathToFileURL(file).href}?t=${Date.now()}`);
+    if ([dir, c.id, c.name, ...(c.aliases ?? [])].some((n) => plain(n) === want)) return dir;
+  }
+  return null;
+}
+
+export async function loadCharacter(input) {
+  const id = await resolveCharacterId(input);
+  if (!id) throw new Error(`Không có nhân vật "${input}" (characters/${input}/character.mjs)`);
   const file = path.join(P.characters, id, 'character.mjs');
-  if (!existsSync(file)) throw new Error(`Không có nhân vật "${id}" (characters/${id}/character.mjs)`);
   const {default: c} = await import(`${pathToFileURL(file).href}?t=${Date.now()}`);
   const portrait = ['portrait.jpg', 'portrait.png', 'portrait.jpeg', 'portrait.webp'].map((f) => path.join(P.characters, id, f)).find(existsSync);
   return {...c, id, portrait};
@@ -55,8 +75,8 @@ export const styleOption = (spec, key, fallback = undefined) => config.styleOpti
 /** Burned-in subtitles: script.json `subtitles`, else the style's option, else assemble.subtitles. */
 export const subtitlesOn = (spec) => spec.subtitles ?? styleOption(spec, 'subtitles', config.assemble.subtitles);
 
-/** Cart arrow while the CTA is spoken: script.json `ctaArrow`, else the style's option (off by default). */
-export const ctaArrowOn = (spec) => Boolean(spec.ctaArrow ?? styleOption(spec, 'ctaArrow', false));
+/** Cart arrow while the CTA is spoken: script.json `ctaArrow`, else the style's option, else assemble.ctaArrow.enabled. */
+export const ctaArrowOn = (spec) => Boolean(spec.ctaArrow ?? styleOption(spec, 'ctaArrow', config.assemble.ctaArrow?.enabled ?? false));
 
 /** Cut the silence at the start/end of each clip, timed by the speech check. */
 export const trimsToSpeech = (spec) => Boolean(styleOption(spec, 'trimToSpeech', false));
@@ -221,7 +241,7 @@ export function buildPrompts(video) {
   if (providerOf(video.spec) !== 'muse') return prompts;
   const base = {portrait: isProductOnly(video.spec) ? null : video.character?.portrait, product: video.productImage, outfit: video.outfitImage};
   // Clips after the first also get the last frame of the clip before them (renderVideoMuse attaches the real file).
-  return prompts.map((p, i) => museWrap(p, {seconds: clipSecondsOf(video.spec), attachments: museAttachments({...base, previous: i > 0 ? 'khung-hinh-cuoi-clip-truoc' : null}), talking: !usesVoiceover(video.spec), gender: video.character?.gender, characterName: video.character?.name, index: i + 1, total: prompts.length}));
+  return prompts.map((p, i) => museWrap(p, {seconds: clipSecondsOf(video.spec), attachments: museAttachments({...base, previous: i > 0 ? 'khung-hinh-cuoi-clip-truoc' : null}), talking: !usesVoiceover(video.spec), gender: video.character?.gender, characterName: video.character?.name, voiceStyle: video.character?.voiceStyle, delivery: video.character?.delivery, index: i + 1, total: prompts.length}));
 }
 
 function buildFlowPrompts(video) {

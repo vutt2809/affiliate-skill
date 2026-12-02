@@ -93,11 +93,14 @@ export async function renderHookBanner(text, dir) {
     const page = await browser.newPage({viewport: {width, height: 700}, deviceScaleFactor: 1});
     await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
       html,body{margin:0;background:transparent}
-      #w{width:${width}px;text-align:center}
-      #c{display:inline-block;max-width:${width}px;padding:14px 26px;text-align:center;
-         font:900 88px/1.12 '${config.assemble.subtitleFont}', 'Arial Black', sans-serif;color:#fff;text-transform:uppercase;
-         text-shadow:${outline(7)}}
-      #c b{color:#ffe14d}
+      #w{width:${width}px;text-align:center;padding:24px 0}
+      #c{display:inline-block;max-width:${width - 32}px;padding:18px 34px;text-align:center;
+         background:linear-gradient(135deg,rgba(15,17,26,.88),rgba(30,22,42,.82));
+         border:5px solid #ffe14d;border-radius:28px;transform:rotate(-1.5deg);
+         box-shadow:0 14px 36px rgba(0,0,0,.65),0 0 28px rgba(255,225,77,.42);
+         font:900 78px/1.12 '${config.assemble.subtitleFont}', 'Arial Black', sans-serif;color:#fff;text-transform:uppercase;
+         text-shadow:${outline(6)}}
+      #c b{color:#ffe14d;text-shadow:${outline(6)},0 0 18px rgba(255,225,77,.65)}
     </style></head><body><div id="w"><div id="c"></div></div></body></html>`);
     const html = esc(text).replace(/\*([^*]+)\*/g, '<b>$1</b>');
     await page.evaluate((h) => (document.getElementById('c').innerHTML = h), html);

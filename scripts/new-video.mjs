@@ -15,7 +15,7 @@ import {cleanPhotos, imageSize, isPortrait} from './lib/product-images.mjs';
 import {tvcClips} from './lib/tvc.mjs';
 import {pickConcept, wardrobeRotation} from './lib/variety.mjs';
 import rules from '../rules.config.mjs';
-import {SALES_AXES, clipSecondsOf, defaultDurationOf, durationsOf, isProductOnly, providerOf, styleOption} from './lib/video.mjs';
+import {SALES_AXES, clipSecondsOf, defaultDurationOf, durationsOf, isProductOnly, providerOf, resolveCharacterId, styleOption} from './lib/video.mjs';
 
 /**
  * Draft cuts for a sales-host video: two scene images (free) and one B-roll clip of the product,
@@ -43,8 +43,9 @@ main(async () => {
   const forProvider = {style, provider};
   const duration = Number(flags.duration ?? (styleOption({style}, 'clipSeconds') ? 30 : defaultDurationOf(forProvider)));
   if (!durationsOf(forProvider).includes(duration)) throw new Error(`--duration phải là ${durationsOf(forProvider).join(' hoặc ')} khi provider là ${provider}`);
-  const character = flags.character ?? (config.character === 'auto' ? null : config.character);
-  if (character && !existsSync(path.join(P.characters, character))) throw new Error(`Không có nhân vật ${character}`);
+  const rawChar = flags.character ?? (config.character === 'auto' ? null : config.character);
+  const character = rawChar ? await resolveCharacterId(rawChar) : null;
+  if (rawChar && !character) throw new Error(`Không có nhân vật ${rawChar}`);
   // Product-only styles (tvc): no character, concept or outfit in the script.
   // The concept is picked by the machine, so the whole wardrobe keeps rotating: the freshest look
   // family that fits the product, a different family for each video of the batch. With several
