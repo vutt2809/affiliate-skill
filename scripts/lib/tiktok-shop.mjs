@@ -84,6 +84,84 @@ export function productGallery(embedded, pid) {
   return [];
 }
 
+function parseCompactCount(raw) {
+  if (raw == null) return null;
+  const s = String(raw).trim().replace(/,/g, '.');
+  const m = s.match(/^(\d+(?:\.\d+)?)\s*([kKmM]|nghìn|tr|triệu)?$/i);
+  if (!m) {
+    const digits = s.replace(/[^\d]/g, '');
+    return digits ? Number(digits) : null;
+  }
+  const n = Number(m[1]);
+  const unit = (m[2] ?? '').toLowerCase();
+  if (unit === 'k' || unit === 'nghìn') return Math.round(n * 1000);
+  if (unit === 'm' || unit === 'tr' || unit === 'triệu') return Math.round(n * 1_000_000);
+  return Math.round(n);
+}
+
+/**
+ * Extracts {rating, reviewCount, soldCount} from TikTok Shop visible text, JSON-LD and embedded JSON.
+ */
+export function extractProductStats(text = '', jsonld = [], embedded = []) {
+  let rating = null;
+  let reviewCount = null;
+  let soldCount = null;
+
+  for (const d of jsonld ?? []) {
+    const agg = d?.aggregateRating;
+    if (agg) {
+      const r = Number(agg.ratingValue);
+      const rc = Number(agg.reviewCount ?? agg.ratingCount);
+      if (Number.isFinite(r) && r > 0 && r <= 5 && rating == null) rating = r;
+      if (Number.isFinite(rc) && rc >= 0 && reviewCount == null) reviewCount = rc;
+    }
+  }
+
+  const head = String(text ?? '').slice(0, 4000);
+  // Pattern 1: "4.5\n70\n2.1K sold" or "4.5\n·\n70 global reviews"
+  const soldMatch = head.match(/(\d+(?:[.,]\d+)?\s*[kKmM]?)\s*(?:sold|đã bán)/i);
+  if (soldMatch) soldCount = parseCompactCount(soldMatch[1]);
+
+  const revMatch =
+    head.match(/(\d[\d.,]*)\s*(?:global\s+)?(?:reviews?|đánh giá)/i) ??
+    head.match(/(?:^|\n)([1-5](?:\.\d)?)\s*\n\s*(\d+)\s*\n\s*\d+(?:[.,]\d+)?\s*[kKmM]?\s*(?:sold|đã bán)/im);
+  if (revMatch) {
+    if (revMatch[2] != null) {
+      rating ??= Number(revMatch[1]);
+      reviewCount ??= Number(revMatch[2]);
+    } else {
+      reviewCount ??= parseCompactCount(revMatch[1]);
+    }
+  }
+
+  const ratingMatch =
+    head.match(/(?:Customer reviews|Đánh giá của khách hàng)\s*\n+\s*([1-5](?:\.\d)?)\b/i) ??
+    head.match(/\b([1-5]\.\d)\s*(?:\/\s*5|★|\*|trên 5)\b/i) ??
+    head.match(/(?:^|\n)([1-5]\.\d)\s*\n\s*(?:·\s*\n\s*)?\d+/m);
+  if (ratingMatch) {
+    const r = Number(ratingMatch[1]);
+    if (Number.isFinite(r) && r > 0 && r <= 5) rating ??= r;
+  }
+
+  const blob = Array.isArray(embedded) ? embedded.join('\n') : String(embedded ?? '');
+  if (blob) {
+    if (rating == null) {
+      const m = blob.match(/"(?:product_rating|rating_value|average_rating)"\s*:\s*"?([1-5](?:\.\d)?)"?/);
+      if (m) rating = Number(m[1]);
+    }
+    if (reviewCount == null) {
+      const m = blob.match(/"(?:review_count|total_review_count)"\s*:\s*(\d+)/);
+      if (m) reviewCount = Number(m[1]);
+    }
+    if (soldCount == null) {
+      const m = blob.match(/"(?:sold_count|sale_count)"\s*:\s*(\d+)/);
+      if (m) soldCount = Number(m[1]);
+    }
+  }
+
+  return {rating, reviewCount, soldCount};
+}
+
 const CAPTCHA = /Security Check|captcha_container|oec-ttweb-captcha|verify to continue|xác minh để tiếp tục|Drag the slider|Kéo thanh trượt/i;
 
 /**
@@ -234,6 +312,7 @@ export async function captureProduct(page, url, outDir, {maxImages = 8, waitForC
   }
 
   const price = data.jsonld.map((d) => d.offers?.price ?? d.offers?.lowPrice).find(Boolean) ?? data.prices[0] ?? null;
+  const stats = extractProductStats(data.text, data.jsonld, data.embedded);
   writeFileSync(path.join(outDir, 'page.txt'), `${data.title}\n${page.url()}\n\n${data.text}\n`);
   writeFileSync(path.join(outDir, 'data.txt'), data.embedded.join('\n\n----- script -----\n\n'));
   const meta = {
@@ -241,6 +320,7 @@ export async function captureProduct(page, url, outDir, {maxImages = 8, waitForC
     url: page.url(),
     title: data.title,
     price,
+    ...stats,
     prices: data.prices,
     og: data.og,
     jsonld: data.jsonld,
@@ -248,5 +328,5 @@ export async function captureProduct(page, url, outDir, {maxImages = 8, waitForC
   };
   writeFileSync(path.join(outDir, 'meta.json'), `${JSON.stringify(meta, null, 2)}\n`);
   if (!data.text.trim() && !images.length) return {status: 'error', error: 'Trang trống (có thể cần đăng nhập TikTok: node scripts/login.mjs tiktok)'};
-  return {status: 'fetched', title: data.title, price, images: images.map((i) => i.file)};
+  return {status: 'fetched', title: data.title, price, ...stats, images: images.map((i) => i.file)};
 }

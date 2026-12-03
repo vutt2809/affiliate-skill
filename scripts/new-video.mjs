@@ -9,7 +9,7 @@
 import {existsSync, mkdirSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import config from '../affiliate.config.mjs';
-import {getProduct, updateProduct} from './lib/products.mjs';
+import {getProduct, productQualityIssues, updateProduct} from './lib/products.mjs';
 import {P, main, parseArgs, writeJson} from './lib/util.mjs';
 import {cleanPhotos, imageSize, isPortrait} from './lib/product-images.mjs';
 import {tvcClips} from './lib/tvc.mjs';
@@ -37,6 +37,11 @@ const today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Min
 main(async () => {
   const {flags, positional} = parseArgs(process.argv.slice(2), ['style', 'duration', 'character', 'count', 'provider']);
   const product = getProduct(positional[0]);
+  const quality = productQualityIssues(product);
+  if (quality.errors.length && !flags.force) {
+    throw new Error(`Từ chối tạo video (sản phẩm không đạt chất lượng): ${quality.errors.join('; ')}. Dùng --force nếu vẫn muốn ép tạo.`);
+  }
+  for (const w of quality.warnings) console.warn(`⚠ ${w}`);
   const style = flags.style ?? (config.style === 'auto' ? null : config.style);
   const provider = flags.provider ?? providerOf({});
   if (!['flow', 'muse'].includes(provider)) throw new Error('--provider phải là flow hoặc muse');

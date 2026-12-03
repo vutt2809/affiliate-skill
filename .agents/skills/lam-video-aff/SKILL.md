@@ -13,6 +13,7 @@ Mặc định lấy từ `affiliate.config.mjs` (thời lượng, style, nhân v
 ## 1. Sản phẩm
 
 - Người dùng đưa link chưa có trong `products.json`: làm theo [them-link](../them-link/SKILL.md) cho link đó trước.
+- **Kiểm tra chất lượng sản phẩm:** nếu sản phẩm có `status === 'rejected'`, hoặc sao thấp (`< rules.productQuality.minRating`, mặc định `4.3★`), 0 đánh giá kèm lượt bán thấp, hoặc review thật quá tệ → **từ chối tạo video và cảnh báo rõ cho người dùng** (nêu số sao, số đánh giá, lượt bán, lý do). Không tự chạy `--force` khi chưa được người dùng đồng ý.
 - Sản phẩm chưa `researched` (chưa có `products/<slug>/research.md`): làm bước 3 của them-link. **Không viết kịch bản khi chưa tìm hiểu sản phẩm.**
 
 Xong khi có research.md, ảnh sạch (them-link bước 3: thẻ sản phẩm trên ảnh bìa lấy ảnh này) và ảnh tham chiếu (`refImage`).

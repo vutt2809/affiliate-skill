@@ -118,6 +118,15 @@ export default {
     minDifferentAxes: 3,
   },
 
+  // Kiểm tra chất lượng sản phẩm trước khi viết kịch bản / tạo video:
+  // sản phẩm sao thấp, quá ít đánh giá hoặc lượt bán quá thấp thì từ chối tạo video và cảnh báo.
+  productQuality: {
+    minRating: 4.3, //        số sao tối thiểu (dưới mức này → từ chối tạo video)
+    minReviews: 10, //        số đánh giá tối thiểu (dưới mức này → cảnh báo; 0 đánh giá kèm ít lượt bán → từ chối)
+    minSold: 50, //           lượt bán tối thiểu (dưới mức này → cảnh báo)
+    rejectOnLowQuality: true,
+  },
+
   // Luật chung gắn vào cuối MỌI prompt Flow (mục CORE RULES), đánh số tự động.
   coreRules: [
     'Giữ khuôn mặt giống ảnh chân dung tham chiếu; giữ nguyên trang phục và kiểu tóc đã mô tả trong suốt video.',

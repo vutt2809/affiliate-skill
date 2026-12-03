@@ -31,7 +31,7 @@ import {existsSync, readFileSync, renameSync, rmSync} from 'node:fs';
 import path from 'node:path';
 import config from '../affiliate.config.mjs';
 import {openBrowser, openUserChrome} from './lib/browser.mjs';
-import {STATUS, getProduct, productDir, readIndex, removeProduct, updateProduct} from './lib/products.mjs';
+import {STATUS, getProduct, productDir, productQualityIssues, readIndex, removeProduct, updateProduct} from './lib/products.mjs';
 import {captureProduct, isTikTokUrl, resolveLink} from './lib/tiktok-shop.mjs';
 import {sceneImagePrompt} from './lib/flow.mjs';
 import {flowImage} from './lib/flow-image-jobs.mjs';
@@ -115,11 +115,30 @@ async function cmdFetch() {
           const patch = {status: result.status, error: result.error ?? null, fetchedAt: new Date().toISOString()};
           if (result.title) patch.title = result.title;
           if (result.price) patch.price = result.price;
+          if (result.rating != null) patch.rating = result.rating;
+          if (result.reviewCount != null) patch.reviewCount = result.reviewCount;
+          if (result.soldCount != null) patch.soldCount = result.soldCount;
           if (result.images?.length && !p.refImage) patch.refImage = result.images[0];
           p = updateProduct(p.slug, patch);
           // A placeholder slug (tiktok-<id>) becomes readable once the title is known.
           if (/^tiktok-/.test(p.slug) && p.title && !p.videos?.length) p = renameProduct(p, slugify(p.title, 40));
-          console.log(`  ${result.status === 'fetched' ? '✔' : '✖'} ${p.slug}: ${STATUS[result.status]}${result.error ? ` (${result.error})` : ''}${result.images ? ` · ${result.images.length} ảnh` : ''}`);
+          const stats = [
+            p.rating != null ? `${p.rating}★` : null,
+            p.reviewCount != null ? `${p.reviewCount} review` : null,
+            p.soldCount != null ? `${p.soldCount} đã bán` : null,
+          ].filter(Boolean).join(', ');
+          if (result.status === 'fetched') {
+            const q = productQualityIssues(p);
+            if (q.errors.length) {
+              p = updateProduct(p.slug, {status: 'rejected', qualityNote: q.errors.join('; ')});
+              console.log(`  ✖ ${p.slug}: TỪ CHỐI (${q.errors.join('; ')})`);
+            } else {
+              console.log(`  ✔ ${p.slug}: ${STATUS[p.status]}${stats ? ` · ${stats}` : ''}${result.images ? ` · ${result.images.length} ảnh` : ''}`);
+              for (const w of q.warnings) console.log(`    ⚠ ${w}`);
+            }
+          } else {
+            console.log(`  ✖ ${p.slug}: ${STATUS[result.status]}${result.error ? ` (${result.error})` : ''}`);
+          }
         } catch (err) {
           updateProduct(p.slug, {status: 'error', error: err.message});
           console.log(`  ✖ ${p.slug}: ${err.message}`);
@@ -150,8 +169,9 @@ function cmdList() {
   const rows = Object.values(readIndex().products).filter((p) => !flags.status || p.status === flags.status);
   if (!rows.length) return console.log('Chưa có sản phẩm nào. Thêm: node scripts/links.mjs add <link>');
   for (const p of rows.sort((a, b) => (b.addedAt ?? '').localeCompare(a.addedAt ?? ''))) {
-    const researched = existsSync(path.join(productDir(p.slug), 'research.md')) ? '📝' : '  ';
-    console.log(`${researched} ${p.slug.padEnd(42)} ${String(STATUS[p.status] ?? p.status).padEnd(18)} ${String(p.videos?.length ?? 0).padStart(2)} video · ${p.price ?? '?'} · ${(p.title ?? '').slice(0, 60)}`);
+    const researched = existsSync(path.join(productDir(p.slug), 'research.md')) ? '📝' : p.status === 'rejected' ? '⛔' : '  ';
+    const stars = p.rating != null ? `${p.rating}★` : '?★';
+    console.log(`${researched} ${p.slug.padEnd(42)} ${String(STATUS[p.status] ?? p.status).padEnd(18)} ${String(p.videos?.length ?? 0).padStart(2)} video · ${stars.padEnd(5)} · ${(p.price ?? '?').padEnd(9)} · ${(p.title ?? '').slice(0, 50)}`);
   }
 }
 
@@ -167,7 +187,7 @@ function cmdShow() {
 function cmdSet() {
   const [slug, ...pairs] = positional;
   const p = getProduct(slug);
-  const allowed = ['title', 'price', 'category', 'refImage', 'status', 'note', 'affiliateUrl', 'shortName', 'visual'];
+  const allowed = ['title', 'price', 'category', 'refImage', 'status', 'note', 'qualityNote', 'affiliateUrl', 'shortName', 'visual'];
   const patch = {};
   for (const pair of pairs) {
     const i = pair.indexOf('=');

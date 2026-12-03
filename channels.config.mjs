@@ -78,7 +78,7 @@ const config = {
       // đăng in sẵn trong lich-dang.md để xem trước. Bật dòng dưới để thay vào đó gửi video vào hộp
       // thư nháp app TikTok (TikTok KHÔNG mang caption theo bản nháp: phải tự dán; tối đa 5 nháp
       // chờ/24h). Đổi xong chạy `publish.mjs sync-settings --channel <id>` cho các bài đang chờ.
-      // tiktok: {draft: true},
+      tiktok: {draft: true},
 
       // Tuỳ chỉnh riêng từng nền tảng (bỏ trống để dùng mặc định trong scripts/publish.mjs).
       // TikTok mặc định đăng CÔNG KHAI, caption chỉ có tên đầy đủ sản phẩm (không link): bài lên rồi

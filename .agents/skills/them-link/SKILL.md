@@ -24,7 +24,17 @@ Link trùng sản phẩm đã có thì script tự bỏ qua. Link không phải 
 - `captcha`: KHÔNG tự vượt. Báo người dùng chạy `node scripts/links.mjs fetch --visible` để tự giải CAPTCHA trong cửa sổ Chrome, hoặc đăng nhập TikTok một lần bằng `node scripts/login.mjs auto https://www.tiktok.com/login`, rồi fetch lại.
 - `error` trang trống: thường do chưa đăng nhập TikTok (như trên).
 
-Xong khi sản phẩm ở trạng thái `fetched` và `products/<slug>/` có page.txt, meta.json, images/.
+Xong khi sản phẩm ở trạng thái `fetched` (hoặc `rejected` nếu không đạt chất lượng) và `products/<slug>/` có page.txt, meta.json, images/.
+
+## 2b. Kiểm tra chất lượng sản phẩm (bắt buộc trước khi research / làm video)
+
+`links.mjs fetch` tự trích `rating` (số sao), `reviewCount`, `soldCount` và đối chiếu với `rules.config.mjs → productQuality` (mặc định `minRating: 4.3`, `minReviews: 10`, `minSold: 50`). Sau khi fetch, kiểm tra thêm `page.txt`:
+- **Từ chối (`rejected`) & cảnh báo người dùng** nếu:
+  - `status === 'rejected'` hoặc số sao `< 4.3★`
+  - Chưa có đánh giá nào (`0 review`) kèm lượt bán thấp
+  - Review thật trong `page.txt` cho thấy hàng kém chất lượng / lừa đảo / lỗi hàng loạt
+  → Chạy `node scripts/links.mjs set <slug> status=rejected qualityNote="<lý do>"` (nếu script chưa tự đánh dấu), **bỏ qua bước 3**, ghi rõ lý do trong bảng báo lại và **từ chối tạo video** cho sản phẩm này.
+- **Cảnh báo (vẫn có thể làm nếu review ổn)** nếu ít đánh giá (`< 10`) hoặc ít lượt bán (`< 50`), hoặc chưa trích được số sao: ghi rõ cảnh báo cho người dùng biết.
 
 ## 3. Tìm hiểu sản phẩm → research.md
 

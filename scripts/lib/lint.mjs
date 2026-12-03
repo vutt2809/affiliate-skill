@@ -8,7 +8,7 @@ import {BROLL_KINDS, SALES_AXES, buildPrompts, keptDialogue, lookOf, clipCount, 
 import {imageSize, isPortrait, photoState} from './product-images.mjs';
 import {priceLadderIssues, productPrices} from './price-ladder.mjs';
 import {P, ROOT, fold, readJson} from './util.mjs';
-import {productDir} from './products.mjs';
+import {productDir, productQualityIssues} from './products.mjs';
 import {phraseInDialogue} from './speech.mjs';
 import {isTvcSource, usedBy} from './tvc.mjs';
 import {LAYOUTS, PALETTES} from './thumbnail-layouts.mjs';
@@ -171,6 +171,11 @@ export function lintVideo(video) {
   if (cover.layout != null) need(LAYOUTS[cover.layout], `thumbnail.layout "${cover.layout}" không có; chọn một trong ${Object.keys(LAYOUTS).join(', ')} (bỏ trống = tự xoay vòng)`);
   if (cover.palette != null) need(PALETTES[cover.palette], `thumbnail.palette "${cover.palette}" không có; chọn một trong ${Object.keys(PALETTES).join(', ')} (bỏ trống = tự xoay vòng)`);
   if (product && product.status !== 'researched') warnings.push(`Sản phẩm ${product.slug} chưa ở trạng thái researched`);
+  if (product) {
+    const q = productQualityIssues(product);
+    errors.push(...q.errors);
+    warnings.push(...q.warnings);
+  }
   if (rules.claimsOnlyFromProductPage) need(video.researchFile && existsSync(video.researchFile), `Chưa có research.md cho ${product?.slug}: phải tìm hiểu sản phẩm trước khi viết kịch bản`);
 
   for (const [i, clip] of (spec.clips ?? []).entries()) {

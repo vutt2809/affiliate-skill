@@ -10,8 +10,8 @@ Yêu cầu: $ARGUMENTS
 
 ## 1. Danh sách việc
 
-1. Link mới: làm [them-link](../them-link/SKILL.md) cho tất cả (lấy thông tin theo lô, research song song bằng subagent).
-2. `node scripts/links.mjs list` và `node scripts/flow.mjs accounts`. Tính số clip cần làm (15s = 1 clip, 30s = 2 clip) và so với số clip còn làm được mà `flow.mjs accounts` in ra (credit còn lại của từng tài khoản, khoảng 60 credit/clip; tài khoản hết credit thì xem giờ reset).
+1. Link mới: làm [them-link](../them-link/SKILL.md) cho tất cả (lấy thông tin theo lô, tự động lọc chất lượng sản phẩm, research song song bằng subagent).
+2. `node scripts/links.mjs list` và `node scripts/flow.mjs accounts`. **Loại bỏ ngay các sản phẩm `rejected` hoặc không đạt `productQuality`** (sao thấp < 4.3★, 0 đánh giá kèm lượt bán thấp, review kém) khỏi lô và **cảnh báo rõ cho người dùng** trước khi lập bảng tạo video. Tính số clip cần làm (15s = 1 clip, 30s = 2 clip) và so với số clip còn làm được mà `flow.mjs accounts` in ra (credit còn lại của từng tài khoản, khoảng 60 credit/clip; tài khoản hết credit thì xem giờ reset).
 3. Lập bảng: sản phẩm → các biến thể (style, hook, thời lượng, nhân vật, concept trang phục). Các biến thể của cùng sản phẩm phải khác hook và khác góc kể. Chạy `node scripts/lint.mjs --recent` trước: xếp style xen kẽ để không có 3 video liền cùng style tính cả các video gần đây (lint chặn), tiêu đề trong lô không mở đầu cùng một kiểu, và concept trang phục: `new-video.mjs` tự chọn mỗi video một kiểu dáng lâu chưa mặc, hợp sản phẩm (tạo các video của lô lần lượt, không song song, để mỗi video thấy concept của video trước); ghi concept máy chọn vào bảng, chỉ đổi khi không hợp, và lấy ở đầu danh sách kiểu dáng của `lint.mjs --recent` (cùng kiểu dáng khác màu như hai bộ `tre-vai-om-*` cũng tính là trùng: 3 video gần nhất lint chặn, 10 video cảnh báo). Thiếu sức chứa thì nói rõ làm được bao nhiêu hôm nay. Quá 10 video thì đưa bảng cho người dùng duyệt trước.
 
 ## 2. Viết kịch bản

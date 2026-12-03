@@ -2,12 +2,14 @@
 // (meta.json, page.txt, images/, screenshot.jpg, research.md).
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
+import rules from '../../rules.config.mjs';
 import {P, readJson, writeJson} from './util.mjs';
 
 export const STATUS = {
   new: 'mới nhập',
   fetched: 'đã lấy thông tin',
   researched: 'đã phân tích',
+  rejected: 'không đạt',
   captcha: 'bị CAPTCHA',
   error: 'lỗi',
   archived: 'ngừng làm',
@@ -63,4 +65,41 @@ export function productFullName(product) {
     .replace(/^["“”'\s]+|["“”'\s.]+$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Checks a product's rating, review count and sold count against rules.productQuality.
+ * Returns {errors: string[], warnings: string[]}.
+ */
+export function productQualityIssues(product) {
+  const errors = [];
+  const warnings = [];
+  if (!product) return {errors, warnings};
+  const cfg = rules.productQuality ?? {};
+  const minRating = cfg.minRating ?? 4.3;
+  const minReviews = cfg.minReviews ?? 10;
+  const minSold = cfg.minSold ?? 50;
+  const reject = cfg.rejectOnLowQuality !== false;
+  const flag = (msg) => (reject ? errors : warnings).push(msg);
+
+  if (product.status === 'rejected') {
+    flag(`Sản phẩm ${product.slug} không đạt chất lượng (${product.qualityNote || 'sao thấp / ít đánh giá'})`);
+    return {errors, warnings};
+  }
+  const {rating, reviewCount, soldCount} = product;
+  if (rating != null && rating < minRating) {
+    flag(`Sản phẩm ${product.slug} có sao thấp (${rating}★ < ${minRating}★): không đạt chất lượng để tạo video`);
+  }
+  if (reviewCount != null && reviewCount === 0 && (soldCount == null || soldCount < minSold)) {
+    flag(`Sản phẩm ${product.slug} chưa có đánh giá nào (0 review, ${soldCount ?? '?'} đã bán): rủi ro chất lượng`);
+  } else if (reviewCount != null && reviewCount < minReviews) {
+    warnings.push(`Sản phẩm ${product.slug} ít đánh giá (${reviewCount} < ${minReviews})`);
+  }
+  if (soldCount != null && soldCount < minSold) {
+    warnings.push(`Sản phẩm ${product.slug} ít lượt bán (${soldCount} < ${minSold})`);
+  }
+  if (rating == null && reviewCount == null && ['fetched', 'researched'].includes(product.status)) {
+    warnings.push(`Sản phẩm ${product.slug} chưa trích được số sao/đánh giá (kiểm tra lại page.txt)`);
+  }
+  return {errors, warnings};
 }
