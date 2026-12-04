@@ -38,7 +38,7 @@ const ANY_FILE = FIXTURE_PORTRAIT; // existing file standing in for the product 
 async function fakeVideo(patch = {}, characterPatch = {}) {
   const character = await testCharacter(characterPatch);
   const spec = {
-    product: 'x', character: 'test', style: 'cinematic', duration: 15, title: 'Tiêu đề', caption: 'Caption',
+    product: 'x', character: 'test', style: 'cinematic', provider: 'flow', duration: 15, title: 'Tiêu đề', caption: 'Caption',
     productVisual: 'Hộp đồ nghề màu cam', hashtags: ['#review'], concept: 'satin-champagne',
     clips: [{hook: 'Mở đầu', scene: 'Cảnh', action: 'Hành động', setting: 'Phòng khách', dialogue: 'Mọi người ơi cái hộp này gọn lắm, ba khay xếp tầng để đủ cờ lê tua vít kìm búa, xách đi đâu cũng nhẹ. Xem ngay ở giỏ hàng nha!'}],
     claims: [{text: 'ba khay', source: 'mô tả'}],
@@ -85,7 +85,7 @@ test('lint: unknown concept is an error, no concept and no outfit too', async ()
 /** A product-only (tvc) script: no character, concept or outfit; narration in voiceover.segments. */
 async function tvcVideo(patch = {}) {
   const video = await fakeVideo({
-    style: 'tvc', character: undefined, concept: undefined,
+    style: 'tvc', provider: undefined, character: undefined, concept: undefined,
     clips: [{hook: 'Kính hiện ra từ bóng tối', scene: 'Cảnh', action: 'Kính xoay chậm', setting: 'Bàn làm việc ban đêm'}],
     voiceover: {enabled: null, voice: null, segments: ['Gọng vuông kim loại mảnh, nhẹ, đeo cả ngày vẫn êm.', 'Tròng kính hỗ trợ hạn chế ánh sáng xanh khi đọc sách và dùng máy tính, có nhiều độ để chọn.', 'Tặng kèm hộp đựng và khăn lau, xem ngay ở giỏ hàng nha!']},
     ...patch,

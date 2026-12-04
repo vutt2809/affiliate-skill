@@ -162,6 +162,12 @@ export function lintVideo(video) {
   }
   need(product, 'Thiếu sản phẩm (product)');
   need(video.productImage && existsSync(video.productImage), 'Sản phẩm chưa có ảnh (chạy links.mjs fetch)');
+  if (product && video.productImage && existsSync(video.productImage)) {
+    const relImg = path.relative(productDir(product.slug), video.productImage);
+    if (!relImg.startsWith('..') && photoState(product.slug, relImg) === 'ban') {
+      warnings.push(`Ảnh sản phẩm tham chiếu (${relImg}) đang bị đánh dấu "ban" (có nhiều chữ/banner): nên cắt hoặc làm sạch ảnh rồi đánh dấu state=sach bằng links.mjs image-set để AI không vẽ nhầm chữ`);
+    }
+  }
   need(spec.productVisual?.trim(), 'Thiếu productVisual: mô tả ngoại hình sản phẩm cho Flow (màu, chất liệu, hình dáng)');
   need(spec.title?.trim(), 'Thiếu title');
   if (spec.title?.length > 100) errors.push(`title dài ${spec.title.length} ký tự (tối đa 100 cho YouTube)`);
@@ -169,7 +175,8 @@ export function lintVideo(video) {
   const cover = spec.thumbnail ?? {};
   if (/^TODO/.test(cover.headline ?? '')) errors.push('thumbnail.headline còn TODO: ghi tiêu đề ảnh bìa (thường = title, *…* quanh cụm cần tô màu), hoặc xoá để dùng title');
   if (cover.layout != null) need(LAYOUTS[cover.layout], `thumbnail.layout "${cover.layout}" không có; chọn một trong ${Object.keys(LAYOUTS).join(', ')} (bỏ trống = tự xoay vòng)`);
-  if (cover.palette != null) need(PALETTES[cover.palette], `thumbnail.palette "${cover.palette}" không có; chọn một trong ${Object.keys(PALETTES).join(', ')} (bỏ trống = tự xoay vòng)`);
+  const coverPalette = cover.palette ?? cover.theme;
+  if (coverPalette != null) need(PALETTES[coverPalette], `thumbnail.palette "${coverPalette}" không có; chọn một trong ${Object.keys(PALETTES).join(', ')} (bỏ trống = tự xoay vòng)`);
   if (product && product.status !== 'researched') warnings.push(`Sản phẩm ${product.slug} chưa ở trạng thái researched`);
   if (product) {
     const q = productQualityIssues(product);

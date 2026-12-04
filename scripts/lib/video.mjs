@@ -7,7 +7,8 @@ import config from '../../affiliate.config.mjs';
 import rules from '../../rules.config.mjs';
 import voiceConfig from '../../voice.config.mjs';
 import {getProduct, productDir, productImages} from './products.mjs';
-import {approvedOutfit} from './outfit.mjs';
+import {cleanPhotos} from './product-images.mjs';
+import {approvedOutfit, approvedWardrobe} from './outfit.mjs';
 import {museAttachments, museWrap} from './muse-prompt.mjs';
 import {phraseTiming} from './speech.mjs';
 import {P, readJson} from './util.mjs';
@@ -56,18 +57,30 @@ export async function loadVideo(arg) {
   const spec = readJson(path.join(dir, 'script.json'));
   const product = spec.product ? getProduct(spec.product) : null;
   const character = spec.character && !isProductOnly(spec) ? await loadCharacter(spec.character) : null;
+  // Prefer an explicit clean product reference over raw 01.webp (which often has shop promo text/badges).
+  const pDir = product ? productDir(product.slug) : '';
+  const explicitImg = spec.productImage
+    ? [path.resolve(ROOT_OR_DIR(pDir), spec.productImage), path.resolve(dir, spec.productImage)].find(existsSync)
+    : product?.refImage && existsSync(path.resolve(pDir, product.refImage))
+      ? path.resolve(pDir, product.refImage)
+      : null;
+  const productImage = explicitImg ?? (product ? cleanPhotos(product.slug)[0]?.path ?? productImages(product)[0] ?? null : null);
+  const look = lookOf(spec, character);
+  const outfitImage = approvedOutfit(dir) ?? (character && spec.concept ? approvedWardrobe(character.id, spec.concept, look.outfit) : null);
   return {
     dir,
     slug: path.basename(dir),
     spec,
     product,
-    productImage: product ? productImages(product)[0] ?? null : null,
+    productImage,
     character,
-    researchFile: product ? path.join(productDir(product.slug), 'research.md') : null,
-    // Approved clean outfit picture (outfit.mjs), sent to Flow with every clip; null when none.
-    outfitImage: approvedOutfit(dir),
+    researchFile: product ? path.join(pDir, 'research.md') : null,
+    // Approved clean outfit picture (outfit.mjs or character wardrobe), sent with every clip; null when none.
+    outfitImage,
   };
 }
+
+const ROOT_OR_DIR = (pDir) => pDir || process.cwd();
 
 /** A per-style option of config.styleOptions (e.g. chot_don: clipSeconds, subtitles, ctaArrow…), else `fallback`. */
 export const styleOption = (spec, key, fallback = undefined) => config.styleOptions?.[spec?.style]?.[key] ?? fallback;
@@ -176,8 +189,12 @@ export const clipSecondsOf = (spec) =>
     ? Number(spec.duration)
     : styleOption(spec, 'clipSeconds', providerOf(spec) === 'muse' ? config.muse?.clipSeconds ?? 10 : config.clipSeconds);
 
-/** Where this video's clips are made: script.json `provider`, else config.provider ('flow' | 'muse'). */
-export const providerOf = (spec) => spec?.provider ?? config.provider ?? 'flow';
+/**
+ * Where this video's clips are made: script.json `provider`, else 'flow' for product-only / TVC source
+ * clips (Muse only handles talking-character clips), else config.provider ('flow' | 'muse').
+ */
+export const providerOf = (spec) =>
+  spec?.provider ?? (isProductOnly(spec) || spec?.purpose === 'tvc-source' ? 'flow' : config.provider ?? 'flow');
 
 /** Video lengths allowed for the video's provider, and the default one. */
 export const durationsOf = (spec) => (providerOf(spec) === 'muse' ? config.muse?.durations ?? [10, 20, 30] : config.durations);
@@ -241,7 +258,7 @@ export function buildPrompts(video) {
   if (providerOf(video.spec) !== 'muse') return prompts;
   const base = {portrait: isProductOnly(video.spec) ? null : video.character?.portrait, product: video.productImage, outfit: video.outfitImage};
   // Clips after the first also get the last frame of the clip before them (renderVideoMuse attaches the real file).
-  return prompts.map((p, i) => museWrap(p, {seconds: clipSecondsOf(video.spec), attachments: museAttachments({...base, previous: i > 0 ? 'khung-hinh-cuoi-clip-truoc' : null}), talking: !usesVoiceover(video.spec), gender: video.character?.gender, characterName: video.character?.name, voiceStyle: video.character?.voiceStyle, delivery: video.character?.delivery, index: i + 1, total: prompts.length}));
+  return prompts.map((p, i) => museWrap(p, {seconds: clipSecondsOf(video.spec), attachments: museAttachments({...base, previous: i > 0 ? 'khung-hinh-cuoi-clip-truoc' : null}), talking: !usesVoiceover(video.spec), gender: video.character?.gender, characterName: video.character?.name, faceLock: video.character?.faceLock ?? '', voiceStyle: video.character?.voiceStyle, delivery: video.character?.delivery, index: i + 1, total: prompts.length}));
 }
 
 function buildFlowPrompts(video) {
@@ -266,7 +283,7 @@ function buildFlowPrompts(video) {
             // repeats earlier words as garbled speech until the clip ends.
             fastTalk
             ? `Nhân vật nói bằng tiếng Việt, giọng chốt đơn livestream: nhanh, rõ chữ, hào hứng, thân thiện: "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên, nói liền mạch không ngập ngừng, chỉ nói đúng lời thoại này một lần; không lặp lại, không nói thêm câu nào khác; nói hết thì ngừng nói, mỉm cười nhìn máy.`
-            : `Nhân vật nói bằng tiếng Việt (${character?.speakingStyle ?? 'tự nhiên, gần gũi'}): "${clip.dialogue.trim()}" Chỉ nói đúng lời thoại này một lần, nhịp thong thả trải đều suốt clip, có quãng nghỉ ngắn giữa các câu; không lặp lại, không nói thêm câu nào khác; nói hết thì ngừng nói, ngậm miệng mỉm cười.`
+            : `Nhân vật nói bằng tiếng Việt (${character?.speakingStyle ?? 'nhanh gọn, tự nhiên, cuốn hút'}): "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên với nhịp nhanh gọn, tươi tắn, cuốn hút chuẩn review TikTok, nhấn nhá sinh động vào điểm đắt giá của sản phẩm; chỉ nói đúng lời thoại này một lần, không ngân nga rề rà, không lặp lại, không nói thêm câu nào khác; nói hết thì ngừng nói, mỉm cười tự tin nhìn máy.`
           : 'Không có lời thoại. Chỉ có âm thanh môi trường tự nhiên.';
     return render(template, {
       continuity: total > 1 && i > 0 ? `Đây là clip ${i + 1}/${total}, nối tiếp liền mạch clip trước: ${sameAsBefore}.` : '',
@@ -276,6 +293,7 @@ function buildFlowPrompts(video) {
           ? `Quảng cáo sản phẩm, không có người: ${BROLL_KINDS[spec.kind] ?? spec.kind}.`
           : 'Quảng cáo sản phẩm, không có người.',
       character: characterLine(character),
+      face_lock: character?.faceLock ?? '',
       ...((look) => (video.outfitImage
         // The outfit picture fixes colours and details; the words only name the pieces.
         ? {...look, outfit: `mặc đúng bộ trang phục trong ảnh tham chiếu bộ đồ kèm theo (giữ nguyên màu sắc, chất liệu, kiểu dáng và chi tiết của từng món): ${look.outfit}`}

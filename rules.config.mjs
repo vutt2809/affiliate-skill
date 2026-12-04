@@ -70,7 +70,7 @@ export default {
   flowDialogueWordsPerSecondByStyle: {chot_don: [3.2, 4.5]},
   // Riêng từng nguồn clip (khi style không có mức riêng): Muse nói khoảng 3 từ/giây trong clip 10 giây
   // (26–36 từ mỗi clip là vừa, nói gần hết clip nên chỗ nối giữa hai clip không có quãng lặng).
-  flowDialogueWordsPerSecondByProvider: {muse: [2.6, 3.6]},
+  flowDialogueWordsPerSecondByProvider: {muse: [2.6, 3.9]},
 
   // Hook (câu nói đầu tiên của video): lint cảnh báo hook yếu. Lời chào/mào đầu làm người xem lướt đi.
   hook: {
@@ -129,11 +129,11 @@ export default {
 
   // Luật chung gắn vào cuối MỌI prompt Flow (mục CORE RULES), đánh số tự động.
   coreRules: [
-    'Giữ khuôn mặt giống ảnh chân dung tham chiếu; giữ nguyên trang phục và kiểu tóc đã mô tả trong suốt video.',
-    'Sản phẩm phải giống hệt ảnh sản phẩm tham chiếu (hình dáng, màu sắc, logo, chi tiết).',
-    'Chuyển động môi khớp với lời thoại nếu có nhân vật nói chuyện.',
-    'Bối cảnh điện ảnh chuyên nghiệp. 4K quality. Khung hình dọc 9:16.',
-    'Không xuất hiện chữ, phụ đề, logo lạ, đường link, mã QR hay watermark trong khung hình.',
+    'Giữ khuôn mặt, độ tuổi và phụ kiện kính mắt (có hoặc không có kính) giống hệt ảnh chân dung tham chiếu; giữ nguyên 100% trang phục và kiểu tóc đã mô tả xuyên suốt video.',
+    'Sản phẩm là tâm điểm của video: phải giống hệt ảnh sản phẩm tham chiếu (hình dáng, tỉ lệ, màu sắc, nhãn, chi tiết); có ít nhất một cú máy cận cảnh/macro đôi tay nhân vật thao tác thử trực tiếp sản phẩm rõ nét trước ống kính (đủ 5 ngón tự nhiên, không biến dạng hay nhân bản thừa sản phẩm).',
+    'Nhịp điệu nhanh gọn, cuốn hút ngay từ 0.0 giây đầu tiên; chuyển góc máy mượt mà mỗi 2.5–3.5 giây, chuyển động môi khớp tự nhiên với lời thoại tiếng Việt.',
+    'Bối cảnh điện ảnh chuyên nghiệp, ánh sáng ổn định xuyên suốt. 4K quality. Khung hình dọc 9:16.',
+    'Cảnh quay camera thô: TUYỆT ĐỐI không xuất hiện chữ, phụ đề, icon giỏ hàng, nút mua hàng, mũi tên đồ hoạ, icon mạng xã hội/nốt nhạc, logo lạ, đường link, mã QR hay watermark trong khung hình.',
   ],
 
   // CORE RULES cho clip B-roll có tay / người ở hậu cảnh (clip nguồn kind dong-goi, cam-sat, day-chuyen

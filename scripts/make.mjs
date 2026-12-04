@@ -26,8 +26,8 @@ main(async () => {
       // Videos where the character speaks inside the Flow clip: transcribe and compare with the script.
       const dialogue = await checkDialogue(dir);
       await assemble(dir);
-      // Flow debug screenshots are only useful while a clip is failing.
-      for (const f of readdirSync(dir)) if (/^flow-\d+-\d+\.png$/.test(f)) rmSync(path.join(dir, f));
+      // Flow / Muse debug screenshots are only useful while a clip is failing.
+      for (const f of readdirSync(dir)) if (/^(flow|muse)-\d+-\d+\.png$/.test(f)) rmSync(path.join(dir, f));
       results.push([slug, dialogue && !dialogue.ok ? `⚠ xong nhưng lời thoại có lỗi, cần soát trước khi đăng: ${dialogue.issues.map((i) => i.message).join('; ')}` : '✔ xong']);
     } catch (err) {
       console.log(`✖ ${slug}: ${err.message}`);

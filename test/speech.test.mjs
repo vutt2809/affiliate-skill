@@ -120,8 +120,8 @@ test('TVC source draft: only what Flow needs is checked; reused seconds of a cli
   assert.ok(lintVideo(draft({duration: 2})).errors.some((e) => /3–15 giây/.test(e)));
   assert.equal(clipSecondsOf({purpose: 'tvc-source', duration: 6}), 6);
   assert.equal(clipCount({purpose: 'tvc-source', duration: 6}), 1);
-  assert.equal(clipSecondsOf({style: 'lifestyle', duration: 30}), 15);
-  assert.equal(clipCount({style: 'lifestyle', duration: 30}), 2);
+  assert.equal(clipSecondsOf({style: 'lifestyle', provider: 'flow', duration: 30}), 15);
+  assert.equal(clipCount({style: 'lifestyle', provider: 'flow', duration: 30}), 2);
 
   const used = {file: 'tvc/clip-1.mp4', from: 7.5, duration: 3};
   assert.ok(overlaps(used, {file: 'tvc/clip-1.mp4', from: 9, duration: 3}));
@@ -143,4 +143,12 @@ test('digits written by the transcriber are spelled out before comparing with th
   const a = alignDialogue('nặng có một trăm mười hai gam', heard);
   assert.deepEqual(a.missing, []);
   assert.equal(a.matched, 1);
+  const extraUnits = spellNumbers([{word: '180gr', start: 0, end: 1}, {word: '30ml', start: 1, end: 2}, {word: '43.000đ', start: 2, end: 3}]);
+  assert.deepEqual(extraUnits.map((w) => w.word), ['một', 'trăm', 'tám', 'mươi', 'gam', 'ba', 'mươi', 'mi', 'li', 'lít', 'bốn', 'mươi', 'ba', 'nghìn', 'đồng']);
+});
+
+test('findUv locates uv in ~/.local/bin even when PATH is minimal', async () => {
+  const {findUv} = await import('../scripts/lib/speech.mjs');
+  const found = findUv({PATH: '/usr/bin:/bin'});
+  assert.ok(typeof found === 'string' && found.length > 0);
 });

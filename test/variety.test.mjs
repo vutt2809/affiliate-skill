@@ -101,13 +101,13 @@ test('wordOverlap tells near-identical settings from different ones', () => {
 test('pickLook rotates covers away from recent videos', () => {
   const recent = [{thumbLayout: 'gon', thumbPalette: 'vang-hong'}, {thumbLayout: 'gon-dai', thumbPalette: 'mint'}, {thumbLayout: 'gon', thumbPalette: 'cam'}];
   for (let seed = 0; seed < 20; seed++) {
-    const look = pickLook({recent, seed, avoid: {layout: 1, palette: 3}});
+    const look = pickLook({recent, seed, rotation: ['gon', 'gon-dai'], avoid: {layout: 1, palette: 3}});
     assert.equal(look.layout, 'gon-dai'); // never the layout of the video just before
     assert.ok(!['vang-hong', 'mint', 'cam'].includes(look.palette), look.palette);
-    assert.deepEqual(pickLook({recent, seed, avoid: {layout: 1, palette: 3}}), look); // repeatable
+    assert.deepEqual(pickLook({recent, seed, rotation: ['gon', 'gon-dai'], avoid: {layout: 1, palette: 3}}), look); // repeatable
   }
-  // Only the clean covers rotate; the busier ones stay available on request.
-  assert.deepEqual(AUTO_LAYOUTS, ['gon', 'gon-dai']);
+  // Auto rotation includes pop-out review covers and clean covers; special ones stay manual.
+  assert.deepEqual(AUTO_LAYOUTS, ['noi-bat', 'poster-review', 'gon', 'gon-dai']);
   for (const k of ['the-san-pham', 'tieu-de-lon', 'san-pham-lon', 'bong-thoai', 'truoc-sau']) assert.ok(!AUTO_LAYOUTS.includes(k), k);
   assert.ok(Object.keys(PALETTES).length >= 5);
 });

@@ -222,10 +222,18 @@ const config = {
     // Logo kênh mặc định (mỗi nhân vật tự mang logo riêng trong character.mjs: vukay → assets/logo-nam.png,
     // be-heo → assets/logo-nu.png; dòng dưới dùng làm kích thước/vị trí chung và logo mặc định khi video không có nhân vật).
     logo: {file: 'assets/logo-nam.png', size: 240, x: 900, y: 1740},
-    // Mũi tên chỉ giỏ hàng (bật mặc định cho mọi video affiliate; script.json `ctaArrow: false` để tắt):
-    // nút "Giỏ hàng" góc dưới trái và mũi tên đỏ nảy phía trên, hiện trong câu nói có "giỏ hàng" (hoặc 3 giây cuối).
-    // x, y: góc trên trái của cả khối (pixel khung 1080x1920); label: chữ trên nút; minSeconds: hiện ít nhất bấy nhiêu giây.
-    ctaArrow: {enabled: true, x: 40, y: 1230, label: 'Giỏ hàng', minSeconds: 3},
+    // Mũi tên + thẻ Giỏ hàng 3D chuẩn TikTok Shop (bật mặc định cho mọi video affiliate; script.json `ctaArrow: false` để tắt):
+    // thẻ sản phẩm + nút "Bấm Giỏ Hàng" trượt ra ở góc dưới trái kèm mũi tên 3D chuyển sắc nảy mượt phía trên.
+    ctaArrow: {enabled: true, x: 28, y: 1320, label: 'Bấm Giỏ Hàng', minSeconds: 3.2},
+    // Bộ hiệu ứng dựng hậu kỳ giúp video cuốn hút, tập trung sản phẩm và bắt mắt hơn (`script.json` `effects: false` để tắt).
+    effects: {
+      colorPolish: true, //      tăng nhẹ độ tương phản và độ tươi màu cho khung hình trong trẻo
+      punchZoom: true, //        cắt cận cảnh 1.11x vào sản phẩm ở giữa mỗi clip (tránh đoạn B-roll và đoạn CTA)
+      productSpotlight: true, // thẻ nổi "CẬN CẢNH SẢN PHẨM" trượt ra ở giữa clip 1 khi chưa có đoạn chèn B-roll
+      clipTransition: true, //   chớp sáng mượt (flash whip) ở điểm nối giữa các clip
+      captionPop: true, //       phụ đề nảy nhẹ kiểu CapCut khi xuất hiện
+      sfx: true, //              âm thanh nhấn nhẹ (pop hook, trượt thẻ sản phẩm, chuông báo giỏ hàng)
+    },
     // Cắt gọn theo lời nói (styleOptions.trimToSpeech): giữ bấy nhiêu giây trước từ đầu và sau từ cuối mỗi clip.
     trimLead: 0.15,
     trimTail: 0.3,
@@ -233,7 +241,7 @@ const config = {
     // phẩm không (giá < 1.000₫ coi là lỗi, tự ẩn). Mẫu gọn không có giá.
     // Dòng chữ hook to ở đầu video (script.json `hookText`, ≤ 8 từ, *…* tô vàng): hiện bấy nhiêu giây đầu, ở độ cao y
     // (tỉ lệ chiều cao khung). Người lướt thường tắt tiếng, dòng này là thứ giữ họ lại. `hookBanner: false` để tắt.
-    hookBanner: {seconds: 2.8, y: 0.11},
+    hookBanner: {seconds: 2.8, y: 0.065},
     thumbnailPrice: true,
     // Mẫu ảnh bìa tự xoay vòng để ảnh bìa các video cạnh nhau không giống một khuôn (TikTok phạt
     // "video trùng lặp" 16/11/2026). Mẫu gọn (từ 22/11/2026): khung hình + tên sản phẩm ở dưới + logo

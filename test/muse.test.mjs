@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import config from '../affiliate.config.mjs';
 import {lintVideo} from '../scripts/lib/lint.mjs';
+import {mkdtempSync, rmSync, statSync} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {punchZoomWindows} from '../scripts/assemble.mjs';
+import {FOLLOW_UP, inspectMuseTurn} from '../scripts/lib/muse.mjs';
 import {museAttachments, museWrap} from '../scripts/lib/muse-prompt.mjs';
+import {renderSfxTrack} from '../scripts/lib/sfx.mjs';
 import {buildPrompts, clipCount, clipSecondsOf, durationsOf, providerOf} from '../scripts/lib/video.mjs';
 import {FIXTURE_PORTRAIT, testCharacter} from './fixtures.mjs';
 
@@ -23,14 +30,17 @@ async function museVideo(patch = {}, characterPatch = {}) {
   };
 }
 
-test('provider: script.json wins, default is flow; Muse clips are 10 s and videos 10/20/30 s', () => {
-  assert.equal(providerOf({}), 'flow');
+test('provider: script.json wins, tvc stays on flow; Muse clips are 10 s and videos 10/20/30 s', () => {
+  assert.equal(providerOf({}), config.provider);
+  assert.equal(providerOf({provider: 'flow'}), 'flow');
   assert.equal(providerOf({provider: 'muse'}), 'muse');
+  assert.equal(providerOf({style: 'tvc'}), 'flow');
+  assert.equal(providerOf({purpose: 'tvc-source'}), 'flow');
   assert.equal(clipSecondsOf({style: 'cinematic', provider: 'muse'}), 10);
-  assert.equal(clipSecondsOf({style: 'cinematic'}), 15);
+  assert.equal(clipSecondsOf({style: 'cinematic', provider: 'flow'}), 15);
   assert.deepEqual(durationsOf({provider: 'muse'}), [10, 20, 30]);
   assert.equal(clipCount({style: 'cinematic', provider: 'muse', duration: 30}), 3);
-  assert.equal(clipCount({style: 'cinematic', duration: 30}), 2);
+  assert.equal(clipCount({style: 'cinematic', provider: 'flow', duration: 30}), 2);
 });
 
 test('muse prompt: vertical 9:16, length, attachment roles in order, spoken Vietnamese, no text in frame', async () => {
@@ -79,4 +89,40 @@ test('lint with provider muse: 10 s is fine, 15 s is not, product-only styles ar
 test('lint with provider flow still wants 15/30 s', async () => {
   const video = await museVideo({provider: 'flow', duration: 10});
   assert.ok(lintVideo(video).errors.some((e) => /duration phải là một trong 15, 30/.test(e)));
+});
+
+test('inspectMuseTurn recognizes Generating/🎬 states and strips You: echoes', () => {
+  const anchor = 'Không hỏi lại, tạo ngay.';
+  const pageGenerating = `Header | You: | Prompt ... ${anchor} | You: | ${FOLLOW_UP} | 🎬 | Generating video...`;
+  assert.deepEqual(inspectMuseTurn(pageGenerating, anchor), {generating: true, reply: ''});
+  const pageEchoOnly = `Header | You: | Prompt ... ${anchor} | You: | ${FOLLOW_UP} | 👍 | Message`;
+  assert.equal(inspectMuseTurn(pageEchoOnly, FOLLOW_UP.slice(-35)).reply, '');
+  const pageQuestion = `Header | You: | Prompt ... ${anchor} | Bạn muốn tạo video theo phong cách nào và thời lượng bao lâu?`;
+  const q = inspectMuseTurn(pageQuestion, anchor);
+  assert.equal(q.generating, false);
+  assert.match(q.reply, /phong cách nào/);
+});
+
+test('muse prompt includes character faceLock and raw-footage anti-UI-icon rule', async () => {
+  const [prompt] = buildPrompts(await museVideo({}, {faceLock: 'Nhân vật LUÔN đeo đúng cặp kính gọng vuông màu đen.'}));
+  assert.match(prompt, /LUÔN đeo đúng cặp kính gọng vuông màu đen/);
+  assert.match(prompt, /TUYỆT ĐỐI KHÔNG vẽ icon giỏ hàng/);
+  assert.match(prompt, /BỐ CỤC QUAY TẬP TRUNG SẢN PHẨM/);
+});
+
+test('punchZoomWindows picks mid-clip windows and avoids CTA/B-roll ranges', () => {
+  const wins = punchZoomWindows(20, [0, 10], {bannerEnd: 2.9, avoid: [{start: 14.5, end: 19.2}]});
+  assert.equal(wins.length, 2);
+  assert.ok(wins[0].start >= 3.0 && wins[0].end <= 6.5);
+  assert.ok(wins[1].start >= 11.8 && wins[1].end <= 14.5);
+});
+
+test('renderSfxTrack synthesizes a valid RIFF PCM wav file for UI accents', () => {
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'sfx-test-'));
+  try {
+    const out = renderSfxTrack([{kind: 'hook', at: 0.1}, {kind: 'spotlight', at: 3.1}, {kind: 'transition', at: 10}, {kind: 'cta', at: 15}], 20, path.join(tmp, 'sfx.wav'));
+    assert.ok(out && statSync(out).size > 48000 * 2 * 19);
+  } finally {
+    rmSync(tmp, {recursive: true, force: true});
+  }
 });

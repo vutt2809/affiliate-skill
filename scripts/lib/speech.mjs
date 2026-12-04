@@ -23,6 +23,27 @@ const cfg = () => config.speech ?? {};
 const modelDir = () => path.join(homedir(), '.affiliate-skill', 'models');
 
 /**
+ * Finds `uv` even in non-interactive shells (e.g. `wsl --exec`, cron, IDE runners) where
+ * `~/.local/bin` or `~/.cargo/bin` is not in PATH. Returns the absolute path, or `'uv'` as fallback.
+ */
+export function findUv(env = process.env) {
+  if (env.UV_BIN && existsSync(env.UV_BIN)) return env.UV_BIN;
+  const bin = process.platform === 'win32' ? 'uv.exe' : 'uv';
+  const dirs = [
+    ...(env.PATH ?? '').split(path.delimiter).filter(Boolean),
+    path.join(homedir(), '.local', 'bin'),
+    path.join(homedir(), '.cargo', 'bin'),
+    '/opt/homebrew/bin',
+    '/usr/local/bin',
+  ];
+  for (const d of dirs) {
+    const candidate = path.join(d, bin);
+    if (existsSync(candidate)) return candidate;
+  }
+  return 'uv';
+}
+
+/**
  * Transcribes the audio of a video file. Returns {model, text, words: [{word, start, end}]}, or
  * null when the transcriber cannot run on this machine (no `uv`): callers then skip the check.
  */
@@ -30,9 +51,12 @@ export async function transcribe(file, {log = console.log} = {}) {
   const wav = path.join(runDir(), `speech-${path.basename(file, path.extname(file))}-${Date.now()}.wav`);
   await ffmpeg(['-i', file, '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le', wav], {label: 'tách tiếng'});
   mkdirSync(modelDir(), {recursive: true});
+  const uvBin = findUv();
+  const uvDir = path.isAbsolute(uvBin) ? path.dirname(uvBin) : '';
+  const childPath = uvDir ? `${uvDir}${path.delimiter}${process.env.PATH ?? ''}` : process.env.PATH;
   const args = ['run', '--quiet', '--no-project', '--with', `faster-whisper==${cfg().fasterWhisper ?? '1.2.1'}`, 'python', path.join(ROOT, 'scripts', 'transcribe.py'), wav, cfg().model ?? 'small', 'vi'];
   try {
-    const {stdout} = await exec('uv', args, {maxBuffer: 16 * 1024 * 1024, timeout: 15 * 60_000, env: {...process.env, HF_HOME: modelDir()}});
+    const {stdout} = await exec(uvBin, args, {maxBuffer: 16 * 1024 * 1024, timeout: 15 * 60_000, env: {...process.env, PATH: childPath, HF_HOME: modelDir()}});
     return JSON.parse(stdout);
   } catch (err) {
     if (err.code === 'ENOENT') {
@@ -43,7 +67,9 @@ export async function transcribe(file, {log = console.log} = {}) {
   }
 }
 
-const tokens = (text) => String(text).split(/\s+/).map((w) => ({text: w, key: fold(w).replace(/\s+/g, '')})).filter((w) => w.key);
+// Split on whitespace AND hyphens inside compound words ("xen-ti-mét", "mi-li-lít") so each syllable
+// aligns 1-to-1 with ASR words ("6cm" → "sáu xen ti mét").
+const tokens = (text) => String(text).split(/[\s-]+/).map((w) => ({text: w, key: fold(w).replace(/\s+/g, '')})).filter((w) => w.key);
 
 function editDistance(a, b) {
   if (Math.abs(a.length - b.length) > 1) return 2;
@@ -90,7 +116,13 @@ export function numberWords(n) {
   return out;
 }
 
-const UNIT_WORDS = {g: ['gam'], k: ['ca'], kg: ['ki', 'lô', 'gam'], h: ['giờ'], '%': ['phần', 'trăm'], ml: ['mi', 'li', 'lít']};
+const UNIT_WORDS = {
+  g: ['gam'], gr: ['gam'], gam: ['gam'], mg: ['mi', 'li', 'gam'], kg: ['ki', 'lô', 'gam'],
+  k: ['ca'], h: ['giờ'], '%': ['phần', 'trăm'],
+  ml: ['mi', 'li', 'lít'], l: ['lít'],
+  m: ['mét'], cm: ['xen', 'ti', 'mét'], mm: ['mi', 'li', 'mét'],
+  đ: ['đồng'], vnd: ['đồng'],
+};
 
 /**
  * The transcriber writes numbers as digits ("112g", "11.000", "1-2", "100K") while scripts spell
@@ -104,7 +136,7 @@ export function spellNumbers(heard) {
     const spoken = [];
     let ok = parts.length > 0;
     for (const part of parts) {
-      const m = part.match(/^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?([a-zA-Z%]*)([.,!?…]*)$/);
+      const m = part.match(/^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?([a-zA-ZđĐ%]*)([.,!?…]*)$/);
       const words = m && numberWords(Number(m[1].replace(/\./g, '')));
       if (!words) {
         ok = false;

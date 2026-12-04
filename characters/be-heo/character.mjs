@@ -24,13 +24,16 @@ export default {
   appearance:
     'Nữ người Việt khoảng 23 tuổi, cực kỳ xinh xắn rạng rỡ chuẩn hot girl, gương mặt V-line trái xoan thanh tú ngọt ngào, ' +
     'làn da trắng sứ căng mịn, đôi mắt to tròn long lanh có hồn, hàng mi cong, sống mũi cao nhỏ, đôi môi hồng đào căng mọng quyến rũ; ' +
-    'mái tóc rất dài màu nâu đen bồng bềnh mượt mà uốn sóng lơi nữ tính, mái bay mềm mại ôm hai bên má.',
+    'mái tóc rất dài màu nâu đen bồng bềnh mượt mà uốn sóng lơi nữ tính, mái bay mềm mại ôm hai bên má; không đeo kính.',
+  // Khoá nhận diện bắt buộc xuyên suốt mọi cảnh và mọi clip để AI không tự đeo thêm kính hay đổi nét mặt/kiểu tóc.
+  faceLock:
+    'Nhân vật KHÔNG đeo kính trong suốt mọi khung hình; giữ đúng gương mặt nữ V-line thanh tú 23 tuổi, làn da trắng sứ và mái tóc rất dài màu nâu đen uốn sóng lơi bồng bềnh như ảnh chân dung.',
   body: 'Dáng người nữ tính cực đẹp và gợi cảm, vòng một đầy đặn quyến rũ, vòng eo con kiến thon gọn, bờ vai trần mảnh mai và xương quai xanh sắc nét.',
   presence:
-    'Ánh mắt long lanh ngọt ngào cuốn hút, nụ cười dịu dàng quyến rũ, cử chỉ duyên dáng (nghiêng đầu, vuốt nhẹ mái tóc dài), ' +
-    'ánh sáng beauty mềm ấm tôn làn da trắng mịn, khung hình trung cảnh thấy rõ gương mặt xinh xắn, bờ vai, phần thân trên gợi cảm và sản phẩm.',
+    'Ánh mắt long lanh rạng rỡ giàu năng lượng, nụ cười tươi tắn quyến rũ, cử chỉ nhanh nhẹn lanh lợi tập trung giới thiệu và thử trực tiếp sản phẩm trên tay; ' +
+    'ánh sáng studio trong trẻo tôn làn da trắng mịn và làm nổi bật sắc nét từng chi tiết sản phẩm ở tiền cảnh.',
 
-  personality: ['nhẹ nhàng', 'quyến rũ', 'ngọt ngào', 'tinh tế'],
+  personality: ['nhanh nhẹn', 'quyến rũ', 'tươi tắn', 'cuốn hút'],
   hobbies: ['săn đồ tiện ích xinh xắn', 'làm đẹp', 'trang trí nhà cửa', 'dã ngoại nhẹ nhàng'],
   values: 'chia sẻ thật lòng những món đồ hay giá mềm bằng giọng nhẹ nhàng, nói đúng công dụng thật của sản phẩm',
 
@@ -101,15 +104,16 @@ export default {
   },
 
   // Cách nói trong clip Muse / Flow (giọng nói do nền tảng tạo, khớp môi).
-  voiceStyle: 'giọng nữ trẻ nhẹ nhàng, ngọt, trầm ấm, thủ thỉ quyến rũ',
+  voiceStyle: 'giọng nữ trẻ ngọt ngào, trong trẻo, nhịp nói nhanh gọn dứt khoát, tươi tắn giàu năng lượng cuốn hút chuẩn reviewer TikTok',
   delivery:
-    'nhịp vừa phải nhẹ nhàng, thủ thỉ cuốn hút, biểu cảm dịu dàng (mỉm cười, nghiêng đầu, vén tóc, chớp mắt long lanh), ' +
-    'đổi góc máy hoặc động tác sau mỗi 3 đến 4 giây, không đứng yên một chỗ nói',
+    'nhịp nhanh gọn dứt khoát ngay từ khung hình 0 giây, năng lượng tươi tắn cuốn hút không rề rà; ' +
+    '2 giây đầu đưa sát sản phẩm vào ống kính bật câu hook hấp dẫn, sau đó đôi tay liên tục thao tác mở/xoay/thử trực tiếp sản phẩm, ' +
+    'đổi góc máy linh hoạt mỗi 2.5 đến 3.5 giây (cận mặt hook cùng sản phẩm → cận cảnh macro đôi tay test chi tiết sản phẩm → trung cảnh rạng rỡ), tuyệt đối không đứng yên tạo dáng chậm chạp',
 
   // Cách nói chuyện, đưa vào lời thoại.
   speakingStyle:
-    'nhẹ nhàng, ngọt ngào, thủ thỉ như chia sẻ riêng với người xem, vào thẳng vấn đề, nhấn nhẹ đúng điểm hay; ' +
-    'nói thật, không thổi phồng',
+    'nhanh gọn, lanh lợi, ngọt ngào cuốn hút, bật thẳng điểm ăn tiền ngay câu đầu tiên, nhấn giọng hào hứng vào trải nghiệm thật và chi tiết sản phẩm; ' +
+    'nói thật, câu ngắn gãy gọn, không ngân nga chậm chạp',
   catchphrases: ['Bé Heo mách nhỏ nè', 'nghe Bé Heo nói này', 'tiện lắm luôn đó'],
 
   // Nhóm sản phẩm hợp với nhân vật: AI ưu tiên chọn nhân vật này khi để `auto`.

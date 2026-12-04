@@ -21,7 +21,8 @@ import {phraseTiming, readDialogue} from './lib/speech.mjs';
 import {recordUse} from './lib/tvc.mjs';
 import {recentLooks} from './lib/variety.mjs';
 import rules from '../rules.config.mjs';
-import {renderCtaImages} from './lib/cta-overlay.mjs';
+import {renderCtaImages, renderProductSpotlight} from './lib/cta-overlay.mjs';
+import {renderSfxTrack} from './lib/sfx.mjs';
 import {ctaWindows, fitInserts, trimPlan} from './lib/timeline.mjs';
 import {clipCount, clipSecondsOf, ctaArrowOn, isProductOnly, loadVideo, styleOption, subtitlesOn, trimsToSpeech, tvcInsertsOf, usesVoiceover} from './lib/video.mjs';
 
@@ -75,9 +76,18 @@ async function grabFrame(clipFiles, at, out, len = config.clipSeconds) {
   return out;
 }
 
-/** Photo of the product on the cover: cardImage, else a clean photo (images.json), else the first image. */
-function coverPhoto(product) {
-  const dir = productDir(product.slug);
+/** Photo of the product on the cover: script thumbnail.productImage, else cardImage, else a clean photo, else the first image. */
+function coverPhoto(product, specThumb = {}, videoDir = '') {
+  const dir = product ? productDir(product.slug) : '';
+  if (specThumb?.productImage) {
+    const custom = [
+      path.resolve(ROOT, specThumb.productImage),
+      dir ? path.resolve(dir, specThumb.productImage) : '',
+      videoDir ? path.resolve(videoDir, specThumb.productImage) : '',
+    ].find((p) => p && existsSync(p));
+    if (custom) return custom;
+  }
+  if (!product) return null;
   if (product.cardImage && existsSync(path.join(dir, product.cardImage))) return path.join(dir, product.cardImage);
   // A packshot reads better on the small card than a portrait scene image.
   const clean = cleanPhotos(product.slug);
@@ -89,7 +99,7 @@ function coverLook(video, {fresh = false} = {}) {
   const t = video.spec.thumbnail ?? {};
   const cfg = config.assemble.thumbnail ?? {};
   return pickLook({
-    requested: {layout: t.layout, palette: t.palette},
+    requested: {layout: t.layout, palette: t.palette ?? t.theme},
     previous: readJson(path.join(video.dir, 'render.json'))?.thumbnail ?? null,
     recent: recentLooks({exclude: video.slug, limit: 6}),
     seed: [...video.slug].reduce((s, c) => s + c.charCodeAt(0), 0),
@@ -140,15 +150,15 @@ async function makeThumbnail(video, clipFiles, tmp, {fresh = false} = {}) {
     })(channelLogo(video.character)),
     // Product photo: products.json `cardImage`, else the first photo marked clean in images.json, else
     // the Flow reference image (which may be cropped/masked for Flow and look odd on the cover).
-    productImage: product ? coverPhoto(product) : null,
+    productImage: coverPhoto(product, t, dir),
     headline: t.headline ?? spec.title,
     quote: t.quote ?? null,
     badge: t.badge ?? null,
     // The product photo and its name (thumbnail.name to write it by hand).
     name: t.name ?? (product?.shortName || productFullName(product) || ''),
-    category: product?.category ?? null,
+    category: t.category ?? t.eyebrow ?? product?.category ?? null,
     price: config.assemble.thumbnailPrice === false ? null : formatPrice(t.price ?? product?.price),
-    points: t.points ?? [],
+    points: t.points ?? t.bullets ?? [],
   });
   rmSync(path.join(dir, 'thumbnail.png'), {force: true}); // old-style cover, replaced by thumbnail.jpg
   return {out, look};
@@ -181,11 +191,38 @@ function subtitleSegments(video, voiceJson, dialogue, map = (t) => t) {
     .filter((s) => s.text);
 }
 
-/** Video filter that brings any footage to the output frame (Flow clips are 720p: lanczos + light sharpen). */
-function frameFilter(height) {
+/** Video filter that brings any footage to the output frame (Flow/Muse clips are 720p: lanczos + sharpen + studio color polish). */
+function frameFilter(height, {colorPolish = true} = {}) {
   const {width: W, height: H, fps} = config.output;
   const sharpen = height < H ? Number(config.assemble.upscaleSharpen ?? 0) : 0;
-  return `scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H}${sharpen > 0 ? `,cas=${Math.min(sharpen, 1)}` : ''},fps=${fps},setsar=1,format=yuv420p`;
+  const grade = colorPolish ? ',eq=contrast=1.035:saturation=1.075:brightness=0.008' : '';
+  return `scale=${W}:${H}:force_original_aspect_ratio=increase:flags=lanczos,crop=${W}:${H}${sharpen > 0 ? `,cas=${Math.min(sharpen, 1)}` : ''}${grade},fps=${fps},setsar=1,format=yuv420p`;
+}
+
+/**
+ * Computes mid-clip 1.11x punch-in zoom windows so the camera cuts closer onto the product/hands
+ * during product demonstration, automatically avoiding B-roll inserts and the final cart CTA.
+ */
+export function punchZoomWindows(total, clipStarts, {bannerEnd = 2.9, avoid = []} = {}) {
+  const out = [];
+  for (let i = 0; i < clipStarts.length; i++) {
+    const segStart = clipStarts[i];
+    const segEnd = clipStarts[i + 1] ?? total;
+    const segLen = segEnd - segStart;
+    if (segLen < 6.5) continue;
+    let start = i === 0 ? Math.max(segStart + 2.9, bannerEnd + 0.15) : segStart + 1.8;
+    let end = Math.min(segEnd - 1.2, start + (i === 0 ? 3.2 : 2.8));
+    for (const a of avoid) {
+      if (a.start <= start && a.end >= end) {
+        end = start;
+        break;
+      }
+      if (a.start > start && a.start < end) end = a.start - 0.15;
+      else if (a.end > start && a.end < end) start = a.end + 0.15;
+    }
+    if (end - start >= 1.4) out.push({start: Number(start.toFixed(2)), end: Number(end.toFixed(2))});
+  }
+  return out;
 }
 
 /**
@@ -310,14 +347,18 @@ export async function assemble(arg) {
   const missing = clips.filter((f) => !existsSync(f));
   if (missing.length) throw new Error(`Thiếu clip: ${missing.map((f) => path.basename(f)).join(', ')} (chạy flow.mjs render)`);
 
-  // 1. Normalize every clip: 9:16 1080x1920, fps, stereo 48 kHz audio (silent if the clip has none).
+  // 1. Normalize every clip: 9:16 1080x1920, fps, stereo 48 kHz audio with even loudness across clips.
+  const fxCfg = spec.effects === false ? {} : {...(config.assemble.effects ?? {}), ...(typeof spec.effects === 'object' ? spec.effects : {})};
+  const useFx = (k) => spec.effects !== false && fxCfg[k] !== false;
   const norm = [];
+  const normSpeech = !usesVoiceover(spec);
   for (const [i, file] of clips.entries()) {
     const info = await probe(file);
     const out = path.join(tmp, `norm-${i}.mp4`);
     const args = ['-i', file];
     if (!info.hasAudio) args.push('-f', 'lavfi', '-t', String(info.duration), '-i', 'anullsrc=r=48000:cl=stereo');
-    args.push('-vf', frameFilter(info.height), '-map', '0:v', '-map', info.hasAudio ? '0:a' : '1:a', '-ar', '48000', '-ac', '2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out);
+    const af = info.hasAudio && normSpeech ? ['-af', 'highpass=f=70,dynaudnorm=f=150:g=11:p=0.92'] : [];
+    args.push('-vf', frameFilter(info.height, {colorPolish: useFx('colorPolish')}), ...af, '-map', '0:v', '-map', info.hasAudio ? '0:a' : '1:a', '-ar', '48000', '-ac', '2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-c:a', 'aac', '-shortest', out);
     await ffmpeg(args, {label: `chuẩn hoá clip ${i + 1}`});
     norm.push(out);
   }
@@ -331,15 +372,23 @@ export async function assemble(arg) {
   const total = trim ? plan.total : spec.duration ?? config.duration;
 
   // Cart arrow while the cart sentence is spoken (else the last 3 seconds).
+  const refCardPhoto = coverPhoto(video.product, spec.thumbnail, dir);
+  const displayPrice = config.assemble.thumbnailPrice === false ? null : formatPrice(spec.thumbnail?.price ?? video.product?.price);
   let cta = null;
   if (ctaArrowOn(spec)) {
     const opts = config.assemble.ctaArrow ?? {};
     // Sentences cut out by the trim (clips[].endAfter) are not shown: at least half of it must stay.
-    const heard = ctaWindows(dialogue?.words, ['giỏ hàng', ...rules.allowedCta], {minSeconds: opts.minSeconds ?? 2.5, clipSeconds: len}).filter((w) => plan.map(w.end) - plan.map(w.start) >= 0.5 * (w.end - w.start));
+    const heard = ctaWindows(dialogue?.words, ['giỏ hàng', ...rules.allowedCta], {minSeconds: opts.minSeconds ?? 3, clipSeconds: len}).filter((w) => plan.map(w.end) - plan.map(w.start) >= 0.5 * (w.end - w.start));
     const windows = heard.length
-      ? heard.map((w) => ({start: plan.map(w.start), end: Math.min(total, Math.max(plan.map(w.end), plan.map(w.start) + (opts.minSeconds ?? 2.5)))}))
-      : [{start: Math.max(0, total - 3), end: total}];
-    cta = {windows, images: await renderCtaImages(tmp, {label: opts.label ?? 'Giỏ hàng'}), x: opts.x ?? 40, y: opts.y ?? 1230, timedBySpeech: heard.length > 0};
+      ? heard.map((w) => ({start: plan.map(w.start), end: Math.min(total, Math.max(plan.map(w.end), plan.map(w.start) + (opts.minSeconds ?? 3)))}))
+      : [{start: Math.max(0, total - 3.2), end: total}];
+    const images = await renderCtaImages(tmp, {
+      label: opts.label ?? 'Bấm Giỏ Hàng',
+      productImage: refCardPhoto,
+      price: displayPrice,
+      badge: spec.thumbnail?.badge ?? null,
+    });
+    cta = {windows, images, x: opts.x ?? 28, y: opts.y ?? 1320, timedBySpeech: heard.length > 0};
   }
 
   // Cuts pasted over the picture (product-only clips, clean product photos). Only the picture: the
@@ -359,7 +408,44 @@ export async function assemble(arg) {
   // Hook line big on top for the first seconds (script.json hookText; assemble.hookBanner in the config; hookBanner: false turns it off).
   const bannerCfg = config.assemble.hookBanner;
   const hookText = bannerCfg === false || /^TODO/i.test(spec.hookText ?? '') ? '' : (spec.hookText ?? '').trim();
-  const banner = hookText ? {...(await renderHookBanner(hookText, tmp)), seconds: Math.min(total, bannerCfg?.seconds ?? 2.8), y: Math.round(H * (bannerCfg?.y ?? 0.17))} : null;
+  const banner = hookText ? {...(await renderHookBanner(hookText, tmp)), seconds: Math.min(total, bannerCfg?.seconds ?? 2.8), y: Math.round(H * (bannerCfg?.y ?? 0.11))} : null;
+  const bannerEnd = banner ? coverSec + banner.seconds : coverSec + 2.2;
+
+  // Floating "CẬN CẢNH SẢN PHẨM" spotlight card during Clip 1 showcase when there are no full-screen B-roll inserts.
+  let spotlight = null;
+  if (useFx('productSpotlight') && spec.productSpotlight !== false && !isProductOnly(spec) && inserts.length === 0 && refCardPhoto) {
+    const spotStart = Number(Math.max(bannerEnd + 0.2, 3.1).toFixed(2));
+    const ctaFirst = cta?.windows?.[0]?.start ?? total;
+    const spotEnd = Number(Math.min(ctaFirst - 0.8, total - 2.5, spotStart + 3.1).toFixed(2));
+    if (spotEnd - spotStart >= 2.0) {
+      const card = await renderProductSpotlight(tmp, {
+        productImage: refCardPhoto,
+        name: spec.thumbnail?.name ?? video.product?.shortName ?? '',
+        price: displayPrice,
+        badge: 'SOI CẬN CẢNH',
+      });
+      if (card) spotlight = {...card, start: spotStart, end: spotEnd, x: W - card.width - 18, y: 760};
+    }
+  }
+
+  // Clip start offsets on final timeline (for clip-join flash transitions & multi-cam punch-in zooms).
+  const clipStarts = trim ? plan.segments.map((s) => s.offset) : Array.from({length: norm.length}, (_, i) => i * len);
+  const joinTimes = useFx('clipTransition') ? clipStarts.slice(1).filter((t) => t > 0.5 && t < total - 0.5) : [];
+  const avoidZoom = [
+    ...inserts.map((x) => ({start: x.at, end: x.at + x.duration})),
+    ...(cta?.windows ?? []),
+  ];
+  const zoomWins = useFx('punchZoom') && !isProductOnly(spec) ? punchZoomWindows(total, clipStarts, {bannerEnd, avoid: avoidZoom}) : [];
+
+  // Studio micro-SFX track (hook pop, product card pop, clip-join whoosh, cart chime).
+  const sfxEvents = [];
+  if (useFx('sfx')) {
+    if (banner) sfxEvents.push({kind: 'hook', at: coverSec + 0.02});
+    if (spotlight) sfxEvents.push({kind: 'spotlight', at: spotlight.start});
+    for (const jt of joinTimes) sfxEvents.push({kind: 'transition', at: jt});
+    if (cta?.windows?.length) sfxEvents.push({kind: 'cta', at: cta.windows[0].start});
+  }
+  const sfxFile = useFx('sfx') ? renderSfxTrack(sfxEvents, total, path.join(tmp, 'sfx.wav')) : null;
 
   const inputs = norm.flatMap((f) => ['-i', f]);
   let idx = norm.length;
@@ -367,6 +453,8 @@ export async function assemble(arg) {
   if (voiceJson) inputs.push('-i', voiceFile);
   const musicIdx = music ? idx++ : null;
   if (music) inputs.push('-stream_loop', '-1', '-i', music.file);
+  const sfxIdx = sfxFile ? idx++ : null;
+  if (sfxFile) inputs.push('-i', sfxFile);
   const capStart = idx;
   for (const c of captions) inputs.push('-i', c.file), idx++;
   const logo = channelLogo(video.character);
@@ -376,6 +464,8 @@ export async function assemble(arg) {
   for (const x of inserts) inputs.push('-i', x.video), idx++;
   const ctaIdx = cta ? idx : null;
   if (cta) inputs.push('-i', cta.images.button.file, '-i', cta.images.arrow.file), (idx += 2);
+  const spotIdx = spotlight ? idx++ : null;
+  if (spotlight) inputs.push('-i', spotlight.file);
   const bannerIdx = banner ? idx++ : null;
   if (banner) inputs.push('-i', banner.file);
   const coverIdx = coverSec > 0 && existsSync(cover.out) ? idx++ : null;
@@ -391,11 +481,23 @@ export async function assemble(arg) {
     }
     f.push(`${norm.map((_, i) => `[tv${i}][ta${i}]`).join('')}concat=n=${norm.length}:v=1:a=1[cv][ca]`);
   } else {
-    f.push(`${norm.map((_, i) => `[${i}:v][${i}:a]`).join('')}concat=n=${norm.length}:v=1:a=1[cv][ca]`);
+    // Micro-fades on every clip's audio prevent clicks/pops at multi-clip joins (e.g. t = 10.0s).
+    for (let i = 0; i < norm.length; i++) {
+      f.push(`[${i}:a]afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, len - 0.04).toFixed(3)}:d=0.04[ca${i}]`);
+    }
+    f.push(`${norm.map((_, i) => `[${i}:v][ca${i}]`).join('')}concat=n=${norm.length}:v=1:a=1[cv][ca]`);
   }
-  // Opening punch effect: quick bright flash (0.22s right after the cover frame) so the video grabs attention immediately.
+  // Opening punch flash + smooth optical flash pulses at clip joins so cuts feel snappy and seamless.
   const t0 = coverSec;
-  f.push(`[cv]trim=0:${total},setpts=PTS-STARTPTS,eq=brightness='0.28*between(t,${t0},${t0 + 0.22})*max(0,1-(t-${t0})/0.22)':contrast='1+0.12*between(t,${t0},${t0 + 0.22})*max(0,1-(t-${t0})/0.22)':eval=frame[v0]`);
+  const flashTerms = [`0.26*between(t,${t0},${(t0 + 0.22).toFixed(2)})*max(0,1-(t-${t0})/0.22)`];
+  for (const jt of joinTimes) {
+    const js = Number((jt - 0.06).toFixed(2));
+    const je = Number((jt + 0.14).toFixed(2));
+    const jc = Number((jt + 0.03).toFixed(2));
+    flashTerms.push(`0.20*between(t,${js},${je})*max(0,1-abs(t-${jc})/0.11)`);
+  }
+  const flashExpr = flashTerms.join('+');
+  f.push(`[cv]trim=0:${total},setpts=PTS-STARTPTS,eq=brightness='${flashExpr}':contrast='1+0.10*min(1,(${flashExpr})*3)':eval=frame[v0]`);
   const flowVol = voiceJson ? config.assemble.flowAudioUnderVoice : 1;
   f.push(`[ca]atrim=0:${total},asetpts=PTS-STARTPTS,volume=${flowVol}[fa]`);
   const mix = ['[fa]'];
@@ -408,8 +510,23 @@ export async function assemble(arg) {
     f.push(`[${musicIdx}:a]atrim=0:${total},asetpts=PTS-STARTPTS,volume=${vol},afade=t=in:d=0.4,afade=t=out:st=${Math.max(0, total - 1)}:d=1[mu]`);
     mix.push('[mu]');
   }
+  if (sfxIdx != null) {
+    f.push(`[${sfxIdx}:a]atrim=0:${total},asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=0.85[sfx]`);
+    mix.push('[sfx]');
+  }
   f.push(`${mix.join('')}amix=inputs=${mix.length}:normalize=0:duration=first,alimiter=limit=0.95[aout]`);
   let last = 'v0';
+  // Multi-cam 1.11x punch-in zoom onto the product/hands during mid-clip showcase windows.
+  if (zoomWins.length) {
+    const zw = Math.round((W * 1.11) / 2) * 2;
+    const zh = Math.round((H * 1.11) / 2) * 2;
+    const zy = Math.round((zh - H) * 0.44);
+    const zOn = zoomWins.map((w) => `between(t,${w.start},${w.end})`).join('+');
+    f.push(`[${last}]split=2[vzbase][vzsrc]`);
+    f.push(`[vzsrc]scale=${zw}:${zh}:flags=lanczos,crop=${W}:${H}:${Math.round((zw - W) / 2)}:${zy}[vzoom]`);
+    f.push(`[vzbase][vzoom]overlay=x=0:y=0:enable='${zOn}'[vpz]`);
+    last = 'vpz';
+  }
   // Inserts go under the logo, the cart arrow and the subtitles, so those stay on screen across the
   // cut (a Flow B-roll clip carries the Gemini sparkle in the same corner as every other clip).
   inserts.forEach((x, i) => {
@@ -417,6 +534,14 @@ export async function assemble(arg) {
     f.push(`[${last}][ins${i}]overlay=x=0:y=0:eof_action=pass:enable='between(t,${x.at},${x.at + x.duration})'[vi${i}]`);
     last = `vi${i}`;
   });
+  // Floating product close-up spotlight card slides in smoothly on the mid-right during Clip 1 showcase.
+  if (spotlight) {
+    const inDt = `max(0,t-${spotlight.start})`;
+    const outDt = `max(0,t-${(spotlight.end - 0.24).toFixed(2)})`;
+    const sx = `${spotlight.x}+340*pow(max(0,1-${inDt}/0.26),3)+340*pow(min(1,${outDt}/0.24),3)`;
+    f.push(`[${last}][${spotIdx}:v]overlay=x='${sx}':y=${spotlight.y}:enable='between(t,${spotlight.start},${spotlight.end})'[vsp]`);
+    last = 'vsp';
+  }
   if (logo) {
     f.push(`[${logoIdx}:v]scale=${logo.size}:${logo.size}:flags=lanczos,format=rgba[logo]`);
     f.push(`[${last}][logo]overlay=x=${Math.round(logo.x - logo.size / 2)}:y=${Math.round(logo.y - logo.size / 2)}:format=auto[vl]`);
@@ -425,11 +550,15 @@ export async function assemble(arg) {
   if (cta) {
     const on = cta.windows.map((w) => `between(t,${w.start},${w.end})`).join('+');
     const {arrow, button} = cta.images;
-    const arrowX = cta.x + Math.max(0, Math.round((button.width - arrow.width) / 2) - 60);
-    const buttonY = cta.y + arrow.height + 10;
-    f.push(`[${last}][${ctaIdx}:v]overlay=x=${cta.x}:y=${buttonY}:enable='${on}'[vcb]`);
-    // The arrow bounces (about 1.6 times a second) above the button.
-    f.push(`[vcb][${ctaIdx + 1}:v]overlay=x=${arrowX}:y='${cta.y}-26*abs(sin(2*PI*1.6*t))':enable='${on}'[vca]`);
+    const buttonY = Math.min(H - button.height - 150, cta.y + arrow.height - 6);
+    const arrowBaseY = buttonY - arrow.height + 14;
+    // Center the 3D pointer arrow directly above the left shopping-bag / product thumbnail of the CTA card.
+    const arrowX = cta.x + Math.max(4, Math.round(62 - arrow.width / 2));
+    const firstStart = cta.windows[0]?.start ?? 0;
+    const btnX = `${cta.x}-560*pow(max(0,1-max(0,t-${firstStart})/0.28),3)`;
+    f.push(`[${last}][${ctaIdx}:v]overlay=x='${btnX}':y=${buttonY}:enable='${on}'[vcb]`);
+    // Smooth harmonic ease-in-out bounce (1.8 Hz) pointing down at the shopping bag badge.
+    f.push(`[vcb][${ctaIdx + 1}:v]overlay=x=${arrowX}:y='${arrowBaseY}-24*0.5*(1-cos(2*PI*1.8*t))':enable='${on}'[vca]`);
     last = 'vca';
   }
   if (banner) {
@@ -439,9 +568,13 @@ export async function assemble(arg) {
     f.push(`[${last}][${bannerIdx}:v]overlay=x=(W-w)/2:y='${bannerY}':enable='between(t,${coverSec},${Math.min(total, coverSec + banner.seconds)})'[vhb]`);
     last = 'vhb';
   }
+  const popCap = useFx('captionPop');
   captions.forEach((c, i) => {
-    const y = Math.round(H * 0.70 - c.height / 2);
-    f.push(`[${last}][${capStart + i}:v]overlay=x=(W-w)/2:y=${y}:enable='between(t,${c.start},${c.end})'[vc${i}]`);
+    // Lift captions well above the 3D bouncing cart arrow & card so they never collide.
+    const hitsCta = cta?.windows?.some((w) => w.start < c.end && w.end > c.start);
+    const baseY = Math.round(H * (hitsCta ? 0.54 : 0.70) - c.height / 2);
+    const yExpr = popCap ? `'${baseY}+18*pow(max(0,1-max(0,t-${c.start})/0.09),2)'` : String(baseY);
+    f.push(`[${last}][${capStart + i}:v]overlay=x=(W-w)/2:y=${yExpr}:enable='between(t,${c.start},${c.end})'[vc${i}]`);
     last = `vc${i}`;
   });
   if (coverIdx != null) {

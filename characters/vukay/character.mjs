@@ -23,11 +23,14 @@ export default {
   appearance:
     'Nam người Việt khoảng 25 tuổi, đẹp trai nam tính, gương mặt khỏe khoắn góc cạnh vừa phải, da sáng khỏe, ' +
     'lông mày đậm sắc nét, mắt nâu đen tinh nghịch, sống mũi thẳng, nụ cười nửa miệng duyên dáng; ' +
-    'tóc đen ngắn, hai bên cạo sát, mái ngắn dựng nhẹ tự nhiên; đeo kính gọng vuông màu đen.',
+    'tóc đen ngắn, hai bên cạo sát, mái ngắn dựng nhẹ tự nhiên; luôn đeo kính gọng vuông màu đen.',
+  // Khoá nhận diện bắt buộc xuyên suốt mọi cảnh và mọi clip để AI không bao giờ tự thêm/bớt phụ kiện hay đổi nét mặt.
+  faceLock:
+    'Nhân vật LUÔN đeo đúng cặp kính cận gọng vuông màu đen như ảnh chân dung trong suốt mọi khung hình từ đầu tới cuối clip (tuyệt đối không bỏ kính, không đổi kiểu kính, không đeo kính râm); giữ đúng gương mặt nam 25 tuổi và kiểu tóc đen ngắn hai bên cạo sát.',
   body: 'Dáng người cao ráo, vai rộng, thân hình săn gọn khỏe khoắn.',
   presence:
-    'Ánh mắt tinh nghịch tự tin, nụ cười nửa miệng lầy lội, nét mặt biểu cảm phong phú hài hước ' +
-    '(nhướn mày, trợn mắt, cười toe), ánh sáng điện ảnh tôn đường nét khuôn mặt, khung hình thấy rõ gương mặt và sản phẩm.',
+    'Ánh mắt tinh nghịch tự tin, nụ cười lầy lội cuốn hút, nét mặt biểu cảm sinh động giàu năng lượng ' +
+    '(nhướn mày, mắt sáng hào hứng khi test sản phẩm), đôi tay thao tác dứt khoát đưa sát sản phẩm trước ống kính; ánh sáng điện ảnh sắc nét tôn rõ cả gương mặt lẫn từng chi tiết sản phẩm.',
 
   personality: ['vui nhộn', 'hài hước', 'tự tin', 'trung thực'],
   hobbies: ['khám phá đồ độc lạ', 'công nghệ', 'đồ dùng tiện ích', 'pha trò với anh em'],
@@ -107,10 +110,10 @@ export default {
   },
 
   // Cách nói trong clip Muse / Flow (giọng nói do nền tảng tạo, khớp môi).
-  voiceStyle: 'giọng nam trẻ trầm ấm, vui nhộn, tếu táo, lên xuống đầy cảm xúc',
+  voiceStyle: 'giọng nam trẻ trầm ấm, nhịp nhanh gọn dứt khoát, hào hứng, tếu táo cuốn hút chuẩn reviewer TikTok',
   delivery:
-    'nhịp nhanh, năng lượng cao, vui nhộn lầy lội, biểu cảm khuôn mặt phong phú (nhướn mày, trợn mắt ngạc nhiên, cười toe đúng chỗ), ' +
-    'đổi góc máy hoặc động tác sau mỗi 3 đến 4 giây, không đứng yên một chỗ nói',
+    'nhịp nhanh gọn, năng lượng bùng nổ ngay giây đầu tiên; 2 giây đầu giơ sát sản phẩm hoặc thao tác bất ngờ trước ống kính để bắt hook, ' +
+    'tiếp theo chuyển góc cận cảnh đôi tay test thực tế chi tiết sản phẩm mỗi 2.5 đến 3.5 giây, biểu cảm linh hoạt cuốn hút, không đứng yên một góc nói suông',
 
   // Cách nói chuyện, đưa vào lời thoại.
   speakingStyle:

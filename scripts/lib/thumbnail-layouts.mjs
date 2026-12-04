@@ -65,8 +65,8 @@ export const LAYOUTS = {
   .shade{position:absolute;inset:0;background:
      radial-gradient(circle at 50% 24%,rgba(0,0,0,0) 28%,rgba(0,0,0,.45) 100%),
      linear-gradient(180deg,rgba(0,0,0,.28) 0%,rgba(0,0,0,0) 16%,rgba(0,0,0,0) 40%,rgba(0,0,0,.68) 62%,rgba(8,10,16,.92) 86%,rgba(8,10,16,.96) 100%)}
-  .head{position:absolute;left:${px(44)};right:${px(44)};top:${px(660)};height:${px(410)};
-     display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:${px(16)}}
+  .head{position:absolute;left:${px(44)};right:${px(44)};top:${px(700)};height:${px(360)};
+     display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-end;gap:${px(14)}}
   .title{text-align:left;font-size:${px(108)};line-height:1.06;-webkit-text-stroke:${px(4)} #000;
      text-shadow:0 ${px(8)} 0 #000,0 ${px(14)} ${px(28)} rgba(0,0,0,.75)}
   .card{position:absolute;left:${px(40)};right:${px(40)};top:${px(1160)};height:${px(430)};
@@ -106,28 +106,34 @@ export const LAYOUTS = {
     logoSize: 165,
     css: (px) => `${common(px)}
   .shade{position:absolute;inset:0;background:
-     linear-gradient(180deg,rgba(0,0,0,.22) 0%,rgba(0,0,0,0) 18%,rgba(0,0,0,0) 42%,rgba(0,0,0,.65) 64%,rgba(10,12,18,.94) 88%,rgba(10,12,18,.98) 100%)}
-  .head{position:absolute;left:${px(44)};right:${px(44)};top:${px(650)};height:${px(420)};
-     display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:${px(16)}}
-  .title{font-size:${px(110)};line-height:1.06;-webkit-text-stroke:${px(4)} #000}
-  .strip{position:absolute;left:${px(40)};right:${px(40)};top:${px(1170)};height:${px(410)};
+     linear-gradient(180deg,rgba(0,0,0,.22) 0%,rgba(0,0,0,0) 18%,rgba(0,0,0,0) 44%,rgba(0,0,0,.68) 66%,rgba(10,12,18,.94) 88%,rgba(10,12,18,.98) 100%)}
+  .head{position:absolute;left:${px(44)};right:${px(44)};top:${px(700)};height:${px(360)};
+     display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:${px(14)}}
+  .title{font-size:${px(108)};line-height:1.06;-webkit-text-stroke:${px(4)} #000}
+  .strip{position:absolute;left:${px(40)};right:${px(40)};top:${px(1170)};height:${px(420)};
      background:#fff;border-radius:${px(44)};border:${px(6)} solid var(--panel);
      box-shadow:0 ${px(20)} ${px(55)} rgba(0,0,0,.55);
-     display:flex;align-items:center;padding:${px(30)} ${px(460)} ${px(30)} ${px(34)}}
+     display:flex;align-items:center;padding:${px(28)} ${px(460)} ${px(28)} ${px(34)}}
   .pop{position:absolute;right:${px(56)};top:${px(1080)};width:${px(400)};height:${px(460)};z-index:3;
      border-radius:${px(38)};background:#fff;padding:${px(14)};transform:rotate(4deg);
      border:${px(7)} solid var(--chip);
      box-shadow:0 ${px(24)} ${px(56)} rgba(0,0,0,.65),0 0 ${px(30)} var(--panel)}
   .pop .pic{width:100%;height:100%;border-radius:${px(26)};background-color:#fff;background-position:center;background-size:contain;background-repeat:no-repeat}
-  .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:${px(14)};height:100%}
-  .name{color:#111;font-weight:900;font-size:${px(50)};line-height:1.12;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  .pop-tag{position:absolute;top:${px(-22)};left:${px(-18)};padding:${px(10)} ${px(22)};border-radius:${px(999)};
+     background:var(--chip);color:#fff;font-weight:900;font-size:${px(32)};letter-spacing:.03em;text-transform:uppercase;
+     transform:rotate(-6deg);box-shadow:0 ${px(8)} ${px(20)} rgba(0,0,0,.5);border:${px(4)} solid #fff}
+  .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:${px(12)};height:100%}
+  .cat{align-self:flex-start;padding:${px(6)} ${px(16)};border-radius:${px(12)};background:var(--soft);color:var(--chip);
+     font-weight:800;font-size:${px(26)};text-transform:uppercase;letter-spacing:.03em}
+  .name{color:#111;font-weight:900;font-size:${px(48)};line-height:1.12;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
   .buy{margin-top:auto;display:flex;align-items:center;gap:${px(12)};flex-wrap:wrap}`,
     body: (o, h) => `<div class="bg"></div><div class="shade"></div>
-  <div class="head">${badge(o, h)}<div class="title" id="title">${h.headline(o.headline)}</div></div>
+  <div class="head"><div class="title" id="title">${h.headline(o.headline)}</div></div>
   <div class="strip"><div class="info">
+    ${o.category ? `<div class="cat">${h.esc(o.category)}</div>` : ''}
     <div class="name">${h.esc(o.name)}</div>${pts(o, h)}
     <div class="buy">${price(o, h)}${cart()}</div></div></div>
-  <div class="pop"><div class="pic"></div></div>`,
+  <div class="pop"><div class="pic"></div>${o.badge ? `<div class="pop-tag">${h.esc(o.badge)}</div>` : ''}</div>`,
   },
 
   // `gon` and `gon-dai` once differed by title style; without a title they draw the same cover and
@@ -139,15 +145,16 @@ export const LAYOUTS = {
   // Headline over the frame + white product card (name, points, price, cart).
   'the-san-pham': {
     auto: false,
+    logoSize: 165,
     css: (px) => `${common(px)}
   .shade{position:absolute;inset:0;background:
-     linear-gradient(180deg,rgba(0,0,0,.25) 0%,rgba(0,0,0,0) 18%,rgba(0,0,0,0) 34%,rgba(0,0,0,.55) 50%,rgba(0,0,0,.75) 62%,rgba(0,0,0,.7) 100%)}
-  .head{position:absolute;left:${px(44)};right:${px(44)};top:${px(640)};height:${px(470)};
-     display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:${px(18)}}
+     linear-gradient(180deg,rgba(0,0,0,.25) 0%,rgba(0,0,0,0) 18%,rgba(0,0,0,0) 38%,rgba(0,0,0,.55) 54%,rgba(0,0,0,.78) 66%,rgba(0,0,0,.75) 100%)}
+  .head{position:absolute;left:${px(44)};right:${px(44)};top:${px(700)};height:${px(400)};
+     display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:${px(14)}}
   .card{position:absolute;left:${px(40)};right:${px(40)};top:${px(1130)};height:${px(470)};
      background:#fff;border-radius:${px(44)};display:flex;gap:${px(30)};padding:${px(28)};
      box-shadow:0 ${px(18)} ${px(50)} rgba(0,0,0,.45);border:${px(6)} solid var(--panel)}
-  .pic{flex:0 0 ${px(400)};height:${px(402)};border-radius:${px(30)};background:#f4f4f4 center/cover no-repeat}
+  .pic{flex:0 0 ${px(400)};height:${px(402)};border-radius:${px(30)};background-color:#fff;background-position:center;background-size:contain;background-repeat:no-repeat}
   .info{flex:1;min-width:0;display:flex;flex-direction:column;gap:${px(14)};padding-top:${px(4)}}
   .cat{align-self:flex-start;padding:${px(6)} ${px(18)};border-radius:${px(12)};background:var(--soft);color:var(--chip);
      font-weight:800;font-size:${px(28)};text-transform:uppercase;letter-spacing:.03em}

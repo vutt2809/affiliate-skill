@@ -7,7 +7,7 @@
 // Measured 01/12/2026: 720x1280 (9:16) 10 s with Vietnamese speech and lip movement when the message asks for
 // "DỌC đúng tỉ lệ 9:16" (a vaguer message once gave 832x1040), about 45 s per clip, no watermark.
 import {execFileSync} from 'node:child_process';
-import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import config from '../../affiliate.config.mjs';
 import {openBrowser} from './browser.mjs';
@@ -27,10 +27,27 @@ const cfg = () => ({url: 'https://muse.ai', profile: 'auto', browserMode: 'headl
 export const newChatUrl = () => cfg().newChatUrl ?? `${cfg().url.replace(/\/+$/, '')}/thread/new`;
 
 const LOGIN_RE = /Log in or create an account|Mobile number or email/i;
-const PROGRESS_RE = /Creating video|making something|Đang tạo video/i;
+export const PROGRESS_RE = /Creating video|Generating\s*video|Generating|making something|Working on|Đang tạo video|🎬/i;
 const LIMIT_RE = /giới hạn|hết lượt|quá nhiều|đạt giới hạn|rate limit|limit reached|quota|too many|try again later|thử lại sau/i;
 const REFUSE_RE = /không thể (tạo|thực hiện|giúp)|xin lỗi|rất tiếc|vi phạm|chính sách|can.?t (create|generate|help)|cannot|unable to|sorry|policy/i;
-const FOLLOW_UP = 'Tạo video ngay theo đúng mô tả ở trên, giữ đúng các yêu cầu cứng, không cần hỏi thêm.';
+export const FOLLOW_UP = 'Tạo video ngay theo đúng mô tả ở trên, giữ đúng các yêu cầu cứng, không cần hỏi thêm.';
+
+/**
+ * Extracts Muse's text after `anchor` (the tail of our last sent message), stripping our own `You:`
+ * echoes and UI chrome, and detects whether Muse is actively generating a video (e.g. `🎬 | Generating…`).
+ */
+export function inspectMuseTurn(pageText, anchor, busy = false) {
+  const at = anchor ? pageText.lastIndexOf(anchor) : -1;
+  const after = at >= 0 ? pageText.slice(at + anchor.length) : '';
+  if (busy || PROGRESS_RE.test(after)) return {generating: true, reply: ''};
+  const reply = after
+    .replace(/\|\s*You:\s*\|[^|]*/gi, ' ')
+    .replace(/\|\s*(👍|👎|Message|Muse|Copy|Share|Regenerate)\s*/gi, ' ')
+    .replace(/\|/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return {generating: false, reply};
+}
 
 let browserPromise = null;
 const browser = (mode) => (browserPromise ??= openBrowser(cfg().profile, {mode}));
@@ -103,6 +120,7 @@ async function submit(page, box) {
 const snapshot = (page) =>
   page.evaluate(() => ({
     text: document.body.innerText.replace(/\n+/g, ' | '),
+    busy: Boolean(document.querySelector('[role="progressbar"], [aria-busy="true"]')),
     videos: [...document.querySelectorAll('video')].map((v, i) => ({i, w: v.videoWidth, h: v.videoHeight, d: v.duration || 0, src: v.currentSrc})),
   }));
 
@@ -118,10 +136,20 @@ async function downloadBlob(page, index) {
   return Buffer.from(b64, 'base64');
 }
 
-/** The last frame of a clip → jpg: the next clip is asked to continue from it (seamless join). */
+/** The last frame of a clip → jpg: picks the sharpest frame near the end so joins avoid blinks/blur. */
 export function extractLastFrame(clipFile, outFile) {
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-sseof', '-0.12', '-i', clipFile, '-frames:v', '1', '-q:v', '2', outFile]);
-  if (!existsSync(outFile)) throw new MuseError('error', `Không lấy được khung hình cuối của ${path.basename(clipFile)}`);
+  rmSync(outFile, {force: true});
+  const {seconds} = probeVideo(clipFile);
+  if (seconds >= 1) {
+    try {
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-sseof', '-0.35', '-i', clipFile, '-vf', 'thumbnail=10', '-frames:v', '1', '-q:v', '2', outFile]);
+    } catch {}
+  }
+  if (!existsSync(outFile) || statSync(outFile).size === 0) {
+    rmSync(outFile, {force: true});
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-sseof', '-0.12', '-i', clipFile, '-frames:v', '1', '-q:v', '2', outFile]);
+  }
+  if (!existsSync(outFile) || statSync(outFile).size === 0) throw new MuseError('error', `Không lấy được khung hình cuối của ${path.basename(clipFile)}`);
   return outFile;
 }
 
@@ -150,8 +178,9 @@ export async function renderMuseClip({prompt, images = {}, outFile, order = 1, m
     if (files.length) await attach(page, files);
     const box = page.locator('textarea').first();
     await box.fill(prompt);
+    const typed = (await box.inputValue().catch(() => '')) || prompt;
     await submit(page, box);
-    const key = prompt.split('\n').at(-1).slice(-30); // marks where our message ends in the page text
+    let anchor = typed.split('\n').at(-1).slice(-35); // marks where our latest message ends in the page text
     log(`    · đã gửi cho Muse (${files.length} ảnh đính kèm)`);
 
     const timeoutMs = cfg().timeoutMinutes * 60_000;
@@ -170,7 +199,8 @@ export async function renderMuseClip({prompt, images = {}, outFile, order = 1, m
         if (info.seconds < 2) throw new MuseError('error', `File tải về không phải video hợp lệ (${info.seconds}s)`);
         return {...info, followUps, tookSeconds: Math.round((Date.now() - started) / 1000)};
       }
-      if (PROGRESS_RE.test(s.text)) {
+      const turn = inspectMuseTurn(s.text, anchor, s.busy);
+      if (turn.generating) {
         waitingSince = Date.now();
         if (!told) {
           log('    · Muse đang tạo video…');
@@ -178,9 +208,8 @@ export async function renderMuseClip({prompt, images = {}, outFile, order = 1, m
         }
         continue;
       }
-      const at = s.text.lastIndexOf(key);
-      const reply = (at >= 0 ? s.text.slice(at + key.length) : '').replace(/\|\s*(👍|Message|Muse)\s*/g, ' ').trim();
-      if (reply.length < 15 || Date.now() - waitingSince < 15_000) continue; // still replying / starting
+      const {reply} = turn;
+      if (reply.length < 15 || Date.now() - waitingSince < 22_000) continue; // still replying / starting
       if (LIMIT_RE.test(reply)) throw new MuseError('limit', `Muse báo giới hạn: ${reply.slice(0, 160)}`);
       if (REFUSE_RE.test(reply)) throw new MuseError('refused', `Muse từ chối hoặc không làm được: ${reply.slice(0, 200)}`);
       // Muse asked a question instead of making the video: answer "make it now" (a few times at most).
@@ -189,6 +218,7 @@ export async function renderMuseClip({prompt, images = {}, outFile, order = 1, m
       log(`    · Muse hỏi lại, trả lời "tạo ngay" (${followUps}/${cfg().maxFollowUps})`);
       await box.fill(FOLLOW_UP);
       await submit(page, box);
+      anchor = FOLLOW_UP.slice(-35);
       waitingSince = Date.now();
     }
   } catch (err) {

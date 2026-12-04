@@ -87,11 +87,11 @@ Hook vẫn phải đúng sự thật (chỉ nói điều có trong `claims`) và
 Khung cho video 20 giây (2 clip × 10 giây); video 30 giây thêm một nhịp "bằng chứng" ở giữa:
 | Giây | Việc | Ghi chú |
 |---|---|---|
-| 0–2 | **Hook** (mục 2b) | câu ≤ 12 từ, `hookText` hiện |
-| 2–7 | **Vấn đề → sản phẩm vào cảnh** | một cảnh đời thường cụ thể, sản phẩm cầm lên trong tay |
-| 7–10 | **Mở vòng cuối clip 1** | câu nói dở hoặc câu hỏi chưa trả lời, tay đang làm dở một động tác ("…và cái làm mình bất ngờ nhất là…") |
-| 10–16 | **Bằng chứng / "aha"** | cảnh cận sản phẩm đang dùng, một chi tiết có trong `claims` kèm con số |
-| 16–20 | **Giá + CTA** | một lần nhắc giá, một lần nhắc giỏ hàng, câu dứt khoát |
+| 0–2.5 | **Hook bùng nổ + Sản phẩm sát ống kính** (mục 2b) | câu ≤ 12 từ bật ngay khung 0.0s, nhân vật đưa sát sản phẩm vào gần camera hoặc thao tác trực quan gây tò mò, `hookText` nảy trên đầu |
+| 2.5–7 | **Cận cảnh / Macro đôi tay test sản phẩm** | bắt buộc có góc quay sát bàn tay mở, bấm, bóp, xoay hoặc thử trực tiếp chi tiết thật của sản phẩm (chiếm ≥ 50% thời lượng thị giác) |
+| 7–10 | **Mở vòng cuối clip 1** | trung cảnh hào hứng, câu nói dở để nối mượt sang clip 2 |
+| 10–15.5 | **Bằng chứng thực tế / Cận cảnh chi tiết ăn tiền** | cảnh cận sản phẩm đang hoạt động hiệu quả kèm con số thật từ `claims` |
+| 15.5–20 | **Giá hời + Chốt Giỏ hàng** | trung cảnh rạng rỡ nhắc giá + chỉ tay dứt khoát xuống góc dưới bên trái (thẻ Giỏ hàng 3D tự trượt ra) |
 
 - **Đổi góc máy hoặc động tác sau mỗi 3–4 giây** (trung cảnh → cận cảnh → tay chỉ), không để nhân vật đứng yên nói cả clip. Mô tả trong `action` theo từng khoảng giây ("0–3 giây…, 3–7 giây…").
 - **Câu ngắn, nhịp nhanh, một ý mỗi câu.** Cắt mọi chữ không mang thông tin. Số viết bằng chữ.

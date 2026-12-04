@@ -52,7 +52,8 @@ test('chot_don: 3 clips of 10 s, no subtitles, cart arrow, trimmed to speech', (
   assert.equal(ctaArrowOn({style: 'drama'}), true);
   assert.equal(ctaArrowOn({style: 'drama', ctaArrow: false}), false);
   assert.equal(trimsToSpeech(spec), true);
-  assert.equal(clipSecondsOf({style: 'drama'}), 15); // other styles unchanged
+  assert.equal(clipSecondsOf({style: 'drama', provider: 'flow'}), 15); // Flow styles unchanged
+  assert.equal(clipSecondsOf({style: 'drama', provider: 'muse'}), 10); // Muse styles use 10 s clips
   assert.equal(trimsToSpeech({style: 'drama'}), false);
 });
 
