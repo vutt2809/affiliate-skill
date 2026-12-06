@@ -8,9 +8,10 @@ Không viết kịch bản khi chưa có research.md. Đọc `page.txt` (chữ t
 
 ```markdown
 # <Tên sản phẩm ngắn gọn>
-- Link: <affiliateUrl> · Giá: <giá> · Đã bán: <số> · Đánh giá: <sao> (<số review>)
+- Link: <affiliateUrl> · Giá tham khảo nội bộ: <giá> · Đã bán: <số> · Đánh giá: <sao> (<số review>)
+- Tên gọi đời thường (2–4 từ dễ hiểu, BẮT BUỘC dùng trong câu mở đầu & `hookText`): <vd: gel tẩy da chết / bột pha nước mãng cầu / đèn dầu pha lê / bóng LED đĩa bay>
 - Ngoại hình (để mô tả cho Flow): <màu, chất liệu, hình dáng, chi tiết nhận diện>
-- Ảnh tham chiếu tốt nhất: images/NN.jpg (sản phẩm rõ, nền sạch, đủ chi tiết)
+- Ảnh tham chiếu tốt nhất: images/NN.jpg (sản phẩm rõ, nền sạch, đủ chi tiết, không tem giá)
 
 ## Ai mua
 <1–3 chân dung cụ thể: tuổi, hoàn cảnh, lúc nào họ nghĩ tới sản phẩm>
@@ -21,7 +22,16 @@ Không viết kịch bản khi chưa có research.md. Đọc `page.txt` (chữ t
 ## Rào cản mua và cách gỡ
 - <ngại gì: giá, chất lượng, kích thước…> → <bằng chứng từ trang/review>
 
-## Điểm "aha" (cái khiến người xem dừng lướt)
+## 1 Điểm chí mạng (Killer Proof)
+- Chọn ĐÚNG 1 chi tiết ăn tiền nhất chứng minh được bằng mắt hoặc con số thật (tuyệt đối không liệt kê dàn trải 4–5 tính năng)
+- Cách quay kiểm chứng trực tiếp bằng tay trong 3–5 giây (bấm / bóp / đo / rót / bật thử ngay trước ống kính)
+
+## 1 Điểm trừ / Lưu ý thật (Honest Caveat)
+- 1 nhược điểm / giới hạn thật rút từ review hoặc thông số (tăng độ tin cậy, tránh nói một chiều)
+- Ai NÊN mua · Ai KHÔNG NÊN mua
+
+## Đối chiếu thực tế (Cũ vs Mới)
+- Cách cũ / đồ cũ đang gặp phiền toái cụ thể gì ngoài đời → Dùng sản phẩm này khác rõ ở đúng điểm nào
 
 ## Claim được phép nói (kèm nguồn)
 - "<claim>" — nguồn: mô tả / thông số / review #n
@@ -54,60 +64,133 @@ Phân loại luôn ảnh sản phẩm (`node scripts/links.mjs images <slug>`, r
 
 Gắn với nhân vật: dùng tính cách, sở thích và bối cảnh trong `characters/<id>/character.mjs`. Ví dụ nhân vật là một người vui tính, yêu gia đình, thích đồ gọn đẹp: tình huống đời thường như dọn nhà cuối tuần, chuẩn bị quà cho bố mẹ, góc làm việc sau giờ tan ca. Cài câu cửa miệng (`catchphrases`) của nhân vật vào lời thoại cho có dấu ấn riêng.
 
-**Trang phục**: mỗi video chọn một concept trong `concepts` của `characters/<id>/character.mjs` và ghi khoá vào `concept`. Concept là trọn bộ: trang phục, kiểu tóc, trang điểm. `new-video.mjs` tự chọn sẵn concept: kiểu dáng lâu chưa mặc nhất, hợp sản phẩm (so `fits` với tên và ngành hàng), mỗi video trong một lần chạy một kiểu dáng; giữ nguyên trừ khi rõ ràng không hợp sản phẩm / bối cảnh / vai, đổi thì lấy ở đầu danh sách `node scripts/lint.mjs --recent` (mỗi kiểu dáng một dòng, lâu chưa mặc nhất trước). Concept cùng `family` là một kiểu may nhiều màu (`tre-vai-om-*` 17 màu, `tweed-hai-day-*` 11 màu): người xem thấy là một bộ, nên máy xoay vòng theo kiểu dáng; cùng concept hoặc cùng kiểu dáng trong 3 video gần nhất thì lint chặn, trong 10 video thì cảnh báo. Thêm một kiểu nhiều màu thì đặt cùng `family` cho các màu. Tủ đồ của nhân vật chia nhóm công sở, buổi tối, dạo phố, thể thao, ở nhà, du lịch, và theo `outfitStyle` (phong cách, bảng màu, thứ cần tránh). Hướng chung: xinh đẹp, sexy nhẹ mà vẫn sang (ôm dáng, mỗi bộ một điểm gợi cảm: vai, eo hoặc chân), không hở hang vì Flow chặn prompt gợi cảm và TikTok hạn chế đề xuất. Sản phẩm là đồ mặc/đeo thì vẫn chọn concept (lấy tóc + trang điểm) và ghi câu mô tả bộ đồ có chính sản phẩm vào `outfit`; `outfit` chỉ thay phần quần áo. Thần thái chung (`presence`: ánh mắt, nụ cười, dáng, ánh sáng, khung hình khoe trọn bộ đồ) tự thêm vào mọi prompt.
+**Trang phục**: mỗi video chọn một concept trong `concepts` của `characters/<id>/character.mjs` và ghi khoá vào `concept`. Concept là trọn bộ: trang phục, kiểu tóc, trang điểm. `new-video.mjs` tự chọn sẵn concept: kiểu dáng lâu chưa mặc nhất, hợp sản phẩm (so `fits` với tên và ngành hàng), mỗi video trong một lần chạy một kiểu dáng; giữ nguyên trừ khi rõ ràng không hợp sản phẩm / bối cảnh / vai, đổi thì lấy ở đầu danh sách `node scripts/lint.mjs --recent` (mỗi kiểu dáng một dòng, lâu chưa mặc nhất trước). Concept cùng `family` là một kiểu may nhiều màu (`tre-vai-om-*` 17 màu, `tweed-hai-day-*` 11 màu): người xem thấy là một bộ, nên máy xoay vòng theo kiểu dáng; cùng concept hoặc cùng kiểu dáng trong 3 video gần nhất thì lint chặn, trong 10 video thì cảnh báo. Thêm một kiểu nhiều màu thì đặt cùng `family` cho các màu. Tủ đồ của nhân vật chia nhóm công sở, buổi tối, dạo phố, thể thao, ở nhà, du lịch, và theo `outfitStyle` (phong cách, bảng màu, thứ cần tránh). Hướng chung: xinh đẹp, sexy nhẹ mà vẫn sang (ôm dáng, mỗi bộ một điểm gợi cảm: vai, eo hoặc chân), không hở hang vì Flow chặn prompt gợi cảm và TikTok hạn chế đề xuất. Sản phẩm là đồ mặc/đeo thì vẫn chọn concept (lấy tóc + trang điểm) và ghi câu mô tả bộ đồ có chính sản phẩm vào `outfit`; `outfit` chỉ thay phần quần áo. Thần thái chung (`presence`: ánh mắt, biểu cảm tập trung, dáng, ánh sáng, khung hình khoe trọn bộ đồ) tự thêm vào mọi prompt.
 
-## 2b. Hook mạnh (giây 0–2): người lướt có dừng lại không?
+## 2b. Hook mở đầu RÕ SẢN PHẨM & LÔI CUỐN (giây 0–3): Hiểu ngay món gì — Muốn xem tới cuối
 
-Người xem quyết định ở **1–2 giây đầu**, thường đang tắt tiếng. Hook gồm 3 thứ phải khớp nhau: **hình khung đầu**, **câu nói đầu tiên**, **dòng chữ to `hookText`** (hiện 2,8 giây đầu).
+Người xem quyết định dừng hay lướt trong **2–3 giây đầu**, thường đang tắt tiếng. Một mở đầu hay phải giải quyết đồng thời **3 việc ngay lập tức** (khóa chặt giữa **hình khung đầu**, **câu nói đầu tiên**, và **dòng chữ to `hookText`**):
 
-Quy tắc cứng (lint cảnh báo khi vi phạm, `hookIssues` trong scripts/lib/lint.mjs):
-1. **Nói ngay từ khung hình đầu**, vào thẳng điều gây tò mò. Không chào ("anh em ơi", "xin chào", "hôm nay mình review…"): chào để sau, hoặc xen vào giữa câu.
-2. **Câu đầu ≤ 12 từ** và có ít nhất một **lực kéo**: một con số/giá cụ thể, một câu hỏi chạm nỗi đau, một lời cảnh báo/phủ định ("đừng…", "sai lầm…"), một mâu thuẫn ("rẻ vậy mà…"), hoặc một lời hứa nhỏ có thật ("xem 10 giây là hiểu").
-3. **`hookText` ≤ 8 từ**, đọc một mình vẫn hiểu, *…* tô vàng cụm quan trọng nhất. Cùng ý với câu nói đầu nhưng khác chữ (không lặp y nguyên).
-4. **Khung hình đầu phải có chuyển động hoặc sản phẩm** (tay đưa sản phẩm sát ống kính, cận mặt, đồ vật rơi/đổ): không mở bằng cảnh tĩnh, không mở bằng lời chào mỉm cười.
+1. **HIỂU NGAY LÀ SẢN PHẨM GÌ (Instant Product Clarity — 0–1.5 giây):**
+   - **BẮT BUỘC gọi rõ tên/loại sản phẩm bằng tiếng Việt đời thường** (lấy từ mục `Tên gọi đời thường` trong `research.md`, vd: *gel tẩy da chết*, *bột mãng cầu*, *đèn dầu pha lê*, *bóng đèn LED đĩa bay*, *hộp đồ nghề*) ngay trong **câu nói đầu tiên** VÀ ngay trên **`hookText`** (cũng như `thumbnail.headline`).
+   - **TUYỆT ĐỐI KHÔNG dùng đại từ mơ hồ thay tên sản phẩm ở câu đầu** (`"loại này"`, `"cái này"`, `"chỗ này"`, `"cục này"`, `"món này"`, `"em này"`, `"sản phẩm này"`). Người xem không rảnh đoán bạn đang cầm cái gì!
+   - **TUYỆT ĐỐI KHÔNG mở đầu bằng "Điểm trừ là…" / "Nhược điểm là…"** ở giây 0 trước khi người xem hiểu sản phẩm là gì (ví dụ mở bằng *"Điểm trừ là bám lông…"* sẽ làm người xem hoang mang không biết đang nói sáp wax, kem tẩy lông hay gel tẩy da chết!). Điểm trừ/lưu ý thật luôn đặt đúng chỗ ở **đầu Clip 2 (giây 10–14.5 — Honest Caveat)** sau khi người xem đã hiểu rõ món đồ và thấy kết quả test thật.
+2. **CHẠM ĐÚNG MẠCH ĐỜI THẬT & KÍCH THÍCH TÒ MÒ (Relatable Pull — 0–3 giây):**
+   - Đừng mở bằng câu kiểm tra kỹ thuật khô khan (*"Pha nước nguội 5 giây tan sạch?"* — nghe như bài thí nghiệm, chẳng biết bột gì cũng chẳng thấy thèm!).
+   - Hãy ghép **`[Tên sản phẩm đời thường]`** + **`[Nỗi đau / cảm giác thèm / tình huống quen thuộc ai cũng từng gặp]`** + **`[Bài test hoặc câu hỏi gây tò mò muốn thấy kết quả ngay]`**.
+   - **Độ dài tự nhiên, rõ nghĩa — không cụt lủn:** câu nói đầu **12–18 từ** (tối đa `rules.hook.maxWords = 20`, nói ~3–3.5 giây vừa đủ cả tên sản phẩm lẫn tình huống cuốn hút). Không chào (`"anh em ơi"`, `"xin chào"`, `"hôm nay mình review…"`), không khen sáo rỗng (`"rất tốt"`, `"tiện lợi"`, `"đáng mua"`).
+   - **`hookText` ≤ 9 từ** (`*…*` tô vàng cụm quan trọng nhất), **bắt buộc có tên/loại sản phẩm**, đọc riêng 1 mình lúc tắt tiếng là hiểu ngay sản phẩm gì + muốn ở lại xem.
+3. **KHUNG HÌNH ĐẦU RÕ SẢN PHẨM TRONG BỐI CẢNH DÙNG THẬT:**
+   - Nhân vật cầm/giơ rõ sản phẩm ở tầm ngang ngực trong đúng bối cảnh dùng thực tế (gói bột mãng cầu cạnh ly nước mát, chai gel gần mu bàn tay, bóng LED gần đui đèn, đèn dầu trên bàn gỗ) và bắt đầu thao tác test ngay — không cảnh tĩnh, không cười gượng.
 
-**Công thức hook** (chọn 1, mỗi biến thể của cùng sản phẩm dùng công thức khác nhau). Ví dụ viết cho Vũ Kay:
-| # | Công thức | Câu nói đầu (ví dụ) | `hookText` |
-|---|---|---|---|
-| 1 | KẾT QUẢ trước | "Bàn làm việc của mình, từ ba ổ chen nhau thành bốn ổ có công tắc riêng." | `Bàn gọn trong *10 giây*` |
-| 2 | CON SỐ / GIÁ gây sốc | "Chưa tới bốn chục nghìn mà có bốn ổ cắm và hai cổng USB?" | `Chưa tới *40 nghìn*?` |
-| 3 | NỖI ĐAU cụ thể (câu hỏi) | "Cây mới thay chậu mà héo đọt thì sao?" | `Cây héo đọt? *Làm gì?*` |
-| 4 | CẢNH BÁO / PHỦ ĐỊNH | "Đừng thay chậu cho cây khi chưa làm bước này." | `Đừng thay chậu *vội*` |
-| 5 | HÀNH ĐỘNG hoặc ÂM THANH bất ngờ | (khung đầu: tay đổ bột vào nước, nói luôn) "Nhìn cái này đổ vào nước…" | `Nhìn *kỹ* nhé` |
-| 6 | SO SÁNH trực quan | "Bên trái gói cũ, bên phải gói này, khác ở đâu?" | `Khác ở *đâu*?` |
-| 7 | TÒ MÒ (mở vòng, đóng ở clip sau) | "Có một chi tiết trên cái ổ cắm này ít ai để ý." | `Chi tiết *ít ai để ý*` |
-| 8 | POV: người xem là nhân vật | "Bạn vừa thay chậu xong, sáng hôm sau cây rũ hết lá." | `POV: *cây rũ lá*` |
+**8 công thức Hook RÕ SẢN PHẨM & LÔI CUỐN** (chọn 1, mỗi biến thể của cùng sản phẩm dùng công thức khác nhau — **MỌI công thức đều bắt buộc gọi rõ tên sản phẩm đời thường ngay câu đầu & `hookText`**):
 
-Hook yếu hay gặp, tránh: lời chào dài, "Hôm nay mình giới thiệu…", đọc tên sản phẩm ngay câu đầu, khoe tính năng chung chung ("chất lượng cao, tiện lợi"), câu đầu không có gì để tò mò. **Tự thử:** che hình, chỉ đọc `hookText` + câu đầu: nếu mình lướt qua được thì viết lại.
+| # | Công thức | Cấu trúc dễ nhớ | Câu nói đầu mẫu (rõ sản phẩm + lôi cuốn) | `hookText` (≤ 9 từ, rõ món) |
+|---|---|---|---|---|
+| 1 | **Tình huống đời thật + Test ngay** | `[Nỗi thèm / việc hằng ngày] + thử [Tên SP] xem [kết quả]?` | "Thèm nước mãng cầu mà lười gọt, pha thử **bột mãng cầu** nước nguội năm giây coi tan không?" | `Pha *bột mãng cầu* nước nguội 5 giây?` |
+| 2 | **Nỗi đau cụ thể → Giải pháp trực diện** | `[Nỗi bực ai cũng gặp] + đổi sang [Tên SP] xem hết không?` | "Rút sạc mà nhấc bổng cả ổ, đổi sang **ổ cắm điện** công tắc riêng này xem hết không?" | `*Ổ cắm điện* rút không bị nhấc?` |
+| 3 | **Thử kiểm chứng trực tiếp lên tay/thật** | `[Vấn đề thực tế] + thử [Tên SP] coi [bằng chứng bằng mắt]?` | "Khuỷu tay sần mà sợ rát, kỳ thử **gel tẩy da chết** này coi ra cặn thật không?" | `Kỳ *gel tẩy da chết* lên tay thật` |
+| 4 | **Cảnh báo hữu ích trước khi mua** | `Mua [Tên SP] mà bỏ qua [chi tiết này] là dễ mất tiền oan!` | "Đốt **đèn dầu pha lê** hay lem dầu ra tay, nhớ soi kỹ cái núm chỉnh bấc này nhé!" | `Mua *đèn dầu pha lê* nhớ soi chỗ này` |
+| 5 | **So sánh Cũ vs Mới rõ rệt** | `Bỏ [cách cũ bất tiện], dùng [Tên SP] gọn hơn hẳn!` | "Bỏ ba cục nối rối rắm đi, góc bàn giờ chỉ cần đúng **ổ cắm đa năng** này thôi." | `Bỏ 3 ổ cũ dùng *ổ cắm đa năng*` |
+| 6 | **Phá bỏ nghi ngờ thường gặp** | `Trước tưởng [Tên SP] [nghi ngờ quen], test thật mới bất ngờ!` | "Trước cứ tưởng **bóng đèn LED đĩa bay** nhỏ vầy tối hù, vặn năm giây mới bất ngờ nè!" | `Test *bóng LED đĩa bay* sáng tới đâu?` |
+| 7 | **Kết quả nhanh thấy ngay bằng mắt** | `Chỉ [vài giây] với [Tên SP] xem có [kết quả thấy ngay]?` | "Cắm **máy uốn duỗi tóc** đúng ba mươi giây, kẹp thử lọn tóc vểnh coi vào nếp liền không?" | `*Máy uốn duỗi tóc* 30 giây vào nếp?` |
+| 8 | **Gọi đúng người đang cần + Điểm ăn tiền** | `Ai hay [vấn đề quen] thì soi ngay [Tên SP] này nhé!` | "Ai hay đau lưng vì cúi gom rác thì xem **chổi hót rác** tự gạt tóc này cực đã!" | `*Chổi hót rác* tự gạt sạch tóc?` |
 
-Hook vẫn phải đúng sự thật (chỉ nói điều có trong `claims`) và qua lint (không từ cấm, không link).
+**So sánh nhanh: Mở đầu khó hiểu / nhạt (TRÁNH) vs Rõ sản phẩm & Lôi cuốn (DÙNG)**
 
-## 2c. Giữ chân người xem: nhịp cho video 20–30 giây
-
-Khung cho video 20 giây (2 clip × 10 giây); video 30 giây thêm một nhịp "bằng chứng" ở giữa:
-| Giây | Việc | Ghi chú |
+| Mở đầu khó hiểu / nhạt (TRÁNH) | Vì sao người xem lướt qua | Mở đầu rõ sản phẩm & lôi cuốn (DÙNG) |
 |---|---|---|
-| 0–2.5 | **Hook bùng nổ + Sản phẩm sát ống kính** (mục 2b) | câu ≤ 12 từ bật ngay khung 0.0s, nhân vật đưa sát sản phẩm vào gần camera hoặc thao tác trực quan gây tò mò, `hookText` nảy trên đầu |
-| 2.5–7 | **Cận cảnh / Macro đôi tay test sản phẩm** | bắt buộc có góc quay sát bàn tay mở, bấm, bóp, xoay hoặc thử trực tiếp chi tiết thật của sản phẩm (chiếm ≥ 50% thời lượng thị giác) |
-| 7–10 | **Mở vòng cuối clip 1** | trung cảnh hào hứng, câu nói dở để nối mượt sang clip 2 |
-| 10–15.5 | **Bằng chứng thực tế / Cận cảnh chi tiết ăn tiền** | cảnh cận sản phẩm đang hoạt động hiệu quả kèm con số thật từ `claims` |
-| 15.5–20 | **Giá hời + Chốt Giỏ hàng** | trung cảnh rạng rỡ nhắc giá + chỉ tay dứt khoát xuống góc dưới bên trái (thẻ Giỏ hàng 3D tự trượt ra) |
+| *"Điểm trừ là bám lông, nhưng kỳ khuỷu tay thì siêu êm..."* / `Điểm trừ *bám lông*, kỳ da siêu êm` | Ném điểm trừ lên giây 0, không nói sản phẩm gì — người xem tưởng kem tẩy lông / sáp wax! | *"Khuỷu tay sần mà sợ rát, kỳ thử **gel tẩy da chết** này coi ra cặn thật không?"* / `Kỳ *gel tẩy da chết* lên tay thật` |
+| *"Pha nước nguội năm giây bột có tan sạch không?"* / `Pha nước nguội *5 giây* tan sạch?` | Không nói bột gì (bột giặt? bột năng? collagen?), câu hỏi khô khan thiếu cảm giác muốn uống | *"Thèm nước mãng cầu mà lười gọt, pha thử **bột mãng cầu** nước nguội năm giây coi tan không?"* / `Pha *bột mãng cầu* nước nguội 5 giây?` |
+| *"Khoan đặt mua nếu chưa soi kỹ chỗ này."* / `Chỉnh núm xoay bấc khỏi lem dầu` | Dùng đại từ mơ hồ `"chỗ này"`, không nói là đèn dầu pha lê | *"Đốt **đèn dầu pha lê** hay lem dầu ra tay, nhớ soi kỹ cái núm chỉnh bấc này nhé!"* / `*Đèn dầu pha lê* chỉnh bấc không lem` |
+| *"Hôm nay mình review hộp đồ nghề rất tiện lợi."* | Mào đầu chậm, lời chào + khen chung chung `"tiện lợi"` | *"Mua **hộp đựng đồ nghề** mà không soi bản lề này là dễ gãy lắm, mình bẻ thử luôn nè!"* / `Soi bản lề *hộp đồ nghề* trước khi mua` |
 
-- **Đổi góc máy hoặc động tác sau mỗi 3–4 giây** (trung cảnh → cận cảnh → tay chỉ), không để nhân vật đứng yên nói cả clip. Mô tả trong `action` theo từng khoảng giây ("0–3 giây…, 3–7 giây…").
-- **Câu ngắn, nhịp nhanh, một ý mỗi câu.** Cắt mọi chữ không mang thông tin. Số viết bằng chữ.
-- **Cảm xúc thật đúng chỗ** (ngạc nhiên khi nói giá, hào hứng khi cho xem chi tiết): ghi vào `action`.
-- **Một lời hứa nhỏ ở đầu, trả lời ở cuối**: câu hỏi hook được trả lời ở clip 2.
-- Cuối video không kết kiểu chào tạm biệt: câu cuối là CTA giỏ hàng, rồi dứt.
+**Bài tự kiểm tra 2 giây trước khi chốt (BẮT BUỘC):**
+1. Che hình, chỉ đọc `hookText`: người lạ đọc trong 1 giây có biết NGAY là sản phẩm gì và tò mò muốn xem không?
+2. Che hình, chỉ đọc câu nói đầu tiên: có gọi rõ tên sản phẩm đời thường chưa? Có bị cụt ý, mơ hồ (`loại này / chỗ này`), hay mở thẳng bằng `"điểm trừ"` không?
+3. Nếu còn mơ hồ dù chỉ 1 giây → **viết lại** trước khi chạy `lint.mjs` (và sửa sạch mọi cảnh báo `Mở đầu chưa rõ sản phẩm gì` / `Mở đầu khó hiểu` / `Mở đầu mơ hồ`).
+
+## 2c. Giữ chân người xem: cấu trúc đánh thẳng 1 trọng tâm (20–30 giây)
+
+Tuyệt đối không liệt kê dàn trải 4–5 tính năng. Một video đi theo đúng mạch tâm lý tự nhiên của người mua: **Hiểu ngay món gì & muốn xem (Hook rõ sản phẩm) → Tin bằng mắt (1 Killer Proof) → Tin vì thật thà (1 Honest Caveat) → Tò mò bấm giỏ hàng (Phủ định giá mở & CTA)**.
+
+Khung chuẩn cho video 20 giây (2 clip × 10 giây); video 30 giây mở rộng nhịp kiểm chứng thực tế ở clip giữa:
+| Giây | Nhịp nội dung | Yêu cầu hình & thoại |
+|---|---|---|
+| 0–3 | **Hook RÕ SẢN PHẨM + LÔI CUỐN** (mục 2b) | Câu đầu 10–18 từ bật ngay khung 0.0s, **gọi rõ tên sản phẩm đời thường** + nỗi đau/tình huống quen/bài test hấp dẫn; nhân vật giơ rõ sản phẩm trong bối cảnh dùng thật, gương mặt cởi mở tươi tắn thân thiện; `hookText` (≤ 9 từ, **có tên sản phẩm, không giá**) nảy trên đầu |
+| 3–7.5 | **1 Bằng chứng trực quan (Killer Proof)** | Góc **cận cảnh / macro đôi tay** thao tác chứng minh đúng 1 chi tiết ăn tiền nhất trả lời ngay câu hỏi ở Hook (pha nước thấy tan, thoa gel kỳ ra cặn, vặn đèn bật sáng — sản phẩm chiếm ≥ 50% thời lượng thị giác) |
+| 7.5–10 | **Kết quả ấn tượng + Câu nối mượt sang Clip 2** | Trung cảnh vui vẻ, mắt sáng mỉm cười hài lòng nhấn kết quả vừa test, mở lơ lửng sang phần lưu ý ("…nhưng có một điểm cần nhớ khi dùng là…") để nối mượt sang clip 2 |
+| 10–14.5 | **1 Lưu ý / Điểm trừ thật (Honest Caveat)** | Cận cảnh chi tiết sản phẩm khi nói thẳng 1 điểm trừ / giới hạn thật (nhíu mày nhẹ đồng cảm, nói rõ ai nên mua / ai không nên mua — lúc này người xem đã hiểu sản phẩm và thấy hiệu quả nên càng tin tưởng) |
+| 14.5–20 | **Phủ định giá mở + CTA Giỏ hàng dứt khoát** (mục 2f) | Trung cảnh tươi tắn thân thiện, ánh mắt sáng nhìn thẳng ống kính đáng tin: **KHÔNG chốt giá cố định / "chưa tới X"** — dùng lối phủ định 3 mốc giảm dần (kẹp trên & dưới giá thật) + *"mỗi tài khoản sẽ thấy một mức giá khác nhau"* rồi chỉ tay gọn xuống góc dưới bên trái mời bấm giỏ hàng xem giá thực tế; nói xong từ cuối thì **khép môi mỉm cười nhẹ thân thiện và gật đầu 1 lần**, không cười khặt khặt thành tiếng |
+
+- **Đổi góc máy hoặc động tác sau mỗi 2.5–3.5 giây** (cận hook → macro tay test → trung cảnh nhận định thẳng), không để nhân vật đứng yên nói cả clip. Mô tả trong `action` theo từng khoảng giây ("0–2.5 giây…, 2.5–7 giây…").
+- **Câu ngắn, nhịp chắc, một ý mỗi câu.** Cắt mọi chữ không mang thông tin. Số viết bằng chữ.
+- **Một lời hứa ở giây 0, trả lời bằng mắt ở giây 3–15**: câu hỏi hoặc bài test ở hook phải có kết quả thật ngay trong cảnh quay.
+- Cuối video không chào tạm biệt: câu cuối là CTA giỏ hàng, dứt lời là khép môi gọn.
 
 ## 2d. Nối hai clip liền mạch (clip 1 → clip 2)
 
 Mỗi clip do một lần tạo riêng, nên chỗ nối dễ lộ: đổi bối cảnh, ánh sáng, trang phục, tư thế. Cách làm:
 1. **Một bối cảnh, copy nguyên văn `setting` sang mọi clip** (cùng ánh sáng, cùng đồ vật trên bàn); chỉ đổi góc máy trong `camera`.
-2. **Clip 1 kết thúc giữa chừng**: nhân vật đang nói dở hoặc đang làm dở một động tác ở giây 8–10; **clip 2 mở đầu bằng đúng động tác/câu đó** ("0–2 giây: tiếp tục xoay chiếc ổ cắm đang cầm…"). Câu cuối clip 1 là vế đầu, câu đầu clip 2 là vế sau.
+2. **Clip 1 kết thúc giữa chừng**: nhân vật đang nói dở hoặc đang làm dở một động tác test sản phẩm ở giây 8–10; **clip 2 mở đầu bằng đúng động tác/câu đó** ("0–2 giây: tiếp tục xoay chiếc ổ cắm đang cầm…"). Câu cuối clip 1 là vế đầu, câu đầu clip 2 là vế sau.
 3. **Cùng trang phục (`concept`), kiểu tóc, vị trí sản phẩm** giữa các clip. Không viết "chuyển sang", "cắt cảnh".
-4. **Nói gần hết clip**: lời thoại 26–36 từ mỗi clip 10 giây (Muse nói ~3 từ/giây) để không có quãng lặng ở chỗ nối.
+4. **Nói gần hết clip**: lời thoại 26–36 từ mỗi clip 10 giây (riêng clip cuối **≥ 28 từ** để không dư khoảng lặng cuối clip).
 5. **Với Muse, máy tự làm phần khó nhất**: khung hình cuối của clip trước được đính kèm cho clip sau kèm lệnh "mở đầu bằng đúng khung hình này, diễn tiếp như một cú máy liên tục" (`clips/last-frame-N.jpg`). Vì vậy phải tạo clip theo thứ tự 1, 2, 3 (clip sau cần clip trước); `make.mjs` đã làm đúng thứ tự.
 6. Soát `check.jpg` ở khung giữa video (giây ~10): nhân vật, trang phục, bối cảnh, ánh sáng có khớp hai bên chỗ nối không. Lệch thì tạo lại **clip sau** (`flow.mjs render <video> --clip 2 --force` hoặc `make.mjs … --force-clips`), không tạo lại clip trước.
+
+## 2e. Diễn xuất vui vẻ, tươi cười tự nhiên vừa phải — không lố, không cười khặt khặt cuối clip
+
+Người xem TikTok thích reviewer **cởi mở, vui vẻ, tươi cười tự nhiên** như bạn bè chia sẻ đồ hay — tránh cả hai thái cực: mặt quá nghiêm nghị cứng nhắc (khó tạo thiện cảm) lẫn biểu cảm lố hoặc bật cười khặt khặt / khúc khích vô duyên ở 1–2 giây cuối clip khi dứt lời.
+
+Hệ thống kiểm soát cân bằng theo 3 lớp:
+- **Lớp 1 (Prompt diễn xuất cân bằng — `scripts/lib/muse-prompt.mjs` & `character.mjs`)**: `NATURAL_ACTING` hướng dẫn nhân vật tươi cười nhẹ tự nhiên, vui vẻ gần gũi, biểu cảm vừa phải theo nội dung (nhíu mày nhẹ đồng cảm khi nói điểm trừ, mắt sáng mỉm cười hài lòng khi test ưng ý), cấm biểu cảm lố và cấm cười thành tiếng. `CLOSING_BEAT` chốt clip cuối bằng **khép môi mỉm cười nhẹ thân thiện + gật đầu 1 lần**, cấm tuyệt đối cười khặt khặt / khúc khích ở 2 giây cuối.
+- **Lớp 2 (Lint chọn lọc — `scripts/lib/lint.mjs`)**: cho phép hoàn toàn các mô tả thân thiện tự nhiên (`mỉm cười nhẹ`, `tươi cười`, `tươi tắn`, `vui vẻ`), chỉ cảnh báo các từ gây biểu cảm lố hoặc cười thành tiếng (`cười khặt khặt`, `cười khúc khích`, `cười toe toét`, `cười phá lên`, `haha`, `hihi`, `làm mặt lố`, `tếu táo`, `lầy lội`), đồng thời yêu cầu clip cuối Muse **≥ 28 từ** (10 giây) để không dư khoảng lặng.
+- **Lớp 3 (Hậu kỳ tự cắt đuôi — `muse.trimEndSeconds` trong `affiliate.config.mjs` & `scripts/assemble.mjs`)**: với video Muse chưa bật `trimToSpeech`, nếu có `audio/dialogue.json` từ Whisper và phần dư sau từ cuối > 0,4 giây thì tự cắt gọn tại `lastWord.end + 0,25s` (tối đa cắt 1,5 giây, không cắt lẹm vào lời nói); nếu chưa có `dialogue.json` thì tự cắt gọn `0,45s` cuối clip kèm fade audio mượt `0,08s` (ghi `"trimEndSeconds": 0` trong `script.json` để tắt cho một video riêng nếu cần).
+
+Khi viết kịch bản, tuân thủ:
+1. **Dùng biểu cảm vui vẻ vừa phải, chân thật**: *gương mặt tươi tắn thân thiện*, *mỉm cười nhẹ tự nhiên khi khoe điểm ăn tiền*, *nhíu mày nhẹ đồng cảm khi nêu nỗi khó chịu hay điểm trừ*, *mắt sáng mỉm cười hài lòng khi thấy kết quả test*, *khép môi mỉm cười nhẹ và gật đầu thân thiện khi chốt*. **Tránh** mô tả gây lố hoặc cười thành tiếng (`cười khặt khặt`, `cười khúc khích`, `cười toe toét`, `cười phá lên`, `làm mặt lố`, `tếu táo`, `lầy lội`, `haha`, `hihi`).
+2. **Lời thoại clip cuối Muse phải ≥ 28 từ** (cho clip 10 giây) để lời nói chạy sát cuối clip, không để thừa khoảng lặng sinh tiếng cười thừa.
+3. **Câu chốt kết bằng hành động rõ ràng**: "…bấm giỏ hàng góc trái xem đúng phân loại nhé." Không thêm tiếng đệm cười ("hihi", "hehe", "haha").
+4. **Độ tin cậy đến từ sự gần gũi và thẳng thắn**: nói đúng 1 điểm ăn tiền có cảnh tay test cận cảnh + nói thật 1 điểm trừ/lưu ý, giọng vui vẻ chân thật, ánh mắt sáng nhìn thẳng ống kính.
+
+## 2f. Quy tắc nói giá & chống gậy "Vi phạm về giá gây hiểu lầm" (BẮT BUỘC)
+
+TikTok Shop kiểm duyệt tự động cả **hình ảnh (OCR)**, **lời nói (ASR)** lẫn **tiêu đề/caption**: nếu video hiển thị hoặc nói một mức giá cụ thể (vd *"57.000đ"*, *"chỉ 57K"*, *"chưa tới 60 nghìn"*) mà giá niêm yết hiện tại trên shop cao hơn (do hết flash sale, shop đổi giá hoặc tài khoản người mua không có cùng voucher), hệ thống sẽ **cưỡng chế xoá toàn bộ sản phẩm khỏi video và bóp mạnh hiển thị**.
+
+### 4 KHÔNG tuyệt đối (tool & `lint.mjs` chặn tự động)
+1. **KHÔNG hiển thị giá lên video:** `affiliate.config.mjs` tắt `videoPrice: false` (thẻ `SOI CẬN CẢNH` và thẻ `Bấm Giỏ Hàng` tuyệt đối không in giá), `hookText` cấm ghi giá, prompt cấm AI vẽ nhãn giá/giá tiền.
+2. **KHÔNG hiển thị giá lên ảnh bìa (`thumbnail.jpg`):** `thumbnailPrice: false`, cấm đặt `thumbnail.price`, cấm ghi giá vào `thumbnail.headline` / `badge` / `quote` / `name` / `points`. Ảnh sản phẩm (`refImage` / `cardImage`) phải là ảnh sạch, không dính tem giá từ shop.
+3. **KHÔNG ghi giá vào `title`, `caption`, `hashtags`** (không viết *"chỉ 57K"*, *"hũ bột 43K"*, *"#deal57k"*).
+4. **KHÔNG nói giá cố định và KHÔNG hứa trần/sàn giá trong lời thoại:**
+   - ❌ Cấm: *"chỉ 57 nghìn"*, *"giá 57K"*, *"57.000đ"*, *"sáu mươi sáu nghìn cho máy..."*, *"mấy chục nghìn thôi"*.
+   - ❌ Cấm luôn câu hứa trần/sàn: *"chưa tới sáu mươi nghìn"*, *"dưới một trăm ca"*, *"không tới 100K"*, *"chỉ từ 50K"* (vì nếu shop tăng giá vượt mốc đó vẫn bị đánh gậy!).
+
+### Cách nói giá CHUẨN, HAY & HỢP LÝ NHẤT trong lời thoại
+
+Thay vì chốt một con số, dùng lối **Phủ định 3 mốc giảm dần (kẹp trên & dưới giá thật) → Giải thích mỗi tài khoản một mức giá khác nhau → Mời bấm giỏ hàng xem giá thực tế**:
+
+- **Công thức chọn 3 mốc phủ định giảm dần** (viết **bằng chữ**, KHÔNG dùng số + K/đ, KHÔNG trùng giá bán thật, mốc cao nhất ≤ giá gốc):
+  - Chọn **1 mốc cao** (tạo neo giá trị, ≤ giá gốc) + **1 mốc tròn ngay trên giá thật** + **1 mốc tròn ngay dưới giá thật** → đọc theo thứ tự **giảm dần liên tục** cho mượt tai, vừa đúng sự thật 100%, vừa phủ định cả trên lẫn dưới nên **không hề hứa giá thấp hơn mốc nào**, lại kích thích tò mò cực mạnh để người xem bấm ngay vào giỏ hàng kiểm tra!
+  - Ví dụ thực tế:
+    | Giá tham khảo trên trang | 3 mốc phủ định gợi ý (giảm dần) | Vì sao hợp lý |
+    |---|---|---|
+    | **~57K** (57.000đ) | **100 → 60 → 50** (*"một trăm nghìn → sáu mươi nghìn → năm mươi nghìn"*) | 57 ≠ 100, 60, 50; nhịp giảm dần trơn miệng, phủ định cả mốc trên (60) lẫn dưới (50) |
+    | **~35,5K** (35.504đ) | **60 → 40 → 30** (*"sáu mươi → bốn mươi → ba mươi nghìn"*) | Kẹp gọn 35,5 ở giữa, mốc cao hợp lý không nói quá |
+    | **~43K** (43.000đ) | **80 → 50 → 40** (hoặc **100 → 50 → 40**) | Rõ ràng, tự nhiên |
+    | **~60K** (đúng chẵn) | **100 → 70 → 50** | Né đúng số 60 để không nói sai sự thật |
+    | **~92K** (gốc 279K) | **150 → 100 → 90** (hoặc **200 → 100 → 80**) | Dưới giá gốc, không sát giá bán |
+    | **~149K** (gốc 300K) | **250 → 160 → 140** (hoặc **300 → 180 → 120**) | Né 150 vì quá sát 149 |
+- **Bắt buộc nối ngay câu giải thích giá theo tài khoản + CTA giỏ hàng** (`lint.mjs` kiểm tra bắt buộc khi lời thoại có mốc phủ định).
+- **6 mẫu thoại tự nhiên để xoay vòng** (đổi giữa các video liên tiếp cho khỏi lặp khuôn, giữ đúng mật độ chữ):
+  1. **Gọn chuẩn (hợp video 20s Muse — ~24 từ, ví dụ SP ~57K):** *"Mà giá không phải một trăm, không phải sáu mươi, cũng không phải năm mươi nghìn đâu. Mỗi tài khoản thấy một mức giá khác nhau, bấm giỏ hàng góc trái xem giá của mình nhé."*
+  2. **Kiểu đoán giá gây tò mò (~25 từ):** *"Đừng đoán một trăm nghìn, cũng chẳng phải sáu mươi hay năm mươi nghìn đâu nha. Tùy từng tài khoản mà trợ giá sẽ khác nhau, bấm giỏ hàng góc trái kiểm tra giá thực tế của bạn liền đi."*
+  3. **Nhịp thân thiện tự nhiên (~24 từ):** *"Em này không phải một trăm nghìn, không phải sáu mươi nghìn, mà cũng chẳng phải năm mươi nghìn đâu. Mỗi nick hiện một mức ưu đãi riêng, bạn bấm giỏ hàng góc trái xem thử nhé."*
+  4. **Ngắn sắc cho clip nhiều thông tin (~22 từ):** *"Không phải một trăm, không phải sáu mươi, cũng chẳng phải năm mươi nghìn đâu. Giá tùy ưu đãi từng tài khoản, bấm giỏ hàng góc trái xem của mình nha."*
+  5. **Không nhắc số tiền (đổi gió giữa các video liên tiếp, 100% an toàn):** *"Giá thì tùy voucher và trợ giá nên mỗi tài khoản sẽ thấy một mức khác nhau, bạn bấm vào giỏ hàng góc trái màn hình xem đúng mức giá của mình nhé."*
+  6. **Nhịp livestream cho `chot_don` (tách 2 clip):**
+     - Clip 2: *"Giá hôm nay không phải một trăm nghìn đâu, không phải sáu mươi nghìn, mà cũng chẳng phải năm mươi nghìn luôn nha — vì mỗi tài khoản TikTok sẽ hiện một mức trợ giá hoàn toàn khác nhau, không ai giống ai hết."*
+     - Clip 3: *"Nên khỏi đoán giá chi cho mệt, muốn biết tài khoản mình đang được mức ưu đãi bao nhiêu thì bấm ngay vào giỏ hàng góc trái màn hình kiểm tra liền nha!"*
+
+> **Mẹo kiểm soát nhịp:** Trong video 20 giây (2 clip × 10 giây), để Clip 1 đánh trọn **Hook + Killer Proof** (không nói giá), sang Clip 2 nói **1 điểm trừ / lưu ý thật** (10–14 từ) + **1 mẫu phủ định giá + CTA ở trên** (22–25 từ) → tổng Clip 2 đạt ~34–38 từ, vừa đẹp chuẩn Muse (`28–39 từ/clip 10s`), không dư khoảng lặng cuối clip!
 
 ## 3. Cấu trúc thời gian
 
@@ -127,20 +210,20 @@ Mỗi clip do một lần tạo riêng, nên chỗ nối dễ lộ: đổi bối
   "style": "cinematic",
   "duration": 15,                           // 15 | 30
   "theme": "affiliate",
-  "title": "Góc đồ nghề gọn gàng sau giờ code",   // ≤100 ký tự, dùng làm tiêu đề YouTube
-  "hookFormula": "câu hỏi chạm nỗi đau",
-  "hookText": "Bàn gọn trong *10 giây*",     // dòng chữ to hiện ~3 giây đầu: ≤ 8 từ, *…* tô vàng (mục 2b)
+  "title": "Hộp đồ nghề Kapusi 3 khay gọn gàng sau giờ làm",   // ≤100 ký tự (YouTube), TUYỆT ĐỐI KHÔNG ghi giá
+  "hookFormula": "cảnh báo hữu ích trước khi mua",
+  "hookText": "Mua *hộp đồ nghề* nhớ soi bản lề",     // dòng chữ to hiện ~3 giây đầu: ≤ 9 từ, *…* tô vàng, BẮT BUỘC rõ tên sản phẩm, TUYỆT ĐỐI KHÔNG ghi giá (mục 2b & 2f)
   "concept": "tre-vai-thanh-lich",          // khoá trong character.concepts: trang phục + kiểu tóc + trang điểm
   "outfit": "",                             // để trống = đồ của concept; ghi câu mô tả khi nhân vật mặc chính sản phẩm
   "productVisual": "Hộp đựng đồ nghề Kapusi Japan màu cam phối đen, 3 khay phân tầng",
   "clips": [
     {
-      "hook": "Cận cảnh gương mặt nhân vật nhìn quanh góc phòng…",   // chỉ clip 1
-      "scene": "Góc nhỏ bình yên sau chuỗi ngày bừa bộn — …",
-      "action": "Nhân vật ngồi bệt dưới sàn gỗ, mỉm cười xếp từng chiếc cờ lê…",
+      "hook": "Cận cảnh đôi tay nhân vật bật mạnh chốt khoá hộp đồ nghề sát ống kính, gương mặt tập trung…",   // chỉ clip 1
+      "scene": "Góc bàn làm việc gọn gàng sau khi gom toàn bộ dụng cụ vào một hộp — …",
+      "action": "0–2.5 giây: nhíu mày nhẹ chỉ đống cờ lê lộn xộn rồi đưa hộp sát máy; 2.5–7 giây: mở rộng ba khay xếp tầng, tay ấn thử độ chắc bản lề; 7–10 giây: nhìn thẳng ống kính, gật đầu dứt khoát.",
       "setting": "Phòng khách nhỏ ấm cúng, nắng vàng buổi chiều qua cửa sổ (warm golden hour glow)…",
-      "camera": "Góc máy cận chuyển động mượt từ đôi tay sang nụ cười. Màu phim hoài niệm.",
-      "dialogue": "Mọi người có bao giờ… Bấm vào giỏ hàng để mua ngay nha!"    // video thường: nhân vật nói bằng giọng Flow
+      "camera": "Góc máy cận chuyển động mượt từ đôi tay test khay hộp sang ánh mắt nhìn thẳng ống kính. Màu phim điện ảnh chân thực.",
+      "dialogue": "Mua hộp đồ nghề mà không soi bản lề này là dễ gãy lắm… Bấm vào giỏ hàng góc trái xem kích thước nhé."    // video thường: nhân vật nói bằng giọng Flow/Muse
     }
   ],
   "voiceover": {                            // chỉ style motion (lồng SaydiVoice)
@@ -149,9 +232,9 @@ Mỗi clip do một lần tạo riêng, nên chỗ nối dễ lộ: đổi bối
     "segments": ["Mọi người ơi, nhìn cái hộp này đi!", "[cười]", "…", "Bấm giỏ hàng liền đi!"]
   },
   "claims": [{"text": "3 khay phân tầng", "source": "mô tả sản phẩm"}],
-  "caption": "Góc đồ nghề gọn gàng, tìm gì cũng thấy liền.",   // 1–2 câu ngắn (≤ 120 ký tự), KHÔNG chứa link. Bài đăng = caption + tên đầy đủ sản phẩm, không tiêu đề, không hashtag
-  "hashtags": ["#donghe", "#reviewdogiadung", "#tiktokshop"],   // 4–6 tag: sản phẩm, công dụng/người dùng, nhóm hàng; không #fyp/#xuhuong; khác bộ của video trước. Kênh chỉ đăng hashtag cố định, bộ này vào hashtag-goi-y.md để người dùng tự thêm
-  "thumbnail": {                            // ảnh bìa thumbnail.jpg: khung hình + ảnh và tên sản phẩm + logo nhỏ, KHÔNG tiêu đề (bỏ trống = tự chọn)
+  "caption": "Góc đồ nghề gọn gàng, tìm gì cũng thấy liền.",   // 1–2 câu ngắn (≤ 120 ký tự), KHÔNG chứa giá, KHÔNG chứa link. Bài đăng = caption + tên đầy đủ sản phẩm, không tiêu đề
+  "hashtags": ["#donghe", "#reviewdogiadung", "#tiktokshop"],   // 4–6 tag (KHÔNG chứa giá kiểu #deal57k): sản phẩm, công dụng/người dùng, nhóm hàng; không #fyp/#xuhuong; khác bộ của video trước. Bài đăng = hashtag thương hiệu kênh (channels.config.mjs) + bộ này, không lặp lại hashtag thương hiệu
+  "thumbnail": {                            // ảnh bìa thumbnail.jpg: KHÔNG hiển thị giá (thumbnailPrice: false, cấm đặt thumbnail.price hay ghi giá trong headline/badge/points/name)
     "headline": null,                       // chỉ mẫu cũ (layout chọn tay) mới vẽ tiêu đề; mẫu gọn bỏ qua. *…* tô màu nhấn
     "at": 2.5,                              // giây lấy khung hình (mặt + sản phẩm rõ, không nhắm mắt); bỏ trống = tự chọn
     "name": null,                           // tên sản phẩm cạnh ảnh sản phẩm; bỏ trống = shortName
@@ -166,7 +249,7 @@ Mẫu ảnh bìa (`thumbnail.layout`): ảnh bìa gọn gồm khung hình của 
 
 Mỗi clip được dựng thành prompt theo [templates/flow-prompt.md](../templates/flow-prompt.md), đúng khung: VISUAL CONSISTENCY → Nhân vật → Hook → Phân cảnh → Hành động → Bối cảnh → Lời thoại → CORE RULES. Phần Nhân vật và CORE RULES được điền tự động, không viết vào script. Style `tvc` dùng khung riêng [templates/flow-prompt-product.md](../templates/flow-prompt-product.md) (không có dòng Nhân vật) và `coreRulesProductOnly` trong rules.config.mjs.
 
-**Nếu clip làm bằng Muse** (`"provider": "muse"` trong script.json): mỗi clip 10 giây (video 10/20/30 giây), lời thoại 18–32 từ mỗi clip, nhân vật nói tiếng Việt khớp môi như Flow. Đừng viết tên nhân vật vào mô tả cảnh (máy tự thay bằng "nhân vật" vì Muse từng in tên lên sản phẩm). Muse hay làm khuôn mặt trẻ hơn ảnh chân dung: tả rõ tuổi và kiểu tóc trong `character.mjs`.
+**Nếu clip làm bằng Muse** (`"provider": "muse"` trong script.json): mỗi clip 10 giây (video 10/20/30 giây), lời thoại 26–36 từ mỗi clip (riêng clip cuối **≥ 28 từ** để không dư khoảng lặng), nhân vật nói tiếng Việt khớp môi như Flow. Đừng viết tên nhân vật vào mô tả cảnh (máy tự thay bằng "nhân vật" vì Muse từng in tên lên sản phẩm). Muse hay làm khuôn mặt trẻ hơn ảnh chân dung: tả rõ tuổi và kiểu tóc trong `character.mjs`. Khi ghép video, `assemble.mjs` tự cắt gọn nhẹ đuôi clip cuối (`muse.trimEndSeconds`, mặc định 0,45 giây hoặc sau từ cuối + 0,25 giây theo `dialogue.json`) để chặn tiếng cười thừa; ghi `"trimEndSeconds": 0` trong `script.json` để tắt cho một video riêng nếu cần.
 
 ## 5. Viết sao cho Flow ra đẹp
 
@@ -244,18 +327,19 @@ Khuôn video bán chạy kiểu livestream: người dẫn cầm sản phẩm đ
 
 | Clip | Nội dung | Vài cách nói (đổi giữa các video) |
 |---|---|---|
-| 1 (0–10s) | Hook nói ngay + "nguyên bộ/nguyên hộp…" + điểm mạnh có nguồn | Nỗi đau: "Chị em nào đọc sách tới khuya mà mỏi mắt thì nghe em nè" · Cách dùng gây tò mò: "Ai muốn … vừa vừa thì …, còn ai muốn … thì …" · Đùa ý nhị đời thường · Câu cảnh báo: "Đừng mua … khi chưa xem cái này" |
-| 2 (10–20s) | Kể giá + "mỗi tài khoản thấy một mức giá khác nhau" (**không** nhắc giỏ hàng ở đây) | Thang giá: "Giá hôm nay không phải … đâu, không phải … luôn" · Quà tặng: "mua hôm nay còn tặng kèm …" (chỉ khi trang có) · So sánh: "ngoài tiệm … mà ở đây …" (chỉ khi có nguồn) |
-| 3 (20–30s) | "Thấy giá chưa tới … thì săn liền" + lý do mua ngay có thật + **câu chốt giỏ hàng duy nhất** ("bấm vào giỏ hàng góc trái để mua ngay nha") | "ưu đãi chỉ trong hôm nay" · "freeship tận nhà" (chỉ khi trang có) · câu chốt công dụng / thương hiệu |
+| 1 (0–10s) | Hook nói ngay + "nguyên bộ/nguyên hộp…" + điểm mạnh có nguồn (**không nói giá**) | Nỗi đau: "Chị em nào đọc sách tới khuya mà mỏi mắt thì nghe em nè" · Cách dùng gây tò mò: "Ai muốn … vừa vừa thì …, còn ai muốn … thì …" · Đùa ý nhị đời thường · Câu cảnh báo: "Đừng mua … khi chưa xem cái này" |
+| 2 (10–20s) | Phủ định 3 mốc giá giảm dần (kẹp trên & dưới giá thật, mục 2f) + "mỗi tài khoản thấy một mức giá khác nhau" (**không** nhắc giỏ hàng ở đây) | Phủ định 3 mốc: "Giá hôm nay không phải một trăm nghìn đâu, không phải sáu mươi nghìn, cũng chẳng phải năm mươi nghìn luôn — mỗi tài khoản thấy một mức giá khác nhau" · Quà tặng: "mua hôm nay còn tặng kèm …" (chỉ khi trang có) · Không nhắc số tiền: nhấn thẳng trợ giá tùy từng tài khoản |
+| 3 (20–30s) | Lý do mua ngay có thật + mời tự xem giá tài khoản mình + **câu chốt giỏ hàng duy nhất** (**CẤM** nói "chưa tới X" / "dưới X" / giá cố định) | "Muốn biết tài khoản mình đang được mức giá bao nhiêu thì bấm ngay vào giỏ hàng góc trái màn hình kiểm tra liền nha" · "ưu đãi có thời hạn" · "freeship tận nhà" (chỉ khi trang có) · câu chốt công dụng / thương hiệu |
 
-- **Kể giá theo giá thật.** Lint đọc giá bán (`price` trong products.json) và giá gốc (giá có gạch trên trang, `meta.json` `prices`), viết bằng số hay bằng chữ đều đọc được ("năm trăm", "một trăm ca", "99.000"):
-  - mốc "chưa tới X" / "dưới X" thấp hơn giá bán: **lỗi**, vì người xem bấm vào sẽ thấy giá cao hơn lời nói;
-  - mốc cao nhất của thang giá cao hơn giá gốc (hoặc hơn `priceLadder.maxTimesPrice` lần giá bán khi trang không có giá gốc): cảnh báo;
-  - chưa biết giá thật (trang đọc ra "₫1"): cảnh báo, sửa giá bằng `links.mjs set <slug> price=…` hoặc bỏ đoạn kể giá.
+- **Quy tắc nói giá chống gậy TikTok Shop (mục 2f).** `lint.mjs` kiểm tra tự động:
+  - **CẤM** nói giá cố định (*"chỉ 57 nghìn"*, *"57K"*, *"57.000đ"*) và **CẤM** hứa trần/sàn giá (*"chưa tới một trăm ca"*, *"dưới 60K"*, *"chỉ từ 50K"*) → **lỗi**.
+  - **CẤM** ghi giá lên video, `thumbnail`, `title`, `caption`, `hookText`, `hashtags` → **lỗi**.
+  - **ĐƯỢC PHÉP** dùng 3 mốc phủ định giảm dần (kẹp trên & dưới giá thật, viết bằng chữ: *"không phải một trăm nghìn, không phải sáu mươi nghìn, cũng không phải năm mươi nghìn đâu"*): không mốc nào được trùng giá bán thật (**lỗi**), bắt buộc kèm câu *"mỗi tài khoản sẽ thấy một mức giá khác nhau"* / tương đương (**lỗi** nếu thiếu), mốc cao nhất ≤ giá gốc hoặc `priceLadder.maxTimesPrice` lần giá bán (cảnh báo nếu vượt).
+  - Chưa biết giá thật (trang đọc ra "₫1"): cảnh báo, sửa giá bằng `links.mjs set <slug> price=…` hoặc dùng cách nói không nhắc số tiền.
 - **Đùa ý nhị được**, nói bóng gió, không từ ngữ tình dục trực tiếp (Flow chặn prompt, TikTok hạn chế đề xuất); chỉ khi hợp sản phẩm, đồ tập hay gia dụng thì đùa chuyện đời thường. Từ cấm và claim có nguồn vẫn như mọi video.
 - **Chỉ một câu nhắc giỏ hàng, ở cuối video** (người dùng chọn 23/11/2026; lint chặn khi nhắc từ 2 lần, `maxCartMentions` trong rules.config.mjs). Clip đã tạo mà lỡ có câu giỏ hàng thứ hai thì cắt bằng `clips[].endAfter: "<cụm cuối cùng được giữ>"`: bước ghép cắt clip ngay sau cụm đó, không tốn credit (`make.mjs <video> --skip-flow`).
 - **Không nói "bán giá này không có đồng lời nào", "bán lỗ", "em là nhân viên của hãng"** (video mẫu có nói; claim không kiểm chứng được, lint chặn theo `forbidClaims`).
-- **Cách kể giá (`offerFormula`) đổi giữa các video**: thang giá lùi dần · so với thứ quen thuộc ("chưa bằng ly trà sữa", chỉ khi giá thật đúng vậy) · quà kèm / freeship (chỉ khi trang có) · "ưu đãi chỉ trong hôm nay".
+- **Cách nói giá / ưu đãi (`offerFormula`) đổi giữa các video**: phủ định 3 mốc giảm dần + mỗi tài khoản 1 giá · đoán giá gây tò mò + xem giá theo tài khoản · không nhắc số tiền (chỉ nhấn trợ giá tùy voucher từng tài khoản) · quà kèm / freeship (chỉ khi trang có). **Không** chốt giá cố định hay hứa `"chưa tới X"` / `"dưới X"`.
 - **Không lặp khuôn.** Video mẫu dùng lại gần nguyên văn một kịch bản, đúng kiểu "video trùng lặp" kênh đã bị phạt. Ghi `hookFormula`, `offerFormula` (cách kể giá / ưu đãi), `ctaFormula` (kiểu câu chốt): lint cảnh báo khi trùng 3 video gần nhất. Mỗi video đổi cách nói cả câu kể giá.
 
 **Bộ trang phục giữ nguyên cả 3 clip**: mỗi clip Flow tự vẽ lại nhân vật, tả trang phục bằng chữ thì màu và kiểu dễ lệch giữa các clip. `node scripts/outfit.mjs <video>` tạo `videos/<video>/outfit.jpg` từ concept / outfit (chỉ quần áo, giày, phụ kiện trên nền trắng, không người, chỉ đúng các món trong mô tả; 0 credit); soát rồi `--ok`. Ảnh đã duyệt đi cùng ảnh chân dung và ảnh sản phẩm vào mọi clip, prompt ghi "mặc đúng bộ trang phục trong ảnh tham chiếu bộ đồ". `chot_don` bắt buộc có ảnh này (`styleOptions.chot_don.outfitRef`); style khác có ảnh đã duyệt thì cũng dùng.

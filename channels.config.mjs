@@ -28,8 +28,11 @@ const config = {
 
   // Luật sản phẩm: một ngày không bao giờ có 2 video cùng sản phẩm; sản phẩm đã đăng ngày D thì
   // sớm nhất ngày D + productGapDays mới đăng lại (7: đăng 10/11 thì 17/11 mới được đăng lại).
-  // Muốn đủ videosPerDay mỗi ngày cần ít nhất videosPerDay × productGapDays sản phẩm xoay vòng.
-  // 7 ngày: TikTok phạt "tải lên số lượng lớn video trùng lặp" khi một sản phẩm lên 3-4 video/tuần.
+  // Muốn đủ videosPerDay mỗi ngày cần ít nhất videosPerDay × productGapDays sản phẩm xoay vòng:
+  // với 10 bài/ngày và productGapDays = 7 cần 70 sản phẩm khác nhau. Nếu kho hiện chưa đủ 70 sản
+  // phẩm, bạn có thể tạm hạ productGapDays (toàn cục ở đây hoặc riêng trên từng kênh, vd. 2–3)
+  // cho tới khi thêm đủ sản phẩm mới — nhưng luôn ưu tiên giữ khoảng cách an toàn vì TikTok phạt
+  // "tải lên số lượng lớn video trùng lặp" khi một sản phẩm lên quá dày trong tuần.
   productGapDays: 7,
 
   // true: AI đưa bảng "video nào → kênh nào → giờ nào" cho bạn duyệt trước khi lên lịch.
@@ -52,11 +55,13 @@ const config = {
       // và một dòng {platform: 'youtube', accountId: …, apiKeyEnv: …} vào accounts.
       platforms: ['tiktok'],
 
-      // Số video mỗi ngày và giờ đăng (ít giờ hơn số video thì các video dùng chung giờ).
-      // [ĐIỀN theo thói quen của bạn]
-      videosPerDay: 3,
-      postTimes: ['11:30', '19:30', '21:30'],
-      postWindow: ['08:00', '22:00'],
+      // 10 bài/ngày theo đúng 10 khung giờ cố định (mỗi video một giờ riêng).
+      // Lưu ý vòng quay: 10 bài/ngày × productGapDays (7) = 70 sản phẩm khác nhau; nếu kho sản phẩm
+      // hiện chưa đủ 70 sản phẩm, có thể đặt riêng `productGapDays` thấp hơn tại kênh này (vd. 2 hoặc 3)
+      // hoặc bổ sung sản phẩm qua /them-link.
+      videosPerDay: 10,
+      postTimes: ['08:00', '09:00', '10:00', '12:00', '13:00', '15:30', '17:00', '18:00', '19:30', '20:00'],
+      postWindow: ['08:00', '20:30'],
 
       // Chủ đề (theme) của video được đăng lên kênh. Video affiliate có theme 'affiliate'.
       themes: ['affiliate'],
@@ -68,17 +73,23 @@ const config = {
       // Lấy bằng `node scripts/publish.mjs accounts`. Để trống thì publish.mjs báo "chưa có tài khoản" và không đăng gì.
       accounts: [], // điền trong channels.local.mjs (id tài khoản Zernio không commit)
 
-      // Hashtag cố định của kênh: caption chỉ gắn đúng các hashtag này, thay cho hashtag AI viết trong
-      // script.json (người dùng tự thêm hashtag trong app). `[]` = caption không có hashtag nào (từ
-      // 25/11/2026). Bỏ dòng này để dùng lại hashtag của AI.
+      // Hashtag của bài đăng (scripts/lib/hashtags.mjs):
+      //   hashtags            hashtag thương hiệu của kênh, luôn đứng đầu caption mọi bài
+      //   mergeScriptHashtags true = thêm tiếp hashtag sản phẩm AI viết trong script.json (bỏ trùng)
+      //   maxHashtags         tổng số hashtag tối đa (TikTok nên 5–8; hashtag thương hiệu không bị cắt trước)
+      // `hashtags: []` + mergeScriptHashtags: false = caption không có hashtag nào.
       // Đổi xong chạy `publish.mjs sync-settings --channel <id>` cho các bài đang chờ.
-      hashtags: [],
+      hashtags: ['#vukaykhampha', '#vukayreview', '#daocaorau'],
+      mergeScriptHashtags: true,
+      maxHashtags: 8,
 
-      // Mặc định: tự đăng đúng giờ với đủ caption, hashtag, nhãn AI, ảnh bìa; caption mọi bài sắp
-      // đăng in sẵn trong lich-dang.md để xem trước. Bật dòng dưới để thay vào đó gửi video vào hộp
-      // thư nháp app TikTok (TikTok KHÔNG mang caption theo bản nháp: phải tự dán; tối đa 5 nháp
-      // chờ/24h). Đổi xong chạy `publish.mjs sync-settings --channel <id>` cho các bài đang chờ.
-      tiktok: {draft: true},
+      // Mặc định: Zernio tự đăng CÔNG KHAI đúng giờ với đủ caption, hashtag, nhãn AI, ảnh bìa;
+      // sau khi bài lên bạn mở app TikTok gắn link sản phẩm/giỏ hàng (đánh dấu đã gắn bằng
+      // `node scripts/publish.mjs cart <video> --channel vukaykhampha`). Caption mọi bài sắp đăng
+      // in sẵn trong lich-dang.md để xem trước. Chỉ bật dòng dưới nếu muốn gửi vào hộp thư nháp app
+      // TikTok (TikTok KHÔNG mang caption theo bản nháp: phải tự dán; tối đa 5 nháp chờ/24h).
+      // Đổi xong chạy `publish.mjs sync-settings --channel <id>` cho các bài đang chờ.
+      // tiktok: {draft: true},
 
       // Tuỳ chỉnh riêng từng nền tảng (bỏ trống để dùng mặc định trong scripts/publish.mjs).
       // TikTok mặc định đăng CÔNG KHAI, caption chỉ có tên đầy đủ sản phẩm (không link): bài lên rồi

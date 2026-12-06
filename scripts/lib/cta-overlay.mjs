@@ -80,7 +80,7 @@ export async function renderCtaImages(dir, {label = 'Giỏ hàng', productImage 
   const photoUrl = toDataUrl(productImage);
   const topTagHtml = badge
     ? esc(badge)
-    : `${BOLT_SVG}${esc(price ? `DEAL CHỈ ${price}` : 'ƯU ĐÃI HÔM NAY')}`;
+    : `${BOLT_SVG}${esc(price ? `DEAL CHỈ ${price}` : 'XEM GIÁ TRONG GIỎ')}`;
   const mainLabel = label === 'Giỏ hàng' ? 'Bấm Giỏ Hàng' : label;
   const browser = await chromium.launch({executablePath: findChrome(), headless: true});
   try {
@@ -199,10 +199,12 @@ export async function renderProductSpotlight(dir, {productImage, name = '', pric
       }
       .pic-box img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 6px 12px rgba(0,0,0,.16))}
       .foot{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:2px 4px 0}
+      .foot.no-price{justify-content:center}
       .pname{
         flex:1;min-width:0;color:#fff;font-weight:800;font-size:21px;line-height:1.2;
         display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
       }
+      .foot.no-price .pname{text-align:center}
       .pprice{
         padding:6px 12px;border-radius:12px;background:#ee1d52;color:#fff;
         font-weight:900;font-size:22px;white-space:nowrap;box-shadow:0 4px 10px rgba(238,29,82,.45);
@@ -212,7 +214,7 @@ export async function renderProductSpotlight(dir, {productImage, name = '', pric
         <div class="card">
           <div class="chip">${topChipHtml}</div>
           <div class="pic-box"><img src="${photoUrl}" alt=""/></div>
-          ${name || price ? `<div class="foot">${name ? `<div class="pname">${esc(name)}</div>` : ''}${price ? `<div class="pprice">${esc(price)}</div>` : ''}</div>` : ''}
+          ${name || price ? `<div class="foot${price ? '' : ' no-price'}">${name ? `<div class="pname">${esc(name)}</div>` : ''}${price ? `<div class="pprice">${esc(price)}</div>` : ''}</div>` : ''}
         </div>
       </div>
     </body></html>`);

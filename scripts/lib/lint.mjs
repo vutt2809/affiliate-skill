@@ -4,9 +4,9 @@ import path from 'node:path';
 import config from '../../affiliate.config.mjs';
 import rules from '../../rules.config.mjs';
 import voiceConfig from '../../voice.config.mjs';
-import {BROLL_KINDS, SALES_AXES, buildPrompts, keptDialogue, lookOf, clipCount, clipSecondsOf, durationsOf, isProductOnly, providerOf, spokenLines, tvcInsertsOf, usesVoiceover, wordCount} from './video.mjs';
+import {BROLL_KINDS, FLOW_MODEL_KEYS, SALES_AXES, buildPrompts, keptDialogue, lookOf, clipCount, clipSecondsOf, durationsOf, flowModelOf, isProductOnly, normalizeFlowModel, providerOf, spokenLines, tvcInsertsOf, usesVoiceover, wordCount} from './video.mjs';
 import {imageSize, isPortrait, photoState} from './product-images.mjs';
-import {priceLadderIssues, productPrices} from './price-ladder.mjs';
+import {findPriceInDisplayText, priceLadderIssues, productPrices} from './price-ladder.mjs';
 import {P, ROOT, fold, readJson} from './util.mjs';
 import {productDir, productQualityIssues} from './products.mjs';
 import {phraseInDialogue} from './speech.mjs';
@@ -16,7 +16,7 @@ import {recentLooks, varietyIssues} from './variety.mjs';
 
 const LINK_RE = /(https?:\/\/|www\.|\b[a-z0-9-]+\.(com|vn|net|org|shop|me|ly|io|co|link)\b|vt\.tiktok|vm\.tiktok|shope\.ee|bit\.ly)/i;
 const CODE_RE = /\b(mã|code|voucher)\s*(giảm giá|giảm|khuyến mãi)?\s*:?\s*[A-Z0-9]{4,}\b/;
-const ON_SCREEN_RE = /(dòng chữ|chữ hiện|hiện chữ|text overlay|on-screen text|tiêu đề trên màn hình|caption trên|chữ chạy|ghi chữ)/i;
+const ON_SCREEN_RE = /(dòng chữ|chữ hiện|hiện chữ|text overlay|on-screen text|tiêu đề trên màn hình|caption trên|chữ chạy|ghi chữ|nhãn giá|bảng giá|tem giá|hiện giá|ghi giá|giá tiền)/i;
 
 /**
  * A TVC source clip (products/<slug>/tvc/draft): only what Flow needs. It is never posted on its
@@ -38,8 +38,12 @@ function lintTvcSource(video) {
   const clip = spec.clips?.[0] ?? {};
   for (const key of ['scene', 'action', 'setting']) need(clip[key]?.trim() && !/^TODO/.test(clip[key]), `thiếu ${key}`);
   for (const t of [clip.hook, clip.scene, clip.action, clip.setting, clip.camera, spec.productVisual].filter(Boolean)) {
-    if (rules.forbidOnScreenText && ON_SCREEN_RE.test(t)) errors.push(`Mô tả cảnh yêu cầu chữ trong khung hình (cấm): "${t.slice(0, 80)}"`);
+    if (rules.forbidOnScreenText && ON_SCREEN_RE.test(t)) errors.push(`Mô tả cảnh yêu cầu chữ trong khung hình (cấm chữ/giá tiền): "${t.slice(0, 80)}"`);
     if (rules.forbidLinkInVideo && LINK_RE.test(t)) errors.push(`Có đường link/tên miền trong mô tả cảnh: "${t.match(LINK_RE)[0]}"`);
+    if (rules.forbidPriceInText !== false) {
+      const hits = findPriceInDisplayText(t);
+      if (hits.length) errors.push(`Mô tả cảnh chứa giá tiền (${hits.join(', ')}): cấm hiển thị giá trong video`);
+    }
   }
   if (!spec.shots?.length) warnings.push('Chưa có shots[]: ghi từng cảnh {from, to, label} để video sau chọn đúng đoạn cần cắt');
   if (!errors.length) {
@@ -52,27 +56,126 @@ function lintTvcSource(video) {
   return {errors, warnings};
 }
 
-/** Returns {errors: string[], warnings: string[]}. */
+const PRODUCT_NOISE_WORDS = new Set([
+  'uu', 'dai', 'co', 'han', 'combo', 'live', 'doc', 'quyen', 'chinh', 'hang', 'sieu', 'hot', 'sale', 'moi',
+  'nhat', 'cao', 'cap', 'tien', 'loi', 'thong', 'minh', 'da', 'nang', 'mini', 'gia', 're', 'free', 'ship',
+  'freeship', 'tang', 'kem', 'cho', 'cua', 'va', 'voi', 'tu', 'tai', 'nha', 'ngay', 'luon', 'date', 'drink',
+  'bich', 'goi', 'ong', 'chai', 'tui', 'bo', 'set', 'cai', 'chiec', 'loai', 'mau', 'size', 'dung', 'lam',
+  'sach', 'huong', 'vi', 'hoa', 'tan', 'kieu', 'de', 'ban', 'phong', 'khach', 'ngu', 'an', 'dinh', 'bao',
+  've', 'tiet', 'kiem', 'nang', 'luong', 'x', 'in', 'new', 'pro', 'plus', 'max', 'vip',
+]);
+
 /**
- * Warnings about a weak hook: a greeting before the point, a first sentence that is too long or has no pull
- * (question, number, warning, contrast), and the big hookText line (missing, too long). Pure: spoken = spokenLines(spec).
+ * Extracts core product-type keywords from `product.shortName` (preferred) or `product.title`
+ * so `hookIssues` can verify the viewer immediately knows WHAT product the video is about.
  */
-export function hookIssues(spec, spoken) {
+export function productClarityKeywords(product) {
+  const source = (product?.shortName || product?.title || '').trim();
+  if (!source) return [];
+  const raw = fold(source).split(/\s+/).filter(Boolean);
+  const out = [];
+  for (const w of raw) {
+    if (w.length < 2 && w !== 'o') continue; // keep "ổ" (ổ cắm)
+    if (/^\d+[a-z0-9]*$/i.test(w) || /^[a-z]\d+$/i.test(w)) continue; // skip specs: 300g, 20w, 2in1, e27
+    if (PRODUCT_NOISE_WORDS.has(w)) continue;
+    if (!out.includes(w)) out.push(w);
+    if (out.length >= 6) break;
+  }
+  return out;
+}
+
+/**
+ * Warnings about a weak, confusing, generic or cliché hook:
+ * - Greeting before the point ("anh em ơi", "xin chào"…)
+ * - Confusing start ("điểm trừ là…", "nhược điểm là…") before the viewer even knows what the product is
+ * - Opening / hookText failing to identify WHAT the product is (or relying on vague pronouns like "loại này", "chỗ này")
+ * - First sentence too long (> maxWords, default 18), generic openers without concrete pull,
+ *   generic praise ("rất tốt", "tiện lợi"…), missing curiosity/emotion pull, missing/long hookText.
+ * Pure: spoken = spokenLines(spec); product = optional product record for product-clarity checks.
+ */
+export function hookIssues(spec, spoken, product = null) {
   const cfg = rules.hook ?? {};
   const out = [];
   const first = (spoken[0] ?? '').trim();
+  const productWords = productClarityKeywords(product);
+  const needProductMatches = productWords.length >= 3 ? 2 : productWords.length >= 1 ? 1 : 0;
+  const countProductMatches = (text) => {
+    if (!productWords.length) return 0;
+    const tokens = new Set(fold(text).split(/\s+/).filter(Boolean));
+    return productWords.filter((w) => tokens.has(w)).length;
+  };
+  const productHint = product?.shortName || product?.title || '';
+
   if (first) {
     const folded = fold(first);
     const opener = (cfg.weakOpeners ?? []).find((w) => folded.startsWith(fold(w)));
-    if (opener) out.push(`Hook yếu: câu đầu mở bằng lời chào "${opener}": vào thẳng điều khiến người xem dừng lại (con số, câu hỏi, cảnh báo), chào để sau`);
+    if (opener) out.push(`Hook yếu: câu đầu mở bằng lời chào "${opener}": vào thẳng điều khiến người xem dừng lại (tên sản phẩm + tình huống/bài test lôi cuốn), chào để sau`);
     const sentence = first.split(/(?<=[.!?…])\s+/)[0];
-    if (wordCount(sentence) > (cfg.maxWords ?? 12)) out.push(`Hook dài: câu đầu ${wordCount(sentence)} từ (nên ≤ ${cfg.maxWords ?? 12}), cắt cho nhanh`);
-    const pull = /[?!]|\d/.test(sentence) || (cfg.triggers ?? []).some((t) => ` ${fold(sentence)} `.includes(` ${fold(t)} `)) || /\b(hai|ba|bốn|sáu|bảy|tám|chín|mười|trăm|nghìn|nửa)\b/i.test(sentence);
-    if (!opener && !pull) out.push('Hook thiếu lực kéo: câu đầu chưa có câu hỏi, con số, lời cảnh báo hay mâu thuẫn; thử mở bằng kết quả, nỗi đau cụ thể hoặc một con số');
+    const foldedSentence = fold(sentence);
+    const normAccented = ` ${sentence.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+    const maxWords = cfg.maxWords ?? 20;
+    if (wordCount(sentence) > maxWords) out.push(`Hook dài: câu đầu ${wordCount(sentence)} từ (nên ≤ ${maxWords}), cắt cho gọn mà vẫn rõ tên sản phẩm`);
+
+    const confusing = (cfg.confusingStarts ?? ['điểm trừ', 'nhược điểm', 'lưu ý nhỏ', 'lưu ý là']).find((w) => {
+      const fw = fold(w);
+      return foldedSentence === fw || foldedSentence.startsWith(`${fw} `);
+    });
+    if (confusing) {
+      out.push(`Mở đầu khó hiểu: câu đầu mở thẳng bằng "${confusing}" khi người xem chưa biết sản phẩm gì; hãy gọi rõ tên sản phẩm + tình huống/bài test lôi cuốn ở giây 0–3, đưa điểm trừ sang đầu clip 2 (Honest Caveat)`);
+    }
+
+    const hasNumber = /\d/.test(sentence) || ['hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín', 'mười', 'trăm', 'nghìn', 'nửa', 'chục', 'triệu'].some((w) => normAccented.includes(` ${w} `));
+    const hasContrast = ['nhưng', 'mà lại', 'thay vì', 'so với', 'khác hẳn', 'trái ngược', 'tưởng', 'điểm trừ', 'nhược điểm', 'sai lầm', 'đừng', 'cẩn thận', 'không ngờ', 'mất tiền', 'tiền oan', 'chưa tới', 'chỉ vì', 'hối hận'].some((t) => normAccented.includes(` ${t} `));
+    const strongPull = /[?!]/.test(sentence) || hasNumber || hasContrast;
+    const pull = strongPull || (cfg.triggers ?? []).some((t) => normAccented.includes(` ${t.toLowerCase()} `));
+    const genericOpener = !opener && (cfg.genericOpeners ?? []).find((w) => {
+      const fw = fold(w);
+      return foldedSentence === fw || foldedSentence.startsWith(`${fw} `);
+    });
+    if (genericOpener && !strongPull) {
+      out.push(`Hook chung chung: câu đầu mở bằng "${genericOpener}" mà thiếu con số, câu hỏi hay đối lập cụ thể; hãy gọi tên sản phẩm gắn với nỗi đau, tình huống đời thật hoặc bài test trực tiếp`);
+    }
+
+    // Product clarity in opening (first ~22 words of Clip 1): viewer must immediately know WHAT product this is.
+    const openingSnippet = first.split(/\s+/).slice(0, 22).join(' ');
+    const openingMatches = countProductMatches(openingSnippet);
+    if (needProductMatches > 0 && openingMatches < needProductMatches) {
+      out.push(`Mở đầu chưa rõ sản phẩm gì: câu mở đầu chưa gọi rõ tên/loại sản phẩm ("${productHint}"); hãy nhắc tên sản phẩm đời thường ngay trong câu đầu (giây 0–3) để người xem hiểu ngay đang nói món gì`);
+    }
+    const vagueList = cfg.vaguePronouns ?? ['loại này', 'cái này', 'chỗ này', 'cục này', 'món này', 'em này', 'sản phẩm này', 'đồ này', 'thứ này'];
+    const vague = vagueList.find((w) => ` ${foldedSentence} `.includes(` ${fold(w)} `));
+    const sentenceMatches = countProductMatches(sentence);
+    const vagueMissingProduct = needProductMatches > 0
+      ? sentenceMatches < needProductMatches
+      : !genericOpener && vague && vague !== 'cái này';
+    if (vague && vagueMissingProduct) {
+      out.push(`Mở đầu mơ hồ: câu đầu dùng "${vague}" mà chưa gọi rõ tên sản phẩm; thay bằng tên sản phẩm đời thường cụ thể (vd: gel tẩy da chết, bột mãng cầu, đèn dầu pha lê…) để người xem hiểu ngay giây đầu`);
+    }
+
+    const praise = (cfg.genericPraise ?? []).find((w) => normAccented.includes(` ${w.toLowerCase()} `));
+    if (praise) {
+      out.push(`Hook sáo rỗng: câu đầu khen chung chung "${praise}"; thay bằng bằng chứng trực quan, tình huống đời thật hoặc bài test cụ thể`);
+    }
+    if (!opener && !pull) out.push('Hook thiếu lực kéo: câu đầu chưa có câu hỏi, tình huống đời thật, con số, lời cảnh báo hay mâu thuẫn; hãy gắn tên sản phẩm với nỗi đau hoặc bài test gây tò mò');
   }
   const text = (spec.hookText ?? '').trim();
-  if (!text || /^TODO/i.test(text)) out.push('Thiếu hookText: dòng chữ to hiện 2–3 giây đầu (≤ 8 từ, *…* tô vàng), người lướt tắt tiếng sẽ đọc nó trước');
-  else if (wordCount(text.replace(/\*/g, '')) > (cfg.maxHookTextWords ?? 8)) out.push(`hookText dài ${wordCount(text.replace(/\*/g, ''))} từ (nên ≤ ${cfg.maxHookTextWords ?? 8})`);
+  const maxHookWords = cfg.maxHookTextWords ?? 9;
+  if (!text || /^TODO/i.test(text)) out.push(`Thiếu hookText: dòng chữ to hiện 2–3 giây đầu (≤ ${maxHookWords} từ, *…* tô vàng, rõ tên sản phẩm), người lướt tắt tiếng sẽ đọc nó trước`);
+  else {
+    const cleanHookText = text.replace(/\*/g, '');
+    const foldedHookText = fold(cleanHookText);
+    if (wordCount(cleanHookText) > maxHookWords) out.push(`hookText dài ${wordCount(cleanHookText)} từ (nên ≤ ${maxHookWords})`);
+    const confusingHook = (cfg.confusingStarts ?? ['điểm trừ', 'nhược điểm', 'lưu ý nhỏ', 'lưu ý là']).find((w) => {
+      const fw = fold(w);
+      return foldedHookText === fw || foldedHookText.startsWith(`${fw} `);
+    });
+    if (confusingHook) {
+      out.push(`hookText khó hiểu: không mở dòng chữ đầu bằng "${confusingHook}" trước khi người xem biết sản phẩm gì; hãy viết rõ tên sản phẩm + điểm tò mò`);
+    }
+    if (needProductMatches > 0 && countProductMatches(cleanHookText) < needProductMatches) {
+      out.push(`hookText chưa rõ sản phẩm gì: dòng chữ to đầu video chưa nhắc tên/loại sản phẩm ("${productHint}"); người lướt tắt tiếng sẽ không biết món gì, hãy đưa từ khóa tên sản phẩm vào hookText`);
+    }
+  }
   return out;
 }
 
@@ -85,8 +188,11 @@ export function lintVideo(video) {
 
   // --- Structure -----------------------------------------------------------
   const durations = durationsOf(spec);
-  need(durations.includes(spec.duration), `duration phải là một trong ${durations.join(', ')} (đang là ${spec.duration})${providerOf(spec) === 'muse' ? ' khi provider là muse (clip Muse dài 10 giây)' : ''}`);
+  const fModel = providerOf(spec) === 'flow' ? flowModelOf(spec) : null;
+  need(durations.includes(spec.duration), `duration phải là một trong ${durations.join(', ')} (đang là ${spec.duration})${providerOf(spec) === 'muse' ? ' khi provider là muse (clip Muse dài 10 giây)' : fModel?.startsWith('veo') ? ` khi dùng ${fModel} (clip Veo dài 8 giây)` : ''}`);
   need(['flow', 'muse'].includes(providerOf(spec)), `provider phải là flow hoặc muse (đang là ${providerOf(spec)})`);
+  if (spec.flowModel != null) need(Boolean(normalizeFlowModel(spec.flowModel)), `flowModel "${spec.flowModel}" không hợp lệ (chọn: ${FLOW_MODEL_KEYS.join(', ')})`);
+  if (spec.flowMode != null) need(['frames', 'frame', 'ingredients', 'ingredient', 'khung-hinh', 'thanh-phan'].includes(String(spec.flowMode).toLowerCase()), `flowMode "${spec.flowMode}" không hợp lệ (chọn: frames hoặc ingredients)`);
   if (providerOf(spec) === 'muse') need(!isProductOnly(spec), `Style ${spec.style} chỉ quay sản phẩm: Muse chỉ dùng cho video có nhân vật, hãy dùng provider flow`);
   need(config.styles.includes(spec.style), `style phải là một trong ${config.styles.join(', ')}`);
   need(Array.isArray(spec.clips) && spec.clips.length === clipCount(spec), `Video ${spec.duration}s cần đúng ${clipCount(spec)} clip (đang có ${spec.clips?.length ?? 0})`);
@@ -173,6 +279,9 @@ export function lintVideo(video) {
   if (spec.title?.length > 100) errors.push(`title dài ${spec.title.length} ký tự (tối đa 100 cho YouTube)`);
   need(spec.caption?.trim(), 'Thiếu caption');
   const cover = spec.thumbnail ?? {};
+  if (rules.forbidPriceInText !== false && cover.price != null && String(cover.price).trim() !== '') {
+    errors.push('Không đặt thumbnail.price: tool cấm hiển thị giá lên ảnh bìa và video (tránh gậy "Vi phạm về giá gây hiểu lầm" TikTok Shop)');
+  }
   if (/^TODO/.test(cover.headline ?? '')) errors.push('thumbnail.headline còn TODO: ghi tiêu đề ảnh bìa (thường = title, *…* quanh cụm cần tô màu), hoặc xoá để dùng title');
   if (cover.layout != null) need(LAYOUTS[cover.layout], `thumbnail.layout "${cover.layout}" không có; chọn một trong ${Object.keys(LAYOUTS).join(', ')} (bỏ trống = tự xoay vòng)`);
   const coverPalette = cover.palette ?? cover.theme;
@@ -242,7 +351,29 @@ export function lintVideo(video) {
     for (const w of rules.forbidClaims ?? []) if (low.includes(w)) errors.push(`Claim không kiểm chứng được ("${w}") trong ${where}: "${t.slice(0, 80)}"`);
   }
   if (rules.forbidOnScreenText) {
-    for (const t of visual) if (ON_SCREEN_RE.test(t)) errors.push(`Mô tả cảnh yêu cầu chữ trong khung hình (cấm, phụ đề chèn sau): "${t.slice(0, 80)}"`);
+    for (const t of visual) if (ON_SCREEN_RE.test(t)) errors.push(`Mô tả cảnh yêu cầu chữ trong khung hình (cấm chữ/giá tiền, phụ đề chèn sau): "${t.slice(0, 80)}"`);
+  }
+
+  // No prices on video/thumbnail/title/caption/hookText/hashtags/prompts (TikTok Shop price-violation policy).
+  if (rules.forbidPriceInText !== false) {
+    const displayTexts = [
+      ['title', spec.title ?? ''],
+      ['caption', spec.caption ?? ''],
+      ['hookText', /^TODO/i.test(spec.hookText ?? '') ? '' : spec.hookText ?? ''],
+      ['thumbnail.headline', /^TODO/i.test(cover.headline ?? '') ? '' : cover.headline ?? ''],
+      ['thumbnail.quote', cover.quote ?? ''],
+      ['thumbnail.badge', cover.badge ?? ''],
+      ['thumbnail.name', cover.name ?? ''],
+      ...(cover.points ?? cover.bullets ?? []).map((p, i) => [`thumbnail.points[${i}]`, p]),
+      ...(spec.hashtags ?? []).map((t) => ['hashtag', t]),
+      ...visual.map((t) => ['mô tả cảnh', t]),
+    ];
+    for (const [where, t] of displayTexts) {
+      const hits = findPriceInDisplayText(t);
+      if (hits.length) {
+        errors.push(`Không để giá tiền (${hits.join(', ')}) trong ${where}: "${String(t).slice(0, 80)}" — cấm hiển thị giá lên video, ảnh bìa, tiêu đề và caption để tránh gậy TikTok Shop`);
+      }
+    }
   }
 
   // Claims must cite research.
@@ -271,12 +402,12 @@ export function lintVideo(video) {
   need(anyCta, `Lời thoại chưa có CTA hợp lệ (${rules.allowedCta.join(' / ')})`);
   if (anyCta && !rules.allowedCta.some((c) => tail.includes(fold(c)))) warnings.push('CTA nên nằm ở câu cuối');
 
-  // Price countdown ("không phải năm trăm… chưa tới một trăm ca"): against the real prices.
-  if (product) {
-    const ladder = priceLadderIssues(spoken.join(' '), productPrices(product), rules.priceLadder ?? {});
-    errors.push(...ladder.errors);
-    warnings.push(...ladder.warnings);
-  }
+  // Price policy in spoken dialogue: no fixed prices ("chỉ 57K", "57 nghìn") and no ceiling/floor
+  // promises ("chưa tới 100K", "dưới 60K"); negated anchors ("không phải 100, không phải 60, cũng
+  // không phải 50 nghìn đâu. Mỗi tài khoản sẽ thấy một mức giá khác nhau…") are validated against real prices.
+  const ladder = priceLadderIssues(spoken.join(' '), product ? productPrices(product) : {sale: null, original: null}, rules.priceLadder ?? {});
+  errors.push(...ladder.errors);
+  warnings.push(...ladder.warnings);
 
   // Pace: words per second. SaydiVoice narration covers the whole video; Flow dialogue is spoken
   // by the character inside each clip, slower, so it is checked per clip.
@@ -289,13 +420,36 @@ export function lintVideo(video) {
   if (usesVoiceover(spec)) pace('Lời đọc SaydiVoice', wordCount(spoken.join(' ')), spec.duration || config.duration, rules.wordsPerSecond, '');
   else {
     for (const [i, c] of (spec.clips ?? []).entries()) {
-      const range = rules.flowDialogueWordsPerSecondByStyle?.[spec.style] ?? rules.flowDialogueWordsPerSecondByProvider?.[providerOf(spec)] ?? rules.flowDialogueWordsPerSecond ?? [1.8, 3.2];
+      const range =
+        rules.flowDialogueWordsPerSecondByStyle?.[spec.style] ??
+        (providerOf(spec) === 'flow' ? rules.flowDialogueWordsPerSecondByModel?.[flowModelOf(spec)] : null) ??
+        rules.flowDialogueWordsPerSecondByProvider?.[providerOf(spec)] ??
+        rules.flowDialogueWordsPerSecond ?? [1.8, 3.2];
       pace(`Lời thoại clip ${i + 1} (giọng Flow)`, wordCount(c.dialogue ?? ''), clipSecondsOf(spec), range, ': Flow sẽ nói vội hoặc cắt câu');
+    }
+    // Muse fills any silence left at the end of the last clip with giggling: the closing line must
+    // run close to the end (≥ 2.8 words/second, i.e. ≥ 28 words for a 10 s clip).
+    const lastClip = (spec.clips ?? []).at(-1);
+    if (providerOf(spec) === 'muse' && lastClip?.dialogue) {
+      const minWords = Math.round(clipSecondsOf(spec) * (rules.museLastClipMinWordsPerSecond ?? 2.8));
+      const n = wordCount(lastClip.dialogue);
+      if (n < minWords) warnings.push(`Lời thoại clip cuối chỉ ${n} từ (nên ≥ ${minWords}): Muse hay lấp khoảng lặng cuối clip bằng cười khúc khích, viết thêm cho nói gần hết clip`);
     }
   }
 
-  // Hook: the first sentence decides whether the viewer stays (docs/kich-ban.md, "Hook mạnh").
-  warnings.push(...hookIssues(spec, spoken));
+  // Natural acting: friendly gentle smiling is welcome, while exaggerated acting or audible
+  // giggling/chuckling triggers make Muse/Flow overact or giggle awkwardly at the end of a clip.
+  const OVERACTING_LAUGH_RE = /(cười\s+(?:khúc khích|khặt khặt|khặc khặc|phá lên|toe toét|ha hả|hô hố|hố hố|khì khì|sằng sặc|nghiêng ngả|vỡ bụng|lố|thành tiếng)|khúc khích|khặt khặt|khặc khặc|toe toét|tiếng cười|haha|hihi|hehe|hoho|biểu cảm lố|làm mặt lố|tếu táo|lầy lội)/i;
+  for (const [i, c] of (spec.clips ?? []).entries()) {
+    for (const key of ['hook', 'action', 'camera', 'scene']) {
+      if (c[key] && OVERACTING_LAUGH_RE.test(c[key])) {
+        warnings.push(`clip ${i + 1}.${key} có từ kích cười lố/thành tiếng ("${c[key].match(OVERACTING_LAUGH_RE)[0]}"): Muse/Flow rất dễ biểu cảm lố hoặc cười khặt khặt cuối clip; thay bằng biểu cảm vui vẻ vừa phải (mỉm cười nhẹ, tươi tắn thân thiện, gật đầu khép môi)`);
+      }
+    }
+  }
+
+  // Hook: the first sentence and hookText must immediately identify WHAT the product is and pull viewers in (docs/kich-ban.md, mục 2b).
+  warnings.push(...hookIssues(spec, spoken, product));
 
   // Variants of the same product must differ (hook, style+concept+outfit+setting), or platforms treat them
   // as duplicates and viewers see the same video twice. Hook formulas: varietyIssues below.

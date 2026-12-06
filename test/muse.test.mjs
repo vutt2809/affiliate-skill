@@ -5,7 +5,7 @@ import {lintVideo} from '../scripts/lib/lint.mjs';
 import {mkdtempSync, rmSync, statSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import {punchZoomWindows} from '../scripts/assemble.mjs';
+import {museTailTrim, punchZoomWindows} from '../scripts/assemble.mjs';
 import {FOLLOW_UP, inspectMuseTurn} from '../scripts/lib/muse.mjs';
 import {museAttachments, museWrap} from '../scripts/lib/muse-prompt.mjs';
 import {renderSfxTrack} from '../scripts/lib/sfx.mjs';
@@ -125,4 +125,50 @@ test('renderSfxTrack synthesizes a valid RIFF PCM wav file for UI accents', () =
   } finally {
     rmSync(tmp, {recursive: true, force: true});
   }
+});
+
+test('museTailTrim trims fixed tail without dialogue.json and speech-aligned tail with Whisper timing', () => {
+  assert.equal(config.muse.trimEndSeconds, 0.45);
+  const spec = {provider: 'muse', style: 'cinematic', duration: 20};
+
+  // Fallback fixed trim when audio/dialogue.json is absent.
+  const fixed = museTailTrim(spec, {n: 2, clipSeconds: 10, dialogue: null});
+  assert.deepEqual(fixed, {trimmed: true, cutSeconds: 0.45, lastClipDuration: 9.55, total: 19.55, fadeOut: 0.08, reason: 'fixed'});
+
+  // Whisper timing with > 0.4 s trailing silence: trims to lastWordEnd + 0.25 s.
+  const bySpeech = museTailTrim(spec, {
+    n: 2, clipSeconds: 10,
+    dialogue: {clips: [{clip: 1, scriptEnd: 9.7, speechEnd: 9.7}, {clip: 2, scriptEnd: 9.0, speechEnd: 9.0}]},
+  });
+  assert.deepEqual(bySpeech, {trimmed: true, cutSeconds: 0.75, lastClipDuration: 9.25, total: 19.25, fadeOut: 0.08, reason: 'speech'});
+
+  // Whisper timing with long silence: cut is capped at 1.5 s.
+  const capped = museTailTrim(spec, {
+    n: 2, clipSeconds: 10,
+    dialogue: {clips: [{clip: 1, scriptEnd: 9.6}, {clip: 2, scriptEnd: 7.2}]},
+  });
+  assert.deepEqual(capped, {trimmed: true, cutSeconds: 1.5, lastClipDuration: 8.5, total: 18.5, fadeOut: 0.08, reason: 'speech'});
+
+  // Whisper timing when speech runs to 9.7 s (tail <= 0.4 s): never clips speech.
+  const fullSpeech = museTailTrim(spec, {
+    n: 2, clipSeconds: 10,
+    dialogue: {clips: [{clip: 1, scriptEnd: 9.8}, {clip: 2, scriptEnd: 9.7}]},
+  });
+  assert.equal(fullSpeech.trimmed, false);
+  assert.equal(fullSpeech.total, 20);
+  assert.equal(fullSpeech.reason, 'speech-full');
+
+  // Fallback to dialogue.words when clips[] lacks scriptEnd/speechEnd.
+  const fromWords = museTailTrim(spec, {
+    n: 2, clipSeconds: 10,
+    dialogue: {words: [{text: 'xem', start: 18.2, end: 18.5}, {text: 'nhé', start: 18.6, end: 18.9}]},
+  });
+  assert.deepEqual(fromWords, {trimmed: true, cutSeconds: 0.85, lastClipDuration: 9.15, total: 19.15, fadeOut: 0.08, reason: 'speech'});
+
+  // Disabled via script.json trimEndSeconds: 0, or non-muse / trimToSpeech / voiceover videos.
+  assert.equal(museTailTrim({...spec, trimEndSeconds: 0}, {n: 2, clipSeconds: 10, dialogue: null}).trimmed, false);
+  assert.equal(museTailTrim({...spec, trimEndSeconds: 0}, {n: 2, clipSeconds: 10, dialogue: {clips: [{clip: 1, scriptEnd: 9.5}, {clip: 2, scriptEnd: 8.5}]}}).trimmed, false);
+  assert.equal(museTailTrim({provider: 'flow', style: 'cinematic', duration: 30}, {n: 2, clipSeconds: 15}).trimmed, false);
+  assert.equal(museTailTrim({provider: 'muse', style: 'chot_don', duration: 30}, {n: 3, clipSeconds: 10}).trimmed, false);
+  assert.equal(museTailTrim({provider: 'muse', style: 'motion', duration: 20}, {n: 2, clipSeconds: 10}).trimmed, false);
 });

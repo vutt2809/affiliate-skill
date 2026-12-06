@@ -41,8 +41,13 @@ Xong khi sản phẩm ở trạng thái `fetched` (hoặc `rejected` nếu khôn
 Với từng sản phẩm `fetched` (làm song song bằng subagent nếu nhiều hơn 3):
 
 1. Đọc `products/<slug>/page.txt`, `data.txt` (tìm review, thông số, số đã bán, điểm đánh giá), `meta.json`. Xem `screenshot.jpg` và vài ảnh trong `images/` để mô tả đúng ngoại hình sản phẩm và chọn ảnh tham chiếu tốt nhất (sản phẩm rõ, đủ chi tiết, ít chữ và nền rối).
-2. Viết `products/<slug>/research.md` theo khung trong [docs/kich-ban.md](../../../docs/kich-ban.md) mục 1. Trọng tâm: **tại sao người dùng cần sản phẩm** (nỗi đau cụ thể → khoảnh khắc cần), rào cản mua, điểm "aha", và danh sách claim được phép nói **kèm nguồn**. Không bịa thông số. Trang thiếu thông tin thì ghi "không rõ".
-3. **Ảnh sạch** (thẻ sản phẩm trên ảnh bìa và ảnh tham chiếu gửi lên Flow đều lấy từ đây; ảnh poster đầy chữ sẽ hiện nguyên trên ảnh bìa):
+2. Viết `products/<slug>/research.md` theo khung trong [docs/kich-ban.md](../../../docs/kich-ban.md) mục 1. Bắt buộc trích đủ các mục cốt lõi để kịch bản **rõ sản phẩm ngay giây đầu**, đánh thẳng trọng tâm và chân thật:
+   - **`Tên gọi đời thường` (2–4 từ dễ hiểu, đặt ngay đầu file):** rút từ công dụng thật thay cho tiêu đề SEO dài của shop (vd: *gel tẩy da chết*, *bột pha nước mãng cầu*, *đèn dầu pha lê*, *bóng đèn LED đĩa bay*) để câu mở đầu & `hookText` gọi đúng món người xem hiểu ngay lập tức.
+   - `## 1 Điểm chí mạng (Killer Proof)`: chọn **ĐÚNG 1 chi tiết ăn tiền nhất** chứng minh được bằng mắt/con số và quay cận cảnh test bằng tay trong 3–5 giây (tuyệt đối không liệt kê dàn trải 4–5 tính năng).
+   - `## 1 Điểm trừ / Lưu ý thật (Honest Caveat)`: rút **1 nhược điểm / giới hạn thật** từ review người mua hoặc thông số, nêu rõ **ai nên mua** và **ai không nên mua** để tăng độ tin cậy.
+   - `## Đối chiếu thực tế (Cũ vs Mới)`: tình huống phiền toái cụ thể ngoài đời khi dùng đồ cũ so với khác biệt trực quan khi đổi sang sản phẩm này.
+   - Kèm nỗi đau → khoảnh khắc cần, rào cản mua và danh sách claim được phép nói **kèm nguồn**. Không bịa thông số. Trang thiếu thông tin thì ghi "không rõ". **Lưu ý về giá:** ghi `Giá` ở dòng đầu `research.md` CHỈ để tham khảo nội bộ và chọn 3 mốc phủ định an toàn khi viết thoại (docs/kich-ban.md mục 2f); **KHÔNG** đưa giá cố định vào mục claim để quảng bá lên video, ảnh bìa, tiêu đề hay caption.
+3. **Ảnh sạch** (thẻ sản phẩm trên ảnh bìa, thẻ `SOI CẬN CẢNH` và ảnh tham chiếu gửi lên Flow đều lấy từ đây; ảnh poster có tem giá / đầy chữ sẽ bị TikTok Shop quét đánh gậy "Vi phạm về giá gây hiểu lầm"):
    - `node scripts/links.mjs images <slug>`, xem từng ảnh rồi `image-set <slug> <ảnh> state=sach | cat-duoc crop=W:H:X:Y | ban note="…"` (sạch = chỉ có sản phẩm, nền trơn, không chữ, sticker, giá, logo shop, người mẫu).
    - Ảnh `cat-duoc`: `node scripts/links.mjs crop <slug> <ảnh>` → `images/clean-<tên>.jpg`.
    - Không có ảnh sạch nào mà có ảnh `ban` thấy rõ sản phẩm: `node scripts/links.mjs clean-image <slug> <ảnh>` (Google Flow tạo ảnh, 0 credit, chạy nền) → `images/ai-clean-<tên>.jpg`; so với ảnh gốc (hình dáng, màu, logo, chữ trên nhãn) rồi `image-set … state=sach`, sai thì xoá.

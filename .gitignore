@@ -13,3 +13,5 @@ resource/
 characters/*/body-reference.*
 plans/*
 *.local.mjs
+vps-bot/.env
+vps-bot/data/

@@ -89,7 +89,7 @@ export const LAYOUTS = {
   .pts li{color:rgba(255,255,255,.92);font-size:${px(30)}}
   .pts li::before{color:var(--accent)}
   .buy{margin-top:auto;display:flex;align-items:center;gap:${px(12)};flex-wrap:wrap}
-  .cart{background:#fff;color:#111}`,
+  .cart{background:#fff;color:#111;padding:${px(12)} ${px(24)};font-size:${px(34)}}`,
     body: (o, h) => `<div class="bg"></div><div class="shade"></div>
   <div class="head"><div class="title" id="title">${h.headline(o.headline)}</div></div>
   <div class="card"><div class="info">
@@ -126,7 +126,8 @@ export const LAYOUTS = {
   .cat{align-self:flex-start;padding:${px(6)} ${px(16)};border-radius:${px(12)};background:var(--soft);color:var(--chip);
      font-weight:800;font-size:${px(26)};text-transform:uppercase;letter-spacing:.03em}
   .name{color:#111;font-weight:900;font-size:${px(48)};line-height:1.12;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .buy{margin-top:auto;display:flex;align-items:center;gap:${px(12)};flex-wrap:wrap}`,
+  .buy{margin-top:auto;display:flex;align-items:center;gap:${px(12)};flex-wrap:wrap}
+  .buy .cart{padding:${px(12)} ${px(24)};font-size:${px(34)}}`,
     body: (o, h) => `<div class="bg"></div><div class="shade"></div>
   <div class="head"><div class="title" id="title">${h.headline(o.headline)}</div></div>
   <div class="strip"><div class="info">
@@ -159,7 +160,8 @@ export const LAYOUTS = {
   .cat{align-self:flex-start;padding:${px(6)} ${px(18)};border-radius:${px(12)};background:var(--soft);color:var(--chip);
      font-weight:800;font-size:${px(28)};text-transform:uppercase;letter-spacing:.03em}
   .name{color:#111;font-weight:900;font-size:${px(52)};line-height:1.12;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-  .buy{margin-top:auto;display:flex;align-items:center;gap:${px(14)};flex-wrap:wrap}`,
+  .buy{margin-top:auto;display:flex;align-items:center;gap:${px(14)};flex-wrap:wrap}
+  .buy .cart{padding:${px(12)} ${px(24)};font-size:${px(34)}}`,
     body: (o, h) => `<div class="bg"></div><div class="shade"></div>
   <div class="head">${badge(o, h)}<div class="title" id="title">${h.headline(o.headline)}</div></div>
   <div class="card"><div class="pic"></div><div class="info">
@@ -205,11 +207,12 @@ export const LAYOUTS = {
      display:flex;flex-direction:column;gap:${px(18)};justify-content:center}
   .name{color:#111;font-weight:900;font-size:${px(50)};line-height:1.12;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
   .pts li{white-space:normal;font-size:${px(30)}}
-  .side .price{align-self:flex-start;transform:rotate(3deg)}`,
+  .side .price{align-self:flex-start;transform:rotate(3deg)}
+  .side .cart{align-self:flex-start;padding:${px(12)} ${px(24)};font-size:${px(34)}}`,
     body: (o, h) => `<div class="bg"></div><div class="shade"></div><div class="panel"></div>
   <div class="head">${badge(o, h)}<div class="title" id="title">${h.headline(o.headline)}</div></div>
   <div class="pic"></div>
-  <div class="side"><div class="name">${h.esc(o.name)}</div>${pts({...o, points: o.points.slice(0, 2)}, h)}${price(o, h)}</div>`,
+  <div class="side"><div class="name">${h.esc(o.name)}</div>${pts({...o, points: o.points.slice(0, 2)}, h)}${o.price ? price(o, h) : cart()}</div>`,
   },
 
   // The full frame with a speech bubble (the character talking) and a small price tag.

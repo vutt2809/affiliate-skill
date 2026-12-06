@@ -36,14 +36,41 @@ function patch(label, change) {
 }
 
 /** Credits one clip costs: learned average, else the configured estimate. */
-export const creditsPerClip = () => readState()._meta?.creditsPerClip ?? config.flow.creditsPerClip ?? 20;
+export const creditsPerClip = (model = null) => {
+  if (model && model !== 'omni' && model !== 'keep') {
+    const preset = config.flow?.models?.[model];
+    const learned = readState()._meta?.costByModel?.[model];
+    return learned ?? preset?.creditsPerClip ?? config.flow.creditsPerClip ?? 20;
+  }
+  return readState()._meta?.creditsPerClip ?? config.flow.creditsPerClip ?? 20;
+};
 
 /**
- * Credits a clip of `seconds` costs: the price Flow showed for that length (learned by
- * `flow.mjs durations` and before every render), else a share of the usual clip's cost.
+ * Credits a clip of `seconds` costs for `model`: the price Flow showed for that model/length
+ * (learned by `flow.mjs durations` and before every render), else the model preset / share of usual cost.
  */
-export const clipCost = (seconds = config.clipSeconds) =>
-  seconds === config.clipSeconds ? creditsPerClip() : readState()._meta?.costBySeconds?.[seconds] ?? Math.ceil((creditsPerClip() * seconds) / config.clipSeconds);
+export function clipCost(seconds = config.clipSeconds, model = null) {
+  if (model && model !== 'omni' && model !== 'keep') {
+    const key = `${model}:${seconds}`;
+    const state = readState()._meta ?? {};
+    const preset = config.flow?.models?.[model];
+    return state.costByModel?.[key] ?? state.costByModel?.[model] ?? preset?.creditsPerClip ?? 20;
+  }
+  return seconds === config.clipSeconds
+    ? creditsPerClip()
+    : readState()._meta?.costBySeconds?.[seconds] ?? Math.ceil((creditsPerClip() * seconds) / config.clipSeconds);
+}
+
+/** Remembers Flow's price list for a specific model: {key: credits}. */
+export function learnModelCost(model, seconds, cost) {
+  if (!model || !(cost > 0 && cost < 2000)) return;
+  const state = readState();
+  state._meta = {
+    ...(state._meta ?? {}),
+    costByModel: {...(state._meta?.costByModel ?? {}), [model]: cost, [`${model}:${seconds}`]: cost},
+  };
+  writeJson(FILE, state);
+}
 
 /** Remembers Flow's price list: {seconds: credits}. */
 export function learnCostBySeconds(costs) {

@@ -1,0 +1,200 @@
+---
+name: auto-pipeline
+description: "Nhạc trưởng tự hành trọn gói 1 link TikTok Shop → đánh giá chất lượng & nghiên cứu sản phẩm → tạo video (Muse AI hoặc Google Flow Veo 3.1 - Fast/Lite/Omni theo cài đặt /set-ai) → cổng kiểm định (auto_with_gate) → tự động lên lịch Zernio tràn ngày (10 khung giờ/ngày). Dùng cho Telegram Bot Worker và Dashboard UI, bắt buộc đi qua đúng 3 skill chuyên môn them-link, lam-video-aff và dang-video. Gọi /auto-pipeline <tiktok-url> [--character auto|vukay|be-heo] [--provider muse|flow] [--model veo-fast|veo-lite|omni] [--mode frames|ingredients] [--duration <giây>] [--style <style>] [--force-quality] [--no-schedule]."
+disable-model-invocation: true
+---
+
+Yêu cầu: $ARGUMENTS
+
+(Nếu dòng trên còn nguyên chữ `$ARGUMENTS`, yêu cầu là phần người dùng/worker truyền sau tên lệnh.)
+
+## Đầu vào & Nguyên tắc nhạc trưởng
+
+Cú pháp:
+
+```text
+<tiktok-url> [--character auto|vukay|be-heo] [--provider muse|flow] [--model veo-fast|veo-lite|omni] [--mode frames|ingredients] [--duration <giây>] [--style <style>] [--force-quality] [--no-schedule]
+```
+
+- `<tiktok-url>`: link sản phẩm TikTok Shop (bắt buộc; nếu thiếu hoặc không phải link TikTok thì dừng và in `PIPELINE_RESULT` trạng thái `"error"`).
+- `--character auto|vukay|be-heo`: mặc định `auto` (tự chọn theo nhóm sản phẩm ở Bước 2).
+- `--provider muse|flow`: nguồn AI tạo clip (mặc định `muse` nếu không truyền; Telegram Bot `/set-ai` tự truyền cờ này vào mỗi job).
+- `--model veo-fast|veo-lite|omni`: chỉ áp dụng khi `--provider flow` (`veo-fast` = Veo 3.1 - Fast 8s/clip · 20 credit, `veo-lite` = Veo 3.1 - Lite 8s/clip · 10 credit, `omni` = Omni 1.2 Flash 15s/clip · 60 credit).
+- `--mode frames|ingredients`: chế độ gắn ảnh của Google Flow (`frames` = Khung hình Start/End cho Veo 3.1, tự tạo ảnh Start Frame 9:16 bằng Nano Banana 0 credit rồi nối khung cuối clip trước cho clip sau; `ingredients` = Thành phần).
+- `--duration <giây>`: thời lượng video hợp lệ theo AI đang chọn — Muse: `20` (mặc định) hoặc `30`; Flow Veo 3.1: `24` (3 clip × 8s, mặc định) hoặc `16` (2 clip × 8s); Flow Omni: `15` (mặc định) hoặc `30`.
+- `--style <style>`: tùy chọn; bỏ trống thì tự chọn theo `research.md` và khác 2 video gần nhất.
+- `--force-quality`: bỏ qua cổng từ chối chất lượng ở Bước 1 (chỉ dùng khi chủ kênh đã chủ động duyệt sản phẩm).
+- `--no-schedule`: chạy xong Bước 1 + Bước 2 + soát chất lượng, **không** đẩy lên Zernio (trả trạng thái `"ready"` hoặc `"needs_review"`).
+
+**Nguyên tắc bắt buộc — luôn đi qua đúng 3 skill chuyên môn:**
+Trước khi thực thi từng bước, **đọc trực tiếp** 3 file hướng dẫn hiện hành để mọi cập nhật mới trong từng skill tự động có hiệu lực ngay lập tức:
+1. `.agents/skills/them-link/SKILL.md` ([them-link](../them-link/SKILL.md))
+2. `.agents/skills/lam-video-aff/SKILL.md` ([lam-video-aff](../lam-video-aff/SKILL.md))
+3. `.agents/skills/dang-video/SKILL.md` ([dang-video](../dang-video/SKILL.md))
+
+**An toàn hệ thống:**
+- Không sửa tay `products.json`, `lich-dang.json`, `lich-dang.md`; mọi thao tác đi qua `scripts/links.mjs`, `scripts/new-video.mjs`, `scripts/lint.mjs`, `scripts/make.mjs`, `scripts/publish.mjs`.
+- **Tuyệt đối không tự nhập mật khẩu hay giải CAPTCHA.** Gặp `captcha`, `needs_login` (TikTok / Muse / Google Flow) hoặc `out_of_credit` thì dừng ngay, chạy `npm run cleanup` và in `PIPELINE_RESULT` với `"status":"error"` kèm lệnh đăng nhập / nạp credit tương ứng.
+- Luôn chạy `npm run cleanup` trước khi kết thúc (kể cả khi `needs_review` hay `error`).
+
+---
+
+## Bước 1 — Đánh giá & Nghiên cứu sản phẩm (theo `.agents/skills/them-link/SKILL.md`)
+
+Đọc và tuân thủ toàn bộ quy trình trong `.agents/skills/them-link/SKILL.md`:
+
+1. **Thêm link & lấy dữ liệu:**
+   ```bash
+   node scripts/links.mjs add "<tiktok-url>"
+   node scripts/links.mjs fetch <slug>
+   ```
+   - Nếu link đã có trong `products.json` với `status === 'researched'`, có đủ `products/<slug>/research.md` và ảnh sạch (`refImage`) thì kiểm tra lại chất lượng rồi chuyển tiếp Bước 2 (không fetch lại nếu không cần). Nếu `status === 'new'` / `'error'` / `'captcha'` / `'fetched'` thì xử lý theo đúng bước tương ứng.
+   - Gặp `captcha` hoặc trang trống do chưa đăng nhập TikTok: dừng và trả `PIPELINE_RESULT` lỗi kèm hướng dẫn `node scripts/links.mjs fetch --visible` hoặc `node scripts/login.mjs auto https://www.tiktok.com/login`.
+
+2. **Kiểm định chất lượng sản phẩm kỹ càng (bắt buộc):**
+   - Kiểm tra `rating` (số sao), `reviewCount`, `soldCount` trong `products.json` / `products/<slug>/meta.json` (đối chiếu `rules.config.mjs → productQuality`: mặc định `minRating: 4.3`, `minReviews: 10`, `minSold: 50`).
+   - Đọc kỹ `products/<slug>/page.txt` và `data.txt`: phân tích review khen/chê thật, tỉ lệ 1★/2★, dấu hiệu hàng lỗi hàng loạt, giao sai mẫu, kém chất lượng hoặc lừa đảo.
+   - **Điều kiện TỪ CHỐI** (khi KHÔNG có `--force-quality`):
+     - `status === 'rejected'`, HOẶC
+     - số sao `< 4.3★`, HOẶC
+     - `0` đánh giá kèm lượt bán thấp, HOẶC
+     - review thật trong `page.txt` quá tệ / có dấu hiệu lỗi hàng loạt hoặc lừa đảo.
+   - Khi bị từ chối: chạy `node scripts/links.mjs set <slug> status=rejected qualityNote="<lý do>"` (nếu chưa đặt), chạy `npm run cleanup`, **dừng ngay** và in dòng cuối chuẩn xác:
+     ```text
+     PIPELINE_RESULT: {"status":"rejected","slug":"<slug>","title":"<tên>","rating":<sao|null>,"reviewCount":<n|null>,"soldCount":<n|null>,"reason":"<lý do chi tiết>"}
+     ```
+
+3. **Phân loại ảnh sạch & Kiểm tra ngành hàng nhạy cảm:**
+   - Phân loại ảnh theo `them-link` Bước 3 (`node scripts/links.mjs images <slug>`, `image-set`, `crop`, hoặc `clean-image` nếu chưa có ảnh sạch) để chọn `refImage` sạch, rõ sản phẩm, không chữ/logo/sticker rối.
+   - Kiểm tra và ghi rõ ranh giới phát ngôn vào `research.md` nếu thuộc **ngành hàng nhạy cảm**:
+     - **TPCN / sức khoẻ:** tuyệt đối không cam kết chữa bệnh, trị dứt điểm, thay thế thuốc, hay "không tác dụng phụ"; chỉ nêu thành phần/hỗ trợ đúng như trang sản phẩm.
+     - **Mỹ phẩm / chăm sóc da:** tuyệt đối không cam kết trắng bật tông/hết mụn cấp tốc hay hiệu quả 100%; tập trung chất kem/kết cấu, cảm giác dùng, thành phần và loại da phù hợp.
+     - **Phong thủy / tâm linh:** chỉ mô tả thẩm mỹ, chất liệu, độ hoàn thiện, cách bày trí/trang trí; tuyệt đối không cam kết đổi vận, hút tài lộc hay hóa giải vận hạn.
+
+4. **Viết `products/<slug>/research.md` & đánh dấu `researched`:**
+   - Viết `products/<slug>/research.md` theo [docs/kich-ban.md](../../../docs/kich-ban.md) mục 1, bắt buộc đủ các mục cốt lõi:
+     - **`Tên gọi đời thường` (2–4 từ dễ hiểu, đặt ngay đầu file):** gọi đúng bản chất món hàng thay cho tên SEO dài của shop (vd: *gel tẩy da chết*, *bột pha nước mãng cầu*, *đèn dầu pha lê*) để dùng ngay trong câu mở đầu và `hookText`.
+     - `## 1 Điểm chí mạng (Killer Proof)` — đúng 1 chi tiết ăn tiền nhất kiểm chứng được bằng mắt/tay trong 3–5 giây.
+     - `## 1 Điểm trừ / Lưu ý thật (Honest Caveat)` — 1 nhược điểm/giới hạn thật, nói rõ ai nên mua và ai không nên mua.
+     - `## Đối chiếu thực tế (Cũ vs Mới)` — tình huống phiền toái cụ thể của đồ cũ so với khác biệt trực quan khi đổi sang sản phẩm này.
+     - Kèm danh sách claim được phép nói có nguồn rõ ràng, không bịa thông số.
+   - Hoàn tất Bước 1:
+     ```bash
+     node scripts/links.mjs set <slug> status=researched visual="<ngoại hình ngắn>" refImage=images/<ảnh sạch tốt nhất> category="<nhóm>" shortName="<tên ngắn ≤ 6 từ>"
+     ```
+
+---
+
+## Bước 2 — Tạo video theo AI đã chọn (Muse AI hoặc Google Flow Veo 3.1, theo `.agents/skills/lam-video-aff/SKILL.md`)
+
+Đọc và tuân thủ toàn bộ quy trình trong `.agents/skills/lam-video-aff/SKILL.md` và [docs/kich-ban.md](../../../docs/kich-ban.md) (mục 2b, 2c, 2d, 2e, 2f, 4–6):
+
+1. **Chọn nhân vật & kiểm tra chống trùng lặp:**
+   - Nếu `--character auto` (mặc định), chọn nhân vật hợp nhất với nhóm sản phẩm:
+     - **`be-heo`** (Nữ — Bé Heo): làm đẹp, mỹ phẩm, chăm sóc da/tóc/cá nhân, đồ bếp xinh, đồ trang trí/decor, thời trang/phụ kiện nữ.
+     - **`vukay`** (Nam — Vũ Kay): công nghệ, điện tử, gia dụng, dụng cụ sửa chữa, tẩy rửa, BBQ/dã ngoại, đồ nam giới.
+   - Đọc `characters/<id>/character.mjs` để bám sát tính cách, giọng điệu và tủ đồ.
+   - Chạy `node scripts/lint.mjs --recent`: chọn `--style` (nếu không được chỉ định) **khác 2 video gần nhất**, khác công thức hook, kiểu mở đầu tiêu đề, bối cảnh, concept/kiểu dáng trang phục của các video gần đây.
+
+2. **Tạo thư mục video đúng AI & thời lượng, rồi viết `script.json`:**
+   - Nếu dùng **Muse AI** (mặc định khi không truyền `--provider`):
+     ```bash
+     node scripts/new-video.mjs <slug> --style <style> --duration 20 --character <id> --provider muse
+     ```
+     (hoặc `--duration <duration>` nếu có truyền `30`).
+   - Nếu dùng **Google Flow** (`--provider flow`, vd Telegram đang bật `/set-ai flow`, `/set-ai veo`, `/set-ai veo-lite`, `/set-ai omni`):
+     ```bash
+     node scripts/new-video.mjs <slug> --style <style> --character <id> --provider flow --model <veo-fast|veo-lite|omni> --mode <frames|ingredients> --duration <24|16|15|30>
+     ```
+     (Mặc định của Flow Veo là `--model veo-fast --mode frames --duration 24` = 3 clip × 8s ở chế độ `Khung hình`, 9:16, x1, 20 credit/clip; hoặc `16` = 2 clip × 8s.)
+   - Viết `videos/<videoSlug>/script.json` khớp số clip của AI đang chọn:
+     - **Hook RÕ SẢN PHẨM ngay giây đầu & cực lôi cuốn (`docs/kich-ban.md` mục 2b):** chọn 1 trong **8 công thức Hook rõ món** ở mục 2b. Câu nói đầu **10–18 từ** bật ngay mốc 0.0s **BẮT BUỘC gọi rõ `Tên gọi đời thường` của sản phẩm** (vd *gel tẩy da chết*, *bột mãng cầu*, *đèn dầu pha lê*) gắn với tình huống đời thật / nỗi đau / bài test gây tò mò muốn xem tiếp. **CẤM** đại từ mơ hồ (`loại này`, `cái này`, `chỗ này`, `cục này`), **CẤM** mở thẳng bằng `"Điểm trừ là…"` / `"Nhược điểm là…"` ở giây 0 (để điểm trừ sang đầu Clip 2), cấm lời chào & khen sáo rỗng; **`hookText` ≤ 9 từ (`*…*` tô vàng, KHÔNG chứa giá) và `thumbnail.headline` cũng BẮT BUỘC có tên sản phẩm** để người lướt tắt tiếng đọc 1 giây hiểu ngay món gì.
+     - **Trọng tâm sắc gọn theo đúng mạch tâm lý:**
+       - Với **Muse 20s (2 clip × 10s)** hoặc **Flow Veo 16s (2 clip × 8s)**: Clip 1 = Hook rõ sản phẩm (0–3s) + 1 Điểm chí mạng (Killer Proof, cận cảnh tay test sản phẩm) → Clip 2 = 1 Điểm trừ / Lưu ý thật (Honest Caveat) + Phủ định giá mở 3 mốc + CTA Giỏ hàng (`ctaArrow: true`, nhắc "giỏ hàng" tối đa 1 lần ở cuối clip cuối).
+       - Với **Flow Veo 24s (3 clip × 8s)**: Clip 1 = Hook rõ sản phẩm + mở Killer Proof → Clip 2 = Cận cảnh Killer Proof + 1 Điểm trừ / Lưu ý thật (Honest Caveat) → Clip 3 = Phủ định giá mở 3 mốc + Mỗi tài khoản một mức giá + CTA Giỏ hàng ở cuối clip 3.
+     - **Chống gậy "Vi phạm về giá gây hiểu lầm" (`docs/kich-ban.md` mục 2f):** TUYỆT ĐỐI không ghi giá tiền vào `title`, `caption`, `hookText`, `thumbnail.*`, `hashtags` hay mô tả cảnh (tool đã tắt giá trên video & ảnh bìa). Trong lời thoại: **CẤM** nói giá cố định (*"chỉ 57K"*, *"57 nghìn"*, *"57.000đ"*) và **CẤM** hứa *"chưa tới X"* / *"dưới X"* / *"chỉ từ X"*; dùng lối **phủ định 3 mốc giảm dần kẹp trên & dưới giá thật viết bằng chữ** (vd SP ~57K: *"không phải một trăm, không phải sáu mươi, cũng không phải năm mươi nghìn đâu. Mỗi tài khoản sẽ thấy một mức giá khác nhau, bạn bấm giỏ hàng góc trái xem giá thực tế của mình nhé"*) hoặc không nhắc con số giá nào và chỉ nhấn mỗi tài khoản có mức trợ giá riêng.
+     - **Diễn xuất vui vẻ, tươi cười tự nhiên vừa phải — KHÔNG lố, KHÔNG cười khặt khặt cuối clip:** tả nhân vật cởi mở, thân thiện, tươi cười nhẹ tự nhiên theo đúng nhịp review (tránh mặt nghiêm nghị cứng nhắc; cuối clip khép môi mỉm cười nhẹ và gật đầu). Cấm các từ gây biểu cảm lố hoặc cười thành tiếng (`cười khặt khặt`, `cười khúc khích`, `cười toe toét`, `cười phá lên`, `haha`, `hihi`, `làm mặt lố`, `tếu táo`, `lầy lội`) trong `hook`, `action`, `camera`, `scene`.
+     - **Mật độ thoại theo từng AI:**
+       - **Muse (10s/clip):** mỗi clip 26–36 từ, **riêng clip cuối ≥ 28 từ** để không dư khoảng lặng cuối clip. Copy nguyên văn `setting` sang clip 2, nối động tác mượt ở giây ~10.
+       - **Google Flow Veo 3.1 (8s/clip):** mỗi clip **19–27 từ** (`2.2–3.6` từ/giây — vừa khít 8 giây tiếng Việt tự nhiên, không bị cắt câu). Copy nguyên văn `setting` sang mọi clip để Start Frame (clip 1) và khung cuối nối tiếp (clip 2, 3) mượt như một cú máy.
+       - **Google Flow Omni (15s/clip):** mỗi clip 30–46 từ (`1.8–3.2` từ/giây).
+     - **Thumbnail nổi bật (RÕ SẢN PHẨM, KHÔNG hiện giá):** dùng mẫu có tiêu đề lớn (`noi-bat` / `poster-review` / `the-san-pham` / `tieu-de-lon` / `san-pham-lon`), điền `headline` ngắn có tên sản phẩm + `*…*` và `badge` 2–3 từ (vd `"SOI KỸ NGAY"` / `"TEST THẬT"` — tuyệt đối không ghi giá và không đặt `thumbnail.price`).
+   - Chạy kiểm tra kịch bản:
+     ```bash
+     node scripts/lint.mjs videos/<videoSlug>
+     ```
+     Sửa tới khi đạt **sạch 0 lỗi (`✖`, kể cả luật chống vi phạm giá)** và **0 cảnh báo mở đầu khó hiểu / chưa rõ sản phẩm / hookText chưa rõ sản phẩm / hook yếu-chung chung-sáo rỗng hoặc từ kích cười**.
+
+3. **Dựng video (Muse hoặc Google Flow) + Whisper soát lời thoại + hậu kỳ:**
+   ```bash
+   node scripts/make.mjs videos/<videoSlug>
+   ```
+   (Tự động đọc `provider`, `flowModel`, `flowMode` trong `script.json`: chạy Muse AI hoặc Google Flow Veo 3.1 / Omni → Whisper soát lời thoại ghi `audio/dialogue.json` & `render.json` → `assemble.mjs` dán logo nhân vật, phụ đề, thẻ giỏ hàng 3D, `check.jpg`, `thumbnail.jpg`.)
+   - Nếu gặp lỗi `needs_login`, `out_of_credit` hoặc `limit` của Muse / Google Flow: dừng, chạy `npm run cleanup`, in `PIPELINE_RESULT` trạng thái `"error"` kèm thông báo rõ (nhắc `node scripts/muse.mjs login` hoặc `node scripts/flow.mjs login` / `node scripts/flow.mjs credits`, tuyệt đối không tự nhập mật khẩu).
+
+4. **QUAN TRỌNG — Lưu bản sao ảnh soát TRƯỚC khi bước đăng xoá thư mục video:**
+   Vì `channels.config.mjs` đặt `cleanupAfterPublish: 'all'` (tự xóa sạch `videos/<videoSlug>/` ngay sau khi đẩy lên Zernio thành công), **BẮT BUỘC** sao lưu `check.jpg` và `thumbnail.jpg` sang `.cache/telegram-previews/` trước Bước 3 để Local Worker vẫn gửi được ảnh về Telegram:
+   ```bash
+   mkdir -p .cache/telegram-previews
+   cp videos/<videoSlug>/check.jpg .cache/telegram-previews/<videoSlug>-check.jpg
+   cp videos/<videoSlug>/thumbnail.jpg .cache/telegram-previews/<videoSlug>-thumb.jpg
+   ```
+
+5. **Đọc & đánh giá thành phẩm:**
+   - Mở xem trực quan `videos/<videoSlug>/check.jpg` (6 khung hình, soi kỹ khung nối giây ~10 và khung cuối) và `videos/<videoSlug>/thumbnail.jpg`.
+   - Đọc `videos/<videoSlug>/render.json`, đặc biệt kiểm tra trường `dialogue` (`dialogue.ok`, `dialogue.issues`).
+
+---
+
+## Bước 3 — Cổng kiểm định & Tự động lên lịch Zernio (`auto_with_gate`, theo `.agents/skills/dang-video/SKILL.md`)
+
+Đọc và tuân thủ quy tắc lịch đăng trong `.agents/skills/dang-video/SKILL.md`:
+
+1. **Cổng kiểm định chất lượng tự động (`auto_with_gate`):**
+   Chặn lên lịch nếu xảy ra **bất kỳ** điều kiện nào sau đây:
+   - `render.json` có `dialogue.ok === false` (lỗi lời thoại nghiêm trọng: nhân vật nói lặp, thiếu câu hoặc nói sai lệch kịch bản).
+   - Soi `check.jpg` hoặc `thumbnail.jpg` thấy **hỏng nặng hoặc vi phạm chính sách giá**: xuất hiện bất kỳ **giá tiền / nhãn giá** nào trên ảnh bìa, thẻ sản phẩm, phụ đề hoặc ảnh sản phẩm gốc (nguy cơ gậy "Vi phạm về giá gây hiểu lầm" TikTok Shop); sai khuôn mặt rõ rệt so với ảnh chân dung; sai hoặc biến dạng sản phẩm nặng; méo tay/người nặng; xuất hiện chữ rác/watermark/mã QR lớn trên hình; hoặc ảnh bìa lỗi nặng.
+
+   Khi **KHÔNG đạt cổng kiểm định**:
+   - **KHÔNG** gọi `scripts/publish.mjs schedule` (giữ nguyên thư mục `videos/<videoSlug>/` để chủ kênh xem và quyết định tạo lại clip hay duyệt tay).
+   - Chạy `npm run cleanup`.
+   - In dòng cuối chuẩn xác:
+     ```text
+     PIPELINE_RESULT: {"status":"needs_review","slug":"<slug>","video":"<videoSlug>","title":"<title>","character":"<id>","style":"<style>","reason":"<lý do cụ thể>","checkImage":".cache/telegram-previews/<videoSlug>-check.jpg","thumbnail":".cache/telegram-previews/<videoSlug>-thumb.jpg"}
+     ```
+
+2. **Khi đạt chuẩn và có cờ `--no-schedule`:**
+   - Không lên lịch Zernio, giữ thư mục `videos/<videoSlug>/`.
+   - Chạy `npm run cleanup`.
+   - In dòng cuối chuẩn xác:
+     ```text
+     PIPELINE_RESULT: {"status":"ready","slug":"<slug>","video":"<videoSlug>","title":"<title>","character":"<id>","style":"<style>","slot":null,"channel":"vukaykhampha","checkImage":".cache/telegram-previews/<videoSlug>-check.jpg","thumbnail":".cache/telegram-previews/<videoSlug>-thumb.jpg"}
+     ```
+
+3. **Khi đạt chuẩn (mặc định — tự động lên lịch Zernio tràn ngày):**
+   - Xác nhận `.cache/telegram-previews/<videoSlug>-check.jpg` và `.cache/telegram-previews/<videoSlug>-thumb.jpg` đã tồn tại trước khi đăng.
+   - Chế độ tự hành `/auto-pipeline` đã được chủ kênh uỷ quyền đăng tự động cho video vượt qua cổng kiểm định (không dừng chờ bước duyệt tay `confirmBeforePosting` của `/dang-video`).
+   - Chạy lệnh lên lịch tự tràn ngày tối đa 30 ngày theo đúng 10 khung giờ cố định (`08:00, 09:00, 10:00, 12:00, 13:00, 15:30, 17:00, 18:00, 19:30, 20:00`) và tôn trọng `productGapDays`:
+     ```bash
+     node scripts/publish.mjs schedule videos/<videoSlug> --channel vukaykhampha --max-days 30
+     ```
+     (Có thể thêm `--json` nếu muốn đọc dòng JSON trả về; nếu hôm nay hoặc 3 ngày tới đã kín 10/10 slot, script tự động chọn slot trống kế tiếp ở ngày thứ 4, 5… hợp luật sản phẩm.)
+   - Lấy đúng mốc `<YYYY-MM-DD HH:mm>` từ dòng `✔ <videoSlug> → vukaykhampha <slot> (...)`.
+   - Chạy `npm run cleanup`.
+   - In dòng cuối chuẩn xác:
+     ```text
+     PIPELINE_RESULT: {"status":"done","slug":"<slug>","video":"<videoSlug>","title":"<title>","character":"<id>","style":"<style>","slot":"<YYYY-MM-DD HH:mm>","channel":"vukaykhampha","checkImage":".cache/telegram-previews/<videoSlug>-check.jpg","thumbnail":".cache/telegram-previews/<videoSlug>-thumb.jpg"}
+     ```
+
+---
+
+## Quy ước dòng kết quả cuối cùng (`PIPELINE_RESULT:`)
+
+Telegram Bot Worker và Dashboard UI đọc kết quả tự động từ dòng cuối cùng của phiên chạy:
+- **Luôn** kết thúc câu trả lời bằng đúng 1 dòng bắt đầu với `PIPELINE_RESULT: ` theo sau là **1 chuỗi JSON hợp lệ trên một dòng duy nhất** (không bọc trong dấu backtick hay khối code ở dòng cuối cùng, không xuống dòng sau nó).
+- Các giá trị `status` hợp lệ:
+  - `"done"`: đã tạo video, qua cổng kiểm định và lên lịch Zernio thành công.
+  - `"rejected"`: sản phẩm bị từ chối ở Bước 1 do chất lượng không đạt.
+  - `"needs_review"`: đã tạo xong video nhưng không qua cổng kiểm định `auto_with_gate` (chưa lên lịch Zernio, chờ chủ xem `checkImage` / `thumbnail`).
+  - `"ready"`: video đạt chuẩn và dừng lại theo cờ `--no-schedule`.
+  - `"error"`: dừng sớm do lỗi kỹ thuật / CAPTCHA / chưa đăng nhập / hết hạn mức (`{"status":"error","slug":"<slug|null>","reason":"<lý do cụ thể>"}`).

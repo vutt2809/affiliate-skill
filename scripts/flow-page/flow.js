@@ -221,10 +221,10 @@
   function findSubmitButton(inp) {
     // 0. Giao diện Flow hiện tại (đã kiểm tra trên trang thật): thanh dưới là [+][Tác nhân][Video · 720p · 8 giây][→ "Bắt đầu tạo"], không có nút x1
     const direct = [...document.querySelectorAll("button, [role='button']")].find(
-      (b) => AA.visible(b) && !b.disabled && (/^(bắt đầu tạo|start creating|generate|create)$/i.test((b.getAttribute("aria-label") || "").trim()) || /^arrow_forward$/.test((b.innerText || "").trim())),
+      (b) => AA.visible(b) && !b.disabled && (/^(bắt đầu tạo|start creating|start generation|generate|create)$/i.test((b.getAttribute("aria-label") || "").trim()) || /^arrow_forward$/.test((b.innerText || "").trim())),
     );
     if (direct) return direct;
-    const lockedReal = [...document.querySelectorAll("button, [role='button']")].find((b) => AA.visible(b) && /^(bắt đầu tạo|start creating)$/i.test((b.getAttribute("aria-label") || "").trim()));
+    const lockedReal = [...document.querySelectorAll("button, [role='button']")].find((b) => AA.visible(b) && /^(bắt đầu tạo|start creating|start generation)$/i.test((b.getAttribute("aria-label") || "").trim()));
     if (lockedReal) return null; // nút gửi thật đang khoá (prompt chưa vào ô): không bấm nút nào khác
 
     // 1. Xác định container chứa prompt (hộp thoại prompt hoặc toàn màn hình)
@@ -411,7 +411,7 @@
   function promptBoxOf(inp) {
     let box = inp;
     for (let i = 0; box && i < 8; i++, box = box.parentElement) {
-      if (box.querySelector?.("button[aria-label='Bắt đầu tạo'], button[aria-label='Start creating']")) return box;
+      if (box.querySelector?.("button[aria-label='Bắt đầu tạo'], button[aria-label='Start creating'], button[aria-label='Start generation']")) return box;
     }
     return inp?.closest("[class*='prompt-box' i], form") || inp?.parentElement?.parentElement?.parentElement || document.body;
   }

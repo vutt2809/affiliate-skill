@@ -1,6 +1,6 @@
 // Tạo thư mục video mới cho một sản phẩm, với script.json khung để Claude điền phần sáng tạo.
 //
-//   node scripts/new-video.mjs <product-slug> [--style motion] [--duration 15|30] [--character vukay] [--count N] [--tvc] [--provider flow|muse]
+//   node scripts/new-video.mjs <product-slug> [--style motion] [--duration 15|30|20|16|24] [--character vukay] [--count N] [--tvc] [--provider flow|muse|veo|veo-fast|veo-lite] [--model veo-fast|veo-lite|omni] [--mode frames|ingredients]
 //       in ra đường dẫn videos/<yyyy-mm-dd>-<product>-<n>/ (mỗi --count một thư mục)
 //       --tvc: thêm khung tvcInsert (chèn 2–4 giây clip TVC của sản phẩm vào giữa video có nhân vật);
 //              sản phẩm phải có clip TVC nguồn (node scripts/tvc.mjs new <product-slug>)
@@ -15,7 +15,7 @@ import {cleanPhotos, imageSize, isPortrait} from './lib/product-images.mjs';
 import {tvcClips} from './lib/tvc.mjs';
 import {pickConcept, wardrobeRotation} from './lib/variety.mjs';
 import rules from '../rules.config.mjs';
-import {SALES_AXES, clipSecondsOf, defaultDurationOf, durationsOf, isProductOnly, providerOf, resolveCharacterId, styleOption} from './lib/video.mjs';
+import {SALES_AXES, clipSecondsOf, defaultDurationOf, durationsOf, flowInputModeOf, isProductOnly, normalizeFlowModel, providerOf, resolveCharacterId, styleOption} from './lib/video.mjs';
 
 /**
  * Draft cuts for a sales-host video: two scene images (free) and one B-roll clip of the product,
@@ -35,7 +35,7 @@ function insertsDraft(slug) {
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date());
 
 main(async () => {
-  const {flags, positional} = parseArgs(process.argv.slice(2), ['style', 'duration', 'character', 'count', 'provider']);
+  const {flags, positional} = parseArgs(process.argv.slice(2), ['style', 'duration', 'character', 'count', 'provider', 'model', 'mode']);
   const product = getProduct(positional[0]);
   const quality = productQualityIssues(product);
   if (quality.errors.length && !flags.force) {
@@ -43,11 +43,32 @@ main(async () => {
   }
   for (const w of quality.warnings) console.warn(`⚠ ${w}`);
   const style = flags.style ?? (config.style === 'auto' ? null : config.style);
-  const provider = flags.provider ?? providerOf({});
-  if (!['flow', 'muse'].includes(provider)) throw new Error('--provider phải là flow hoặc muse');
-  const forProvider = {style, provider};
-  const duration = Number(flags.duration ?? (styleOption({style}, 'clipSeconds') ? 30 : defaultDurationOf(forProvider)));
-  if (!durationsOf(forProvider).includes(duration)) throw new Error(`--duration phải là ${durationsOf(forProvider).join(' hoặc ')} khi provider là ${provider}`);
+  let rawProvider = String(flags.provider ?? providerOf({})).trim().toLowerCase();
+  let flowModel = flags.model ? normalizeFlowModel(flags.model) : null;
+  if (flags.model && !flowModel) throw new Error('--model phải là veo-fast, veo-lite, omni hoặc keep');
+  // Shorthand aliases: --provider veo / veo-fast / veo-lite / omni → provider=flow + corresponding flowModel
+  if (['veo', 'veo-fast', 'veo-lite', 'omni'].includes(rawProvider)) {
+    flowModel ??= normalizeFlowModel(rawProvider);
+    rawProvider = 'flow';
+  }
+  const provider = rawProvider;
+  if (!['flow', 'muse'].includes(provider)) throw new Error('--provider phải là flow, muse, veo, veo-fast hoặc veo-lite');
+  let flowMode = null;
+  if (flags.mode) {
+    const m = String(flags.mode).trim().toLowerCase();
+    if (['frames', 'frame', 'khung-hinh', 'khung_hinh'].includes(m)) flowMode = 'frames';
+    else if (['ingredients', 'ingredient', 'thanh-phan', 'thanh_phan'].includes(m)) flowMode = 'ingredients';
+    else throw new Error('--mode phải là frames (Khung hình) hoặc ingredients (Thành phần)');
+  }
+  const forProvider = {style, provider, ...(flowModel ? {flowModel} : {}), ...(flowMode ? {flowMode} : {})};
+  const resolvedFlowMode = provider === 'flow' && (flowModel || flowMode) ? flowInputModeOf(forProvider) : null;
+  const duration = Number(
+    flags.duration ??
+      (styleOption({style}, 'clipSeconds') && !(flowModel && flowModel.startsWith('veo')) ? 30 : defaultDurationOf(forProvider)),
+  );
+  if (!durationsOf(forProvider).includes(duration)) {
+    throw new Error(`--duration phải là ${durationsOf(forProvider).join(' hoặc ')} khi provider là ${provider}${flowModel ? ` (${flowModel})` : ''}`);
+  }
   const rawChar = flags.character ?? (config.character === 'auto' ? null : config.character);
   const character = rawChar ? await resolveCharacterId(rawChar) : null;
   if (rawChar && !character) throw new Error(`Không có nhân vật ${rawChar}`);
@@ -99,14 +120,16 @@ main(async () => {
       ...(look.character ? {character: look.character} : {}),
       style: style ?? `TODO: ${config.styles.filter((s) => !(config.manualStyles ?? []).includes(s)).join('|')}`,
       provider,
+      ...(provider === 'flow' && flowModel ? {flowModel} : {}),
+      ...(provider === 'flow' && resolvedFlowMode ? {flowMode: resolvedFlowMode} : {}),
       duration,
       theme: 'affiliate',
-      title: 'TODO: tiêu đề ≤100 ký tự (YouTube)',
+      title: 'TODO: tiêu đề ≤100 ký tự (YouTube, KHÔNG ghi giá)',
       hookFormula: 'TODO',
-      hookText: 'TODO: dòng chữ to hiện 2–3 giây đầu, ≤ 8 từ, *…* tô vàng (cùng ý với câu nói đầu, đọc là hiểu khi tắt tiếng)',
+      hookText: 'TODO: dòng chữ to hiện 2–3 giây đầu, ≤ 9 từ, *…* tô vàng — BẮT BUỘC rõ tên sản phẩm đời thường + điểm gây tò mò (KHÔNG ghi giá, KHÔNG mở bằng điểm trừ)',
       ...(salesHost
         ? {
-            offerFormula: 'TODO: cách kể giá / ưu đãi (thang giá, so với thứ quen thuộc, quà kèm, freeship, chỉ hôm nay)',
+            offerFormula: 'TODO: cách nói giá mở / ưu đãi (phủ định 3 mốc + mỗi tài khoản 1 giá, quà kèm, freeship — KHÔNG chốt giá cố định)',
             ctaFormula: 'TODO: kiểu câu chốt giỏ hàng',
             pose: `TODO: ${Object.keys(SALES_AXES.pose).join(' | ')}`,
             persona: `TODO: ${Object.keys(SALES_AXES.persona).join(' | ')} (chọn concept hợp vai)`,
@@ -116,7 +139,7 @@ main(async () => {
       ...(look.concept ? {concept: look.concept, outfit: look.outfit} : {}),
       productVisual: product.visual ?? 'TODO: mô tả ngoại hình sản phẩm (màu, chất liệu, hình dáng) giống ảnh',
       clips: Array.from({length: clips}, (_, i) => ({
-        ...(i === 0 ? {hook: salesHost ? 'TODO: câu hook nhân vật nói ngay từ khung hình đầu (kèm động tác)' : 'TODO: 2 giây đầu'} : {}),
+        ...(i === 0 ? {hook: salesHost ? 'TODO: câu hook nhân vật gọi rõ tên sản phẩm đời thường ngay khung hình đầu (kèm động tác cầm rõ sản phẩm)' : 'TODO: 0–3 giây đầu — giơ rõ sản phẩm trong bối cảnh dùng thật, gọi tên sản phẩm + tình huống/bài test lôi cuốn'} : {}),
         scene: 'TODO',
         action: 'TODO',
         setting: 'TODO',
@@ -127,8 +150,8 @@ main(async () => {
       ...(salesHost ? {tvcInserts: insertsDraft(product.slug)} : {}),
       voiceover: {enabled: null, voice: null, segments: []},
       claims: [],
-      caption: 'TODO',
-      thumbnail: {headline: 'TODO: tiêu đề ảnh bìa (thường = title), *…* quanh cụm cần tô màu'},
+      caption: 'TODO: 1–2 câu ngắn ≤120 ký tự (KHÔNG ghi giá, KHÔNG link)',
+      thumbnail: {headline: 'TODO: tiêu đề ảnh bìa rõ sản phẩm + lôi cuốn (KHÔNG ghi giá), *…* quanh cụm cần tô màu'},
       hashtags: [],
       music: null,
     });

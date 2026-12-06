@@ -15,8 +15,8 @@ import {FIXTURE_PORTRAIT, testCharacter} from './fixtures.mjs';
 
 const CLIPS = [
   {hook: 'Nhân vật giơ hộp lên ngang ngực, nói ngay', scene: 'Kho hàng', action: 'Cầm sản phẩm', setting: 'Kho hàng sáng, kệ xếp sản phẩm', dialogue: 'Mọi người nào đọc sách tới khuya mà mỏi mắt thì nghe em nè. Nguyên bộ kính đọc sách gọng kim loại mảnh, đeo nhẹ tênh cả ngày, tròng hỗ trợ hạn chế ánh sáng xanh luôn.'},
-  {scene: 'Kho hàng', action: 'Chỉ tay xuống góc trái', setting: 'Kho hàng sáng', dialogue: 'Giá hôm nay không phải hai trăm đâu, không phải một trăm năm mươi, mỗi tài khoản thấy một mức giá khác nhau nha, chọn màu mình thích là được.'},
-  {scene: 'Kho hàng', action: 'Mỉm cười', setting: 'Kho hàng sáng', dialogue: 'Thấy giá chưa tới một trăm ca là săn liền, ưu đãi chỉ trong hôm nay thôi. Đọc sách thoải mái mỗi tối, bấm vào giỏ hàng để mua ngay nha!'},
+  {scene: 'Kho hàng', action: 'Chỉ tay xuống góc trái', setting: 'Kho hàng sáng', dialogue: 'Giá hôm nay không phải hai trăm nghìn đâu, không phải một trăm nghìn, cũng không phải tám mươi nghìn luôn. Mỗi tài khoản thấy một mức giá khác nhau nha, chọn màu mình thích là được.'},
+  {scene: 'Kho hàng', action: 'Mỉm cười', setting: 'Kho hàng sáng', dialogue: 'Muốn biết tài khoản mình đang được mức ưu đãi bao nhiêu thì xem liền nha, ưu đãi chỉ trong hôm nay thôi. Đọc sách thoải mái mỗi tối, bấm vào giỏ hàng để mua ngay nha!'},
 ];
 
 async function salesVideo(patch = {}) {
@@ -83,18 +83,24 @@ test('ctaWindows: the sentence with "giỏ hàng", split at full stops and clip 
   assert.deepEqual(ctaWindows(words, ['mã giảm giá']), []);
 });
 
-test('price countdown: amounts in words or digits, checked against the real price', () => {
-  assert.deepEqual(priceMentions('Giá không phải là năm trăm đâu, không phải 400K, không phải là 300 luôn, chưa tới một trăm ca thì săn liền'), {ladder: [500, 400, 300], under: [100]});
-  assert.deepEqual(priceMentions('không phải chín mươi chín nghìn, dưới 99.000 thôi'), {ladder: [99], under: [99]});
+test('price countdown: amounts in words or digits, checked against the real price and no-fixed-price policy', () => {
+  const m1 = priceMentions('Giá không phải là năm trăm đâu, không phải 400K, không phải là 300 luôn, chưa tới một trăm ca thì săn liền');
+  assert.deepEqual({ladder: m1.ladder, under: m1.under, fixed: m1.fixed, digitMentions: m1.digitMentions}, {ladder: [500, 400, 300], under: [100], fixed: [], digitMentions: ['400K']});
+  const m2 = priceMentions('không phải chín mươi chín nghìn, dưới 99.000 thôi');
+  assert.deepEqual({ladder: m2.ladder, under: m2.under}, {ladder: [99], under: [99]});
   assert.equal(thousands('₫92.402'), 92.402);
   assert.equal(thousands('₫1'), null);
-  const ok = priceLadderIssues('không phải hai trăm, chưa tới một trăm ca', {sale: 92.4, original: 279});
+  const ok = priceLadderIssues('không phải hai trăm nghìn, không phải một trăm nghìn, cũng không phải tám mươi nghìn đâu. Mỗi tài khoản sẽ thấy một mức giá khác nhau', {sale: 92.4, original: 279});
   assert.deepEqual([ok.errors, ok.warnings], [[], []]);
-  const under = priceLadderIssues('chưa tới năm mươi ca là săn liền', {sale: 92.4, original: 279});
-  assert.ok(under.errors.some((e) => /giá bán thật là 92,4K/.test(e)), under.errors.join());
-  const high = priceLadderIssues('không phải năm trăm đâu', {sale: 92.4, original: 279});
+  // Ceiling/floor promises ("chưa tới X", "dưới X") are blocked even when X >= sale to avoid TikTok price-mismatch strikes.
+  const under = priceLadderIssues('chưa tới một trăm ca là săn liền', {sale: 92.4, original: 279});
+  assert.ok(under.errors.some((e) => /hứa trần\/sàn giá/.test(e)), under.errors.join());
+  // Negated anchors without per-account variable-price disclaimer are blocked.
+  const noDisc = priceLadderIssues('không phải hai trăm nghìn đâu', {sale: 92.4, original: 279});
+  assert.ok(noDisc.errors.some((e) => /mỗi tài khoản/.test(e)), noDisc.errors.join());
+  const high = priceLadderIssues('không phải năm trăm nghìn đâu, mỗi tài khoản thấy một mức giá khác nhau', {sale: 92.4, original: 279});
   assert.ok(high.warnings.some((x) => /cao hơn giá gốc/.test(x)));
-  assert.ok(priceLadderIssues('không phải năm trăm', {sale: null}).warnings.some((x) => /chưa biết giá bán thật/.test(x)));
+  assert.ok(priceLadderIssues('không phải năm trăm nghìn, mỗi tài khoản thấy một mức giá khác nhau', {sale: null}).warnings.some((x) => /chưa biết giá bán thật/.test(x)));
 });
 
 test('tvcInserts: clips and photos, the older single tvcInsert still works', async () => {
@@ -126,8 +132,10 @@ test('lint: a clean chot_don script passes; its rules flag hook, inserts and the
   const onCart = lintVideo(await salesVideo({tvcInserts: [{on: 'bấm vào giỏ hàng để mua ngay nha', image: (await salesVideo()).character.portrait}]}));
   assert.ok(onCart.warnings.some((w) => /câu chốt giỏ hàng/.test(w)));
 
-  const cheap = CLIPS.map((c, i) => (i === 2 ? {...c, dialogue: c.dialogue.replace('một trăm ca', 'năm mươi ca')} : c));
-  assert.ok(lintVideo(await salesVideo({clips: cheap})).errors.some((e) => /chưa tới \/ dưới 50K/.test(e)));
+  const cheap = CLIPS.map((c, i) => (i === 2 ? {...c, dialogue: `Thấy giá chưa tới năm mươi ca là săn liền. ${c.dialogue}`} : c));
+  assert.ok(lintVideo(await salesVideo({clips: cheap})).errors.some((e) => /chưa tới \/ dưới \/ chỉ từ 50K/.test(e)));
+  const fixedPrice = CLIPS.map((c, i) => (i === 2 ? {...c, dialogue: `Giá chỉ chín mươi hai nghìn thôi. ${c.dialogue}`} : c));
+  assert.ok(lintVideo(await salesVideo({clips: fixedPrice})).errors.some((e) => /giá cố định/.test(e)));
 });
 
 test('prompts: chot_don talks from the first frame; B-roll kinds get their own CORE RULES', async () => {

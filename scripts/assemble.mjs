@@ -24,7 +24,7 @@ import rules from '../rules.config.mjs';
 import {renderCtaImages, renderProductSpotlight} from './lib/cta-overlay.mjs';
 import {renderSfxTrack} from './lib/sfx.mjs';
 import {ctaWindows, fitInserts, trimPlan} from './lib/timeline.mjs';
-import {clipCount, clipSecondsOf, ctaArrowOn, isProductOnly, loadVideo, styleOption, subtitlesOn, trimsToSpeech, tvcInsertsOf, usesVoiceover} from './lib/video.mjs';
+import {clipCount, clipSecondsOf, ctaArrowOn, isProductOnly, loadVideo, providerOf, styleOption, subtitlesOn, trimsToSpeech, tvcInsertsOf, usesVoiceover} from './lib/video.mjs';
 
 const MUSIC_BY_STYLE = {
   motion: ['funny', 'upbeat'], hai_huoc: ['funny'], drama: ['mystery', 'epic'], cinematic: ['epic', 'chill'],
@@ -157,7 +157,7 @@ async function makeThumbnail(video, clipFiles, tmp, {fresh = false} = {}) {
     // The product photo and its name (thumbnail.name to write it by hand).
     name: t.name ?? (product?.shortName || productFullName(product) || ''),
     category: t.category ?? t.eyebrow ?? product?.category ?? null,
-    price: config.assemble.thumbnailPrice === false ? null : formatPrice(t.price ?? product?.price),
+    price: config.assemble.thumbnailPrice === true ? formatPrice(t.price ?? product?.price) : null,
     points: t.points ?? t.bullets ?? [],
   });
   rmSync(path.join(dir, 'thumbnail.png'), {force: true}); // old-style cover, replaced by thumbnail.jpg
@@ -182,13 +182,72 @@ export async function thumbnailOnly(arg, {fresh = false} = {}) {
  * clip's dialogue spread evenly across its clip, which drifts when Flow speaks faster or slower than
  * the clip length. `map` moves untrimmed times onto the trimmed video.
  */
-function subtitleSegments(video, voiceJson, dialogue, map = (t) => t) {
+function subtitleSegments(video, voiceJson, dialogue, map = (t) => t, total = null) {
+  const clampEnd = (t) => (total != null ? Math.min(total, t) : t);
   if (voiceJson) return voiceJson.segments;
-  if (dialogue?.segments?.length) return dialogue.segments.map((s) => ({...s, start: map(s.start), end: map(s.end)})).filter((s) => s.end - s.start >= 0.2);
+  if (dialogue?.segments?.length) return dialogue.segments.map((s) => ({...s, start: map(s.start), end: clampEnd(map(s.end))})).filter((s) => s.end - s.start >= 0.2);
   const len = clipSecondsOf(video.spec);
   return video.spec.clips
-    .map((c, i) => ({text: (c.dialogue ?? '').trim(), start: i * len + 0.6, end: (i + 1) * len - 0.6}))
-    .filter((s) => s.text);
+    .map((c, i) => ({text: (c.dialogue ?? '').trim(), start: i * len + 0.6, end: clampEnd((i + 1) * len - 0.6)}))
+    .filter((s) => s.text && s.end - s.start >= 0.2);
+}
+
+/**
+ * Post-processing safety net against Muse trailing giggles on the last clip (when `trimToSpeech`
+ * such as `chot_don` is not active and the video is not a voice-over).
+ * - When `dialogue` (Whisper audio/dialogue.json) gives the last clip's speech end and the trailing
+ *   gap is > `minTail` (0.4 s), trims right after `lastWordEnd + padAfterWord` (0.25 s), capped at
+ *   `maxCut` (1.5 s) so we never clip into speech or shorten the clip excessively.
+ * - Otherwise (no dialogue timing), trims the fixed `trimEndSeconds` (default `config.muse.trimEndSeconds`,
+ *   e.g. 0.45 s) off the end of the last clip with a smooth 0.08 s audio fade-out.
+ * - Set `"trimEndSeconds": 0` in `script.json` to disable for a specific video.
+ */
+export function museTailTrim(spec, {n = clipCount(spec), clipSeconds = clipSecondsOf(spec), dialogue = null, defaultTrimEnd = config.muse?.trimEndSeconds ?? 0.45, minTail = 0.4, padAfterWord = 0.25, maxCut = 1.5, fadeOut = 0.08} = {}) {
+  const round2 = (x) => Number(x.toFixed(2));
+  const baseTotal = round2(n * clipSeconds);
+  const none = (reason = null) => ({trimmed: false, cutSeconds: 0, lastClipDuration: round2(clipSeconds), total: baseTotal, fadeOut: 0, reason});
+  if (providerOf(spec) !== 'muse') return none(null);
+  if (trimsToSpeech(spec)) return none('trim-to-speech');
+  if (usesVoiceover(spec)) return none('voiceover');
+  const configured = spec?.trimEndSeconds != null ? Number(spec.trimEndSeconds) : Number(defaultTrimEnd ?? 0);
+  if (!Number.isFinite(configured) || configured <= 0) return none('disabled');
+
+  const lastClipStart = (n - 1) * clipSeconds;
+  const lastMeta = dialogue?.clips?.[n - 1] ?? null;
+  let lastWordEnd = null;
+  if (lastMeta && Number.isFinite(lastMeta.scriptEnd) && lastMeta.scriptEnd > 0) {
+    lastWordEnd = lastMeta.scriptEnd;
+  } else if (lastMeta && Number.isFinite(lastMeta.speechEnd) && lastMeta.speechEnd > 0) {
+    lastWordEnd = lastMeta.speechEnd;
+  } else if (Array.isArray(dialogue?.words)) {
+    const lastWords = dialogue.words.filter((w) => Number.isFinite(w.end) && w.end > lastClipStart);
+    if (lastWords.length) lastWordEnd = lastWords.at(-1).end - lastClipStart;
+  }
+
+  let cut = 0;
+  let reason = null;
+  if (lastWordEnd != null && Number.isFinite(lastWordEnd)) {
+    const tail = clipSeconds - lastWordEnd;
+    if (tail <= minTail) return none('speech-full');
+    const desiredEnd = Math.min(clipSeconds, lastWordEnd + padAfterWord);
+    cut = Math.min(maxCut, Math.max(0, clipSeconds - desiredEnd));
+    reason = 'speech';
+  } else {
+    cut = Math.min(maxCut, Math.max(0, configured));
+    reason = 'fixed';
+  }
+
+  cut = round2(Math.min(cut, Math.max(0, clipSeconds - 1)));
+  if (cut <= 0.01) return none(reason);
+  const lastClipDuration = round2(clipSeconds - cut);
+  return {
+    trimmed: true,
+    cutSeconds: cut,
+    lastClipDuration,
+    total: round2((n - 1) * clipSeconds + lastClipDuration),
+    fadeOut,
+    reason,
+  };
 }
 
 /** Video filter that brings any footage to the output frame (Flow/Muse clips are 720p: lanczos + sharpen + studio color polish). */
@@ -369,11 +428,16 @@ export async function assemble(arg) {
   const trim = trimsToSpeech(spec) && Boolean(dialogue?.clips?.length);
   if (trimsToSpeech(spec) && !trim) console.log('  ⚠ chưa soát lời thoại (audio/dialogue.json): không cắt gọn được, ghép nguyên các clip');
   const plan = trimPlan(n, len, trim ? clipEnds(spec, dialogue, len) : null, {trim, lead: config.assemble.trimLead ?? 0.15, tail: config.assemble.trimTail ?? 0.3});
-  const total = trim ? plan.total : spec.duration ?? config.duration;
+  const museTail = trim ? {trimmed: false, cutSeconds: 0, lastClipDuration: len, total: plan.total, fadeOut: 0, reason: 'trim-to-speech'} : museTailTrim(spec, {n, clipSeconds: len, dialogue});
+  if (museTail.trimmed) {
+    console.log(`  · cắt đuôi Muse clip ${n} đi ${museTail.cutSeconds}s (${museTail.reason === 'speech' ? 'sau từ cuối + 0.25s' : 'mặc định muse.trimEndSeconds'}, còn ${museTail.lastClipDuration}s) để chặn tiếng cười cuối clip`);
+  }
+  const total = trim ? plan.total : museTail.trimmed ? museTail.total : spec.duration ?? config.duration;
 
   // Cart arrow while the cart sentence is spoken (else the last 3 seconds).
+  // Never show price on video overlays unless explicitly opted in (`assemble.videoPrice: true`).
   const refCardPhoto = coverPhoto(video.product, spec.thumbnail, dir);
-  const displayPrice = config.assemble.thumbnailPrice === false ? null : formatPrice(spec.thumbnail?.price ?? video.product?.price);
+  const displayPrice = config.assemble.videoPrice === true ? formatPrice(spec.thumbnail?.price ?? video.product?.price) : null;
   let cta = null;
   if (ctaArrowOn(spec)) {
     const opts = config.assemble.ctaArrow ?? {};
@@ -404,7 +468,7 @@ export async function assemble(arg) {
   const voiceJson = usesVoiceover(spec) ? readJson(path.join(dir, 'audio', 'voice.json')) : null;
   if (usesVoiceover(spec) && (!voiceJson || !existsSync(voiceFile))) throw new Error('Thiếu audio/voice.mp3 (chạy voice.mjs)');
   const music = pickMusic(spec, seed);
-  const captions = subtitlesOn(spec) ? await renderCaptionImages(timeChunks(subtitleSegments(video, voiceJson, dialogue, plan.map)), tmp) : [];
+  const captions = subtitlesOn(spec) ? await renderCaptionImages(timeChunks(subtitleSegments(video, voiceJson, dialogue, plan.map, total)), tmp) : [];
   // Hook line big on top for the first seconds (script.json hookText; assemble.hookBanner in the config; hookBanner: false turns it off).
   const bannerCfg = config.assemble.hookBanner;
   const hookText = bannerCfg === false || /^TODO/i.test(spec.hookText ?? '') ? '' : (spec.hookText ?? '').trim();
@@ -482,10 +546,19 @@ export async function assemble(arg) {
     f.push(`${norm.map((_, i) => `[tv${i}][ta${i}]`).join('')}concat=n=${norm.length}:v=1:a=1[cv][ca]`);
   } else {
     // Micro-fades on every clip's audio prevent clicks/pops at multi-clip joins (e.g. t = 10.0s).
+    // When museTail is active, trim the end of the last clip cleanly with a smooth 0.08 s audio fade-out.
     for (let i = 0; i < norm.length; i++) {
-      f.push(`[${i}:a]afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, len - 0.04).toFixed(3)}:d=0.04[ca${i}]`);
+      const isLast = i === norm.length - 1;
+      if (isLast && museTail.trimmed) {
+        const lastDur = Number(museTail.lastClipDuration.toFixed(3));
+        const fadeOut = museTail.fadeOut || 0.08;
+        f.push(`[${i}:v]trim=0:${lastDur},setpts=PTS-STARTPTS[cv${i}]`);
+        f.push(`[${i}:a]atrim=0:${lastDur},asetpts=PTS-STARTPTS,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, lastDur - fadeOut).toFixed(3)}:d=${fadeOut}[ca${i}]`);
+      } else {
+        f.push(`[${i}:a]afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, len - 0.04).toFixed(3)}:d=0.04[ca${i}]`);
+      }
     }
-    f.push(`${norm.map((_, i) => `[${i}:v][ca${i}]`).join('')}concat=n=${norm.length}:v=1:a=1[cv][ca]`);
+    f.push(`${norm.map((_, i) => `[${i === norm.length - 1 && museTail.trimmed ? `cv${i}` : `${i}:v`}][ca${i}]`).join('')}concat=n=${norm.length}:v=1:a=1[cv][ca]`);
   }
   // Opening punch flash + smooth optical flash pulses at clip joins so cuts feel snappy and seamless.
   const t0 = coverSec;
@@ -614,6 +687,7 @@ export async function assemble(arg) {
     logo: logo ? path.relative(ROOT, logo.file) : null,
     // Clip parts kept (style chot_don): seconds of each clip, and where it starts in video.mp4.
     trimmed: trim ? plan.segments : null,
+    museTailTrim: museTail.trimmed ? {cutSeconds: museTail.cutSeconds, lastClipDuration: museTail.lastClipDuration, reason: museTail.reason} : null,
     tvcInsert: inserts[0] ? cut(inserts[0]) : null,
     tvcInserts: inserts.map(cut),
     ctaArrow: cta ? {windows: cta.windows, timedBySpeech: cta.timedBySpeech} : null,
@@ -636,7 +710,7 @@ export async function assemble(arg) {
     inserts.length ? `${inserts.length} đoạn chèn` : '',
     cta ? `mũi tên giỏ hàng ${cta.windows.map((w) => `${w.start}–${w.end}s`).join(', ')}` : '',
     coverIdx != null ? `ảnh bìa đầu video (${coverSec}s)` : '',
-    trim ? `cắt gọn từ ${n * len}s` : '',
+    trim ? `cắt gọn từ ${n * len}s` : museTail.trimmed ? `cắt đuôi Muse -${museTail.cutSeconds}s` : '',
   ].filter(Boolean);
   console.log(`✔ ${video.slug}: video.mp4 ${finalDur.toFixed(1)}s ${W}x${H} · ${extras.join(' · ')}`);
   console.log(`  Soát lại: ${path.relative(process.cwd(), path.join(dir, 'check.jpg'))}`);

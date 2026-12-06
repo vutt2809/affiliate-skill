@@ -180,14 +180,61 @@ export const tvcInsertOf = (video, words = null) => tvcInsertsOf(video, words)[0
 /** Whether this video's narration comes from SaydiVoice (vs. the character speaking inside the Flow clip). */
 export const usesVoiceover = (spec) => spec.voiceover?.enabled ?? voiceConfig.voiceoverStyles.includes(spec.style);
 
+export const FLOW_MODEL_KEYS = Object.freeze(['veo-fast', 'veo-lite', 'omni', 'keep']);
+
+/** Normalizes user/CLI/Telegram model names into canonical Flow model keys ('veo-fast' | 'veo-lite' | 'omni' | 'keep'). */
+export function normalizeFlowModel(input) {
+  if (input == null || input === '') return null;
+  const s = String(input).trim().toLowerCase().replace(/[\s_-]+/g, '-');
+  if (['veo', 'veo3', 'veo-3', 'veo3.1', 'veo-3.1', 'veo-fast', 'veofast', 'veo-3.1-fast', 'veo3.1-fast', 'fast'].includes(s)) return 'veo-fast';
+  if (['veo-lite', 'veolite', 'veo-3.1-lite', 'veo3.1-lite', 'lite'].includes(s)) return 'veo-lite';
+  if (['omni', 'omni-1.2', 'omni-1.2-flash', 'omni-flash'].includes(s)) return 'omni';
+  if (s === 'keep') return 'keep';
+  return null;
+}
+
+/** Flow model used for this video: script.json `flowModel`, else config.flow.model ('omni'). */
+export function flowModelOf(spec) {
+  return normalizeFlowModel(spec?.flowModel) ?? normalizeFlowModel(config.flow?.model) ?? 'omni';
+}
+
+/** Preset metadata for a Flow model ('veo-fast' | 'veo-lite' | 'omni'). */
+export function flowModelConfig(specOrModel) {
+  const key = typeof specOrModel === 'string' ? normalizeFlowModel(specOrModel) ?? 'omni' : flowModelOf(specOrModel);
+  const preset = config.flow?.models?.[key];
+  if (preset) return {key, ...preset};
+  return {
+    key,
+    label: key === 'omni' ? 'Omni 1.2 Flash' : key,
+    inputMode: 'ingredients',
+    clipSeconds: config.clipSeconds ?? 15,
+    durations: config.durations ?? [15, 30],
+    duration: config.duration ?? 15,
+    creditsPerClip: config.flow?.creditsPerClip ?? 60,
+    fixedDuration: false,
+  };
+}
+
+/** Flow reference input mode: 'frames' (Khung hình Start/End) or 'ingredients' (Thành phần). */
+export function flowInputModeOf(spec) {
+  const raw = String(spec?.flowMode ?? '').trim().toLowerCase();
+  if (['frames', 'frame', 'khung-hinh', 'khung_hinh', 'khunghinh'].includes(raw)) return 'frames';
+  if (['ingredients', 'ingredient', 'thanh-phan', 'thanh_phan', 'thanhphan'].includes(raw)) return 'ingredients';
+  return flowModelConfig(spec).inputMode ?? 'ingredients';
+}
+
 /**
- * Length of each Flow clip: a TVC source draft is one clip of its own (short) duration; some styles
- * use shorter clips (styleOptions.clipSeconds, e.g. chot_don: 10 s).
+ * Length of each clip: a TVC source draft is one clip of its own (short) duration; fixed-duration
+ * Flow models (Veo 3.1 Fast / Lite) always output 8 s clips; Muse always outputs 10 s clips; some
+ * styles use shorter Omni clips (styleOptions.clipSeconds, e.g. chot_don: 10 s).
  */
-export const clipSecondsOf = (spec) =>
-  spec?.purpose === 'tvc-source' && Number(spec.duration) > 0
-    ? Number(spec.duration)
-    : styleOption(spec, 'clipSeconds', providerOf(spec) === 'muse' ? config.muse?.clipSeconds ?? 10 : config.clipSeconds);
+export function clipSecondsOf(spec) {
+  if (spec?.purpose === 'tvc-source' && Number(spec.duration) > 0) return Number(spec.duration);
+  if (providerOf(spec) === 'muse') return styleOption(spec, 'clipSeconds', config.muse?.clipSeconds ?? 10);
+  const model = flowModelConfig(spec);
+  if (model.fixedDuration) return model.clipSeconds;
+  return styleOption(spec, 'clipSeconds', model.clipSeconds ?? config.clipSeconds);
+}
 
 /**
  * Where this video's clips are made: script.json `provider`, else 'flow' for product-only / TVC source
@@ -196,9 +243,15 @@ export const clipSecondsOf = (spec) =>
 export const providerOf = (spec) =>
   spec?.provider ?? (isProductOnly(spec) || spec?.purpose === 'tvc-source' ? 'flow' : config.provider ?? 'flow');
 
-/** Video lengths allowed for the video's provider, and the default one. */
-export const durationsOf = (spec) => (providerOf(spec) === 'muse' ? config.muse?.durations ?? [10, 20, 30] : config.durations);
-export const defaultDurationOf = (spec) => (providerOf(spec) === 'muse' ? config.muse?.duration ?? 30 : config.duration);
+/** Video lengths allowed for the video's provider (and Flow model), and the default one. */
+export function durationsOf(spec) {
+  if (providerOf(spec) === 'muse') return config.muse?.durations ?? [10, 20, 30];
+  return flowModelConfig(spec).durations ?? config.durations;
+}
+export function defaultDurationOf(spec) {
+  if (providerOf(spec) === 'muse') return config.muse?.duration ?? 30;
+  return flowModelConfig(spec).duration ?? config.duration;
+}
 
 export const clipCount = (spec) => Math.max(1, Math.round((spec.duration ?? defaultDurationOf(spec)) / clipSecondsOf(spec)));
 
@@ -261,6 +314,40 @@ export function buildPrompts(video) {
   return prompts.map((p, i) => museWrap(p, {seconds: clipSecondsOf(video.spec), attachments: museAttachments({...base, previous: i > 0 ? 'khung-hinh-cuoi-clip-truoc' : null}), talking: !usesVoiceover(video.spec), gender: video.character?.gender, characterName: video.character?.name, faceLock: video.character?.faceLock ?? '', voiceStyle: video.character?.voiceStyle, delivery: video.character?.delivery, index: i + 1, total: prompts.length}));
 }
 
+/**
+ * Builds the 9:16 Nano Banana Start Frame prompt for Flow "Khung hình" (Frames) mode:
+ * locks the character's exact face + outfit + exact product + setting into Frame 0 (0 credits),
+ * so Veo 3.1 animates smoothly from it and Clip 2+ chains seamlessly from the previous last frame.
+ */
+export function buildStartFramePrompt(video) {
+  const {spec, character} = video;
+  const clip1 = spec.clips?.[0] ?? {};
+  const productVisual = spec.productVisual ?? video.product?.visual ?? video.product?.title ?? 'sản phẩm';
+  if (isProductOnly(spec)) {
+    return [
+      'Ảnh khung hình mở đầu video quảng cáo sản phẩm dọc 9:16, ảnh chụp camera thật sắc nét 4K.',
+      `Sản phẩm chính (giữ giống hệt 100% ảnh sản phẩm tham chiếu về hình dáng, tỉ lệ, màu sắc, chất liệu và nhãn): ${productVisual}.`,
+      `Bối cảnh & ánh sáng: ${clip1.setting ?? ''}.`,
+      `Khung hình mở đầu: ${clip1.hook || clip1.scene || ''}.`,
+      'Không có người, không có chữ, không có giá tiền, không có nhãn giá, không có icon hay watermark.',
+    ].filter(Boolean).join(' ');
+  }
+  const look = lookOf(spec, character);
+  const outfitLine = video.outfitImage
+    ? `mặc đúng bộ trang phục trong ảnh tham chiếu bộ đồ kèm theo (${look.outfit})`
+    : look.outfit;
+  return [
+    'Ảnh khung hình mở đầu video review dọc 9:16, chụp thật tự nhiên sắc nét 4K, ánh sáng điện ảnh trong trẻo.',
+    `Nhân vật (giữ khuôn mặt, độ tuổi, kiểu tóc và phụ kiện kính giống hệt 100% ảnh chân dung tham chiếu): ${characterLine(character)} ${character?.faceLock ?? ''}`.trim(),
+    outfitLine ? `Trang phục: ${outfitLine}.` : '',
+    look.hair ? `Kiểu tóc: ${look.hair}.` : '',
+    `Sản phẩm nhân vật đang cầm rõ nét trước ngực hoặc đưa gần máy quay (giữ giống hệt 100% ảnh sản phẩm tham chiếu về hình dáng, màu sắc, tỉ lệ, chi tiết, tay cầm tự nhiên đủ 5 ngón): ${productVisual}.`,
+    `Bối cảnh: ${[SALES_AXES.pose[spec.pose] ?? '', clip1.setting ?? ''].filter(Boolean).join(' ')}.`,
+    `Tư thế & biểu cảm mở đầu: ${clip1.hook || clip1.scene || 'nhân vật nhìn thẳng ống kính mỉm cười thân thiện, cầm rõ sản phẩm'}.`,
+    'TUYỆT ĐỐI không có chữ, không có phụ đề, không có giá tiền, không có nhãn giá, không có icon giỏ hàng, không có logo hay watermark trên ảnh.',
+  ].filter(Boolean).join(' ');
+}
+
 function buildFlowPrompts(video) {
   const {spec, character} = video;
   const productOnly = isProductOnly(spec);
@@ -272,6 +359,7 @@ function buildFlowPrompts(video) {
   // Sales-host style: talks from the first frame, fast and without pauses, like a livestream seller.
   const fastTalk = styleOption(spec, 'fastTalk', false);
   const total = spec.clips.length;
+  const framesMode = providerOf(spec) === 'flow' && flowInputModeOf(spec) === 'frames';
   const sameAsBefore = productOnly ? 'cùng sản phẩm, cùng bối cảnh và ánh sáng' : 'cùng nhân vật, cùng trang phục và kiểu tóc, cùng bối cảnh và ánh sáng';
   return spec.clips.map((clip, i) => {
     const dialogue = productOnly
@@ -282,11 +370,18 @@ function buildFlowPrompts(video) {
           ? // Without the closing instruction Flow keeps the mouth busy once the lines run out: it
             // repeats earlier words as garbled speech until the clip ends.
             fastTalk
-            ? `Nhân vật nói bằng tiếng Việt, giọng chốt đơn livestream: nhanh, rõ chữ, hào hứng, thân thiện: "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên, nói liền mạch không ngập ngừng, chỉ nói đúng lời thoại này một lần; không lặp lại, không nói thêm câu nào khác; nói hết thì ngừng nói, mỉm cười nhìn máy.`
-            : `Nhân vật nói bằng tiếng Việt (${character?.speakingStyle ?? 'nhanh gọn, tự nhiên, cuốn hút'}): "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên với nhịp nhanh gọn, tươi tắn, cuốn hút chuẩn review TikTok, nhấn nhá sinh động vào điểm đắt giá của sản phẩm; chỉ nói đúng lời thoại này một lần, không ngân nga rề rà, không lặp lại, không nói thêm câu nào khác; nói hết thì ngừng nói, mỉm cười tự tin nhìn máy.`
+            ? `Nhân vật nói bằng tiếng Việt, giọng chốt đơn livestream: nhanh, vui vẻ hào hứng, rõ chữ, đáng tin: "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên, nói liền mạch không ngập ngừng, chỉ nói đúng lời thoại này một lần; không lặp lại, không nói thêm câu nào khác; nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt giữ vững nhìn máy, gật đầu nhẹ, không phát ra tiếng cười thừa.`
+            : `Nhân vật nói bằng tiếng Việt (${character?.speakingStyle ?? 'nhanh gọn, vui vẻ, chân thật'}): "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên với nhịp nhanh gọn, năng lượng vui vẻ thân thiện chuẩn reviewer thực tế, nhấn nhá rõ ràng vào bằng chứng và chi tiết thật của sản phẩm; chỉ nói đúng lời thoại này một lần, không ngân nga rề rà, không lặp lại, không nói thêm câu nào khác; nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt nhìn thẳng máy, gật đầu nhẹ, không phát ra tiếng cười thừa.`
           : 'Không có lời thoại. Chỉ có âm thanh môi trường tự nhiên.';
+    const frameContinuity = framesMode
+      ? i === 0
+        ? 'Chuyển động liền mạch ngay từ khung hình đầu (Start Frame) kèm theo: giữ nguyên 100% khuôn mặt, trang phục, sản phẩm và bối cảnh từ khung hình đầu.'
+        : `Đây là clip ${i + 1}/${total}, chuyển động nối tiếp liền mạch ngay từ khung hình cuối của clip trước (Start Frame kèm theo): ${sameAsBefore}.`
+      : total > 1 && i > 0
+        ? `Đây là clip ${i + 1}/${total}, nối tiếp liền mạch clip trước: ${sameAsBefore}.`
+        : '';
     return render(template, {
-      continuity: total > 1 && i > 0 ? `Đây là clip ${i + 1}/${total}, nối tiếp liền mạch clip trước: ${sameAsBefore}.` : '',
+      continuity: frameContinuity,
       intro: broll
         ? `Cảnh quay sản phẩm (B-roll): ${BROLL_KINDS[spec.kind] ?? spec.kind}. Chỉ thấy bàn tay và người mờ ở hậu cảnh, không thấy rõ mặt ai.`
         : spec.kind && spec.kind !== 'hero'

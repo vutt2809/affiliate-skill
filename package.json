@@ -11,6 +11,8 @@
     "make": "node scripts/make.mjs",
     "lint": "node scripts/lint.mjs",
     "dang": "node scripts/publish.mjs",
+    "dashboard": "node scripts/dashboard.mjs",
+    "worker": "node scripts/worker.mjs",
     "cleanup": "node scripts/cleanup.mjs",
     "test": "node --test \"test/*.test.mjs\""
   },

@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Affiliate Skill Dashboard</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <div class="brand-mark" aria-hidden="true">AS</div>
+        <div>
+          <div class="brand-title" id="header-channel-name">Affiliate Skill</div>
+          <div class="brand-sub">Quản lý trực quan · Mọi thao tác chạy qua Skill</div>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="pill pill-clock" id="vn-clock" title="Giờ Việt Nam (Asia/Ho_Chi_Minh)">--:--:--</div>
+        <div class="pill pill-cli" id="cli-status-pill" title="Trạng thái Agent CLI">
+          <span class="dot"></span>
+          <span id="cli-status-text">Đang kiểm tra CLI…</span>
+        </div>
+        <button type="button" class="pill pill-tg offline" id="tg-worker-pill" title="Trạng thái Telegram Worker (@vukayaffbot)">
+          <span class="dot"></span>
+          <span id="tg-worker-text">🤖 TG Worker: Offline</span>
+        </button>
+        <button type="button" class="pill pill-jobs" id="jobs-status-btn" title="Mở Live Console">
+          <span class="dot"></span>
+          <span id="jobs-status-text">Console</span>
+        </button>
+        <button type="button" class="btn btn-secondary btn-sm" id="refresh-btn" title="Đọc tươi dữ liệu từ ổ đĩa">
+          ↻ Làm mới
+        </button>
+      </div>
+    </header>
+
+    <!-- Main 5 Navigation Tabs -->
+    <nav class="tabbar" role="tablist" aria-label="Điều hướng chính">
+      <button type="button" class="tab-btn active" data-tab="overview" role="tab" aria-selected="true">
+        <span>📊 Tổng quan</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="schedule" role="tab" aria-selected="false">
+        <span>📅 Lịch đăng</span>
+        <span class="tab-badge" id="badge-schedule">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="products" role="tab" aria-selected="false">
+        <span>🛍️ Sản phẩm</span>
+        <span class="tab-badge" id="badge-products">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="videos" role="tab" aria-selected="false">
+        <span>🎬 Video</span>
+        <span class="tab-badge" id="badge-videos">0</span>
+      </button>
+      <button type="button" class="tab-btn" data-tab="skills" role="tab" aria-selected="false">
+        <span>⚡ Skills &amp; Console</span>
+        <span class="tab-badge" id="badge-skills">0</span>
+      </button>
+    </nav>
+
+    <!-- Main Content Views -->
+    <main class="main-content">
+      <!-- TAB 1: OVERVIEW -->
+      <section class="tab-panel active" id="panel-overview" data-panel="overview">
+        <div class="kpi-grid" id="overview-kpis"></div>
+
+        <div class="overview-two-col">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">⚡ Thao tác nhanh qua Skill</h2>
+                <p class="card-desc">Mỗi nút kích hoạt trực tiếp một skill trong <code>.agents/skills/</code> và truyền log real-time vào Live Console.</p>
+              </div>
+            </div>
+            <div class="quick-actions-grid" id="quick-actions">
+              <button type="button" class="quick-action-card" data-action="quick-add-link">
+                <span class="qa-skill">/them-link</span>
+                <span class="qa-title">Thêm link sản phẩm mới</span>
+                <span class="qa-sub">Dán link TikTok Shop, lấy thông tin, kiểm tra sao &amp; viết research.md</span>
+              </button>
+              <button type="button" class="quick-action-card" data-action="quick-batch-video">
+                <span class="qa-skill">/lam-nhieu-video-aff</span>
+                <span class="qa-title">Làm lô video affiliate</span>
+                <span class="qa-sub">Tạo hàng loạt kịch bản, clip Muse/Flow &amp; ghép video hoàn chỉnh</span>
+              </button>
+              <button type="button" class="quick-action-card" data-action="quick-auto-schedule">
+                <span class="qa-skill">/dang-video</span>
+                <span class="qa-title">Lên lịch đăng tự động</span>
+                <span class="qa-sub">Lấp các slot trống đúng luật xoay vòng sản phẩm qua Zernio</span>
+              </button>
+              <button type="button" class="quick-action-card" data-action="quick-sync-status">
+                <span class="qa-skill">/dang-video</span>
+                <span class="qa-title">Đồng bộ trạng thái Zernio</span>
+                <span class="qa-sub">Cập nhật bài đã đăng, bài nháp, lỗi &amp; làm mới lich-dang.md</span>
+              </button>
+              <button type="button" class="quick-action-card" data-action="quick-flow-accounts">
+                <span class="qa-skill">/tai-khoan-flow</span>
+                <span class="qa-title">Kiểm tra credit &amp; tài khoản Flow</span>
+                <span class="qa-sub">Xem trạng thái tài khoản Google Flow, credit còn lại &amp; giờ reset</span>
+              </button>
+              <button type="button" class="quick-action-card" data-action="quick-open-skills">
+                <span class="qa-skill">SKILL.md</span>
+                <span class="qa-title">Cập nhật &amp; tinh chỉnh Skill</span>
+                <span class="qa-sub">Sửa trực tiếp quy trình skill — có hiệu lực tức thì</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 class="card-title">🗓️ Nhịp đăng hôm nay</h2>
+                <p class="card-desc" id="today-strip-subtitle">Các khung giờ trong ngày hôm nay</p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-sm" id="goto-schedule-btn">Xem lịch đầy đủ →</button>
+            </div>
+            <div class="today-strip" id="overview-today-strip"></div>
+          </div>
+        </div>
+
+        <div class="card" id="telegram-queue-card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">🤖 Hàng đợi Telegram (<code>@vukayaffbot</code>)</h2>
+              <p class="card-desc" id="tg-queue-subtitle">Trạng thái Local Worker và các yêu cầu nhận từ Telegram Bot</p>
+            </div>
+            <div class="toolbar-group" id="tg-queue-badges"></div>
+          </div>
+          <div id="tg-queue-body"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">🛒 Cần gắn giỏ hàng TikTok</h2>
+              <p class="card-desc">API TikTok chưa hỗ trợ gắn giỏ tự động — mở bài trong app TikTok, gắn link sản phẩm rồi đánh dấu hoàn tất qua skill <code>/dang-video</code>.</p>
+            </div>
+            <span class="count-chip" id="needs-cart-count">0 bài</span>
+          </div>
+          <div id="needs-cart-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: SCHEDULE -->
+      <section class="tab-panel" id="panel-schedule" data-panel="schedule">
+        <div class="toolbar card toolbar-card">
+          <div class="toolbar-group">
+            <label class="inline-label">
+              Kênh
+              <select id="schedule-channel-select" class="input input-sm"></select>
+            </label>
+            <div class="segmented" id="schedule-days-group" role="group" aria-label="Số ngày hiển thị">
+              <button type="button" class="seg-btn" data-days="3">3 ngày</button>
+              <button type="button" class="seg-btn active" data-days="7">7 ngày</button>
+              <button type="button" class="seg-btn" data-days="14">14 ngày</button>
+            </div>
+            <div class="channel-meta-pills" id="schedule-channel-meta"></div>
+          </div>
+          <div class="toolbar-group">
+            <div class="segmented" id="schedule-drag-mode-group" role="group" aria-label="Chế độ kéo thả lịch">
+              <button type="button" class="seg-btn active" data-drag-mode="fast" title="Kéo thả cập nhật trực tiếp lên Zernio trong ~1 giây (ghi log vào Console dưới tên /dang-video)">⚡ Kéo thả nhanh</button>
+              <button type="button" class="seg-btn" data-drag-mode="agent" title="Kéo thả gọi đầy đủ AI Agent chạy skill /dang-video">🤖 Qua AI</button>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-sched-auto">⚡ Lên lịch tự động (/dang-video)</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-sched-status">🔄 Đồng bộ Zernio (/dang-video)</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-sched-reschedule">📐 Dời lịch theo cấu hình</button>
+          </div>
+        </div>
+
+        <div class="legend-bar">
+          <span class="legend-item"><span class="swatch st-published"></span> Đã đăng</span>
+          <span class="legend-item"><span class="swatch st-scheduled"></span> Đã lên lịch</span>
+          <span class="legend-item"><span class="swatch st-draft"></span> Nháp / Đang đăng</span>
+          <span class="legend-item"><span class="swatch st-proposed"></span> Đề xuất video</span>
+          <span class="legend-item"><span class="swatch st-empty"></span> Slot trống</span>
+          <span class="legend-item"><span class="swatch st-failed"></span> Lỗi / Một phần</span>
+          <span class="legend-hint">✋ <strong>Kéo thả</strong> bài <em>Đã lên lịch</em> sang ô trống để đổi giờ, hoặc thả lên bài khác để hoán đổi · Bấm vào ô để xem chi tiết</span>
+        </div>
+
+        <div class="ready-tray hidden" id="schedule-ready-tray"></div>
+
+        <div class="card schedule-card">
+          <div class="schedule-scroll" id="schedule-grid-container"></div>
+        </div>
+      </section>
+
+      <!-- TAB 3: PRODUCTS -->
+      <section class="tab-panel" id="panel-products" data-panel="products">
+        <div class="card add-link-card">
+          <div class="card-head">
+            <div>
+              <h2 class="card-title">➕ Thêm link sản phẩm nhanh qua <code>/them-link</code></h2>
+              <p class="card-desc">Dán 1 hoặc nhiều link TikTok Shop (mỗi dòng 1 link). Skill sẽ tự tải thông tin, lọc sản phẩm &lt; 4.3★, phân loại ảnh sạch và viết <code>research.md</code>.</p>
+            </div>
+          </div>
+          <form id="add-link-form" class="add-link-form">
+            <textarea id="add-link-input" class="input textarea" rows="2" placeholder="https://vt.tiktok.com/... (có thể dán nhiều link, mỗi dòng 1 link)"></textarea>
+            <div class="add-link-row">
+              <input id="add-link-note" class="input" type="text" placeholder="Ghi chú tuỳ chọn (vd: ưu tiên làm cho Bé Heo)…" />
+              <button type="submit" class="btn btn-primary">▶ Chạy /them-link</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="toolbar">
+          <div class="filter-pills" id="product-status-filters">
+            <button type="button" class="filter-pill active" data-filter="all">Tất cả <span class="fp-count" data-count="all">0</span></button>
+            <button type="button" class="filter-pill" data-filter="researched">Đạt chuẩn <span class="fp-count" data-count="researched">0</span></button>
+            <button type="button" class="filter-pill" data-filter="rejected">Từ chối <span class="fp-count" data-count="rejected">0</span></button>
+            <button type="button" class="filter-pill" data-filter="pending">Chưa phân tích <span class="fp-count" data-count="pending">0</span></button>
+            <button type="button" class="filter-pill" data-filter="error">Lỗi / CAPTCHA <span class="fp-count" data-count="error">0</span></button>
+          </div>
+          <input id="product-search" class="input search-input" type="search" placeholder="Tìm sản phẩm theo tên, ngành hàng, slug…" />
+        </div>
+
+        <div class="products-grid" id="products-grid"></div>
+      </section>
+
+      <!-- TAB 4: VIDEOS -->
+      <section class="tab-panel" id="panel-videos" data-panel="videos">
+        <div class="toolbar">
+          <div class="filter-pills" id="video-status-filters">
+            <button type="button" class="filter-pill active" data-filter="all">Tất cả <span class="fp-count" data-vcount="all">0</span></button>
+            <button type="button" class="filter-pill" data-filter="unscheduled">Chờ lên lịch <span class="fp-count" data-vcount="unscheduled">0</span></button>
+            <button type="button" class="filter-pill" data-filter="scheduled">Đã lên lịch / Đăng <span class="fp-count" data-vcount="scheduled">0</span></button>
+            <button type="button" class="filter-pill" data-filter="issues">Cảnh báo thoại <span class="fp-count" data-vcount="issues">0</span></button>
+          </div>
+          <div class="toolbar-group">
+            <input id="video-search" class="input search-input" type="search" placeholder="Tìm video theo tiêu đề, sản phẩm, nhân vật…" />
+            <button type="button" class="btn btn-primary btn-sm" id="btn-videos-schedule-all">⚡ Lên lịch tự động (/dang-video)</button>
+          </div>
+        </div>
+
+        <div class="videos-grid" id="videos-grid"></div>
+      </section>
+
+      <!-- TAB 5: SKILLS & CONSOLE -->
+      <section class="tab-panel" id="panel-skills" data-panel="skills">
+        <div class="skills-layout">
+          <!-- Left: Skill Directory -->
+          <aside class="card skills-sidebar">
+            <div class="card-head compact">
+              <div>
+                <h2 class="card-title">Danh sách Skills</h2>
+                <p class="card-desc">Đọc trực tiếp từ <code>.agents/skills/</code></p>
+              </div>
+              <button type="button" class="btn btn-ghost btn-xs" id="reload-skills-btn" title="Đọc lại từ đĩa">↻</button>
+            </div>
+            <input id="skill-search" class="input input-sm" type="search" placeholder="Lọc skill…" />
+            <div class="skill-list" id="skill-list"></div>
+          </aside>
+
+          <!-- Right: Runner + Editor -->
+          <div class="skills-main">
+            <div class="card" id="skill-detail-card">
+              <div class="card-head">
+                <div>
+                  <div class="skill-head-row">
+                    <h2 class="card-title mono" id="skill-selected-name">Chọn một skill</h2>
+                    <span class="badge" id="skill-link-badge"></span>
+                  </div>
+                  <p class="card-desc" id="skill-selected-desc"></p>
+                  <div class="skill-meta-line" id="skill-selected-meta"></div>
+                </div>
+              </div>
+
+              <!-- Run Skill -->
+              <div class="skill-run-box">
+                <label class="field-label" for="skill-run-args">Chạy skill với đối số (<code>args</code>)</label>
+                <div class="skill-run-row">
+                  <input id="skill-run-args" class="input" type="text" placeholder="Nhập link, slug sản phẩm hoặc yêu cầu tự nhiên…" />
+                  <button type="button" class="btn btn-primary" id="skill-run-btn">▶ Chạy skill</button>
+                </div>
+                <div class="skill-presets" id="skill-presets"></div>
+              </div>
+
+              <!-- Live SKILL.md Editor -->
+              <div class="skill-editor-box">
+                <div class="editor-toolbar">
+                  <div>
+                    <span class="field-label">Chỉnh sửa trực tiếp <code>SKILL.md</code></span>
+                    <span class="dirty-badge hidden" id="skill-dirty-badge">● Chưa lưu</span>
+                  </div>
+                  <div class="toolbar-group">
+                    <span class="muted-xs" id="skill-editor-stats">0 dòng</span>
+                    <button type="button" class="btn btn-ghost btn-sm" id="skill-revert-btn">Hoàn tác</button>
+                    <button type="button" class="btn btn-success btn-sm" id="skill-save-btn">💾 Lưu Skill</button>
+                  </div>
+                </div>
+                <textarea id="skill-editor" class="code-editor" spellcheck="false" rows="20"></textarea>
+                <div class="form-error hidden" id="skill-save-error"></div>
+              </div>
+            </div>
+
+            <!-- Job History -->
+            <div class="card">
+              <div class="card-head compact">
+                <div>
+                  <h2 class="card-title">📜 Lịch sử chạy Skill</h2>
+                  <p class="card-desc">Bấm vào một phiên chạy để xem lại toàn bộ log trong Live Console.</p>
+                </div>
+              </div>
+              <div id="jobs-history-list"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Global Collapsible Live Console Drawer -->
+  <section class="console-drawer collapsed" id="console-drawer" aria-label="Live Console">
+    <div class="console-bar" id="console-bar">
+      <div class="console-bar-left">
+        <span class="console-dot" id="console-status-dot"></span>
+        <span class="console-label">Live Console</span>
+        <span class="console-current mono" id="console-current-cmd">Sẵn sàng chạy skill…</span>
+      </div>
+      <div class="console-bar-right">
+        <span class="console-timer mono" id="console-timer"></span>
+        <button type="button" class="btn btn-danger btn-xs hidden" id="console-stop-btn">⏹ Dừng</button>
+        <button type="button" class="btn btn-dark-ghost btn-xs" id="console-copy-btn">📋 Copy log</button>
+        <button type="button" class="btn btn-dark-ghost btn-xs" id="console-toggle-btn">▲ Mở rộng</button>
+      </div>
+    </div>
+    <div class="console-body">
+      <div class="console-jobs-strip" id="console-jobs-strip"></div>
+      <div class="console-output mono" id="console-output">
+        <div class="log-line log-system">Chưa có phiên chạy nào. Bấm bất kỳ nút hành động nào trên Dashboard để chạy skill.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Slide-over Drawer (Slot details) -->
+  <div class="overlay hidden" id="drawer-overlay"></div>
+  <aside class="drawer hidden" id="slot-drawer" aria-modal="true" role="dialog">
+    <div class="drawer-head">
+      <div>
+        <div class="drawer-eyebrow" id="drawer-eyebrow">Slot chi tiết</div>
+        <h3 class="drawer-title" id="drawer-title">—</h3>
+      </div>
+      <button type="button" class="icon-btn" id="drawer-close" aria-label="Đóng">✕</button>
+    </div>
+    <div class="drawer-body" id="drawer-body"></div>
+  </aside>
+
+  <!-- Generic Modal (Create video / Research.md / Video player / Batch video) -->
+  <div class="overlay hidden" id="modal-overlay"></div>
+  <div class="modal hidden" id="app-modal" aria-modal="true" role="dialog">
+    <div class="modal-head">
+      <h3 class="modal-title" id="modal-title">—</h3>
+      <button type="button" class="icon-btn" id="modal-close" aria-label="Đóng">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

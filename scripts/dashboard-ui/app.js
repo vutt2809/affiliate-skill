@@ -1,0 +1,2211 @@
+/* Affiliate Skill Dashboard — Frontend App (Vanilla JS, Zero CDN, SSE Live Console) */
+(() => {
+  'use strict';
+
+  const STATE_LABELS = {
+    published: 'Đã đăng',
+    scheduled: 'Đã lên lịch',
+    draft: 'Chờ đăng nháp',
+    publishing: 'Đang đăng',
+    proposed: 'Đề xuất video',
+    empty: 'Slot trống',
+    past_empty: 'Đã qua',
+    failed: 'Lỗi / 1 phần',
+    cancelled: 'Đã hủy',
+  };
+
+  const SKILL_PRESETS = {
+    'them-link': [
+      {label: 'Lấy thông tin link mới', args: 'fetch các link mới và viết research.md'},
+    ],
+    'dang-video': [
+      {label: 'Lên lịch tự động', args: 'lên lịch tự động vào các slot trống'},
+      {label: 'Đồng bộ Zernio (status)', args: 'cập nhật trạng thái bài đăng từ Zernio (status)'},
+      {label: 'Xem kế hoạch (plan)', args: 'xem lịch đăng hiện tại (plan)'},
+      {label: 'Dời lịch theo cấu hình', args: 'reschedule theo cấu hình channels.config.mjs hiện tại'},
+    ],
+    'lam-video-aff': [
+      {label: 'Làm 1 video Muse 20s', args: '<slug> provider muse 20s'},
+      {label: 'Làm 1 video Bé Heo', args: '<slug> nhân vật be-heo provider muse 20s'},
+      {label: 'Làm 1 video Vũ Kay', args: '<slug> nhân vật vukay provider muse 20s'},
+    ],
+    'lam-nhieu-video-aff': [
+      {label: 'Làm 3 video (tự chọn SP)', args: 'làm 3 video cho các sản phẩm đạt chuẩn chưa có video'},
+      {label: 'Làm 5 video Muse 20s', args: 'làm 5 video provider muse 20s xoay vòng nhân vật'},
+    ],
+    'tai-khoan-flow': [
+      {label: 'Kiểm tra tài khoản & credit', args: 'kiểm tra danh sách tài khoản Flow và số credit còn lại'},
+      {label: 'Quét credit mới nhất', args: 'quét lại credit thật từ Google Flow'},
+    ],
+    dashboard: [
+      {label: 'Xem hướng dẫn Dashboard', args: 'hướng dẫn khởi chạy và cấu hình dashboard'},
+    ],
+  };
+
+  const app = {
+    state: null,
+    activeTab: 'overview',
+    scheduleDays: 7,
+    scheduleDragMode: 'fast',
+    dragPayload: null,
+    dragJustEndedAt: 0,
+    scheduleBusy: false,
+    selectedChannelId: null,
+    productFilter: 'all',
+    productSearch: '',
+    videoFilter: 'all',
+    videoSearch: '',
+    skillSearch: '',
+    selectedSkillName: null,
+    selectedSkillOriginal: '',
+    skillDirty: false,
+    consoleExpanded: false,
+    activeJobId: null,
+    activeEventSource: null,
+    activeJobLogs: [],
+    activeJobMeta: null,
+    consoleAutoScroll: true,
+    timerInterval: null,
+  };
+
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+  // ---------------------------------------------------------------------------
+  // Utilities
+  // ---------------------------------------------------------------------------
+
+  function esc(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatHookText(text) {
+    return esc(text).replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  }
+
+  function formatNumber(n) {
+    if (n == null || !Number.isFinite(Number(n))) return '—';
+    return Number(n).toLocaleString('vi-VN');
+  }
+
+  function formatDateTime(iso) {
+    if (!iso) return '—';
+    try {
+      return new Intl.DateTimeFormat('vi-VN', {
+        timeZone: 'Asia/Ho_Chi_Minh',
+        day: '2-digit',
+        month: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(new Date(iso));
+    } catch {
+      return iso;
+    }
+  }
+
+  function formatDuration(startedAt, endedAt) {
+    if (!startedAt) return '';
+    const start = Date.parse(startedAt);
+    const end = endedAt ? Date.parse(endedAt) : Date.now();
+    if (!Number.isFinite(start) || !Number.isFinite(end)) return '';
+    const sec = Math.max(0, Math.floor((end - start) / 1000));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return m > 0 ? `${m}m ${String(s).padStart(2, '0')}s` : `${s}s`;
+  }
+
+  function toast(message, type = 'info') {
+    const container = $('#toast-container');
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 0.2s';
+      setTimeout(() => el.remove(), 220);
+    }, 3200);
+  }
+
+  async function copyText(text, label = 'Nội dung') {
+    const clean = String(text ?? '');
+    if (!clean) {
+      toast(`Không có ${label.toLowerCase()} để copy`, 'err');
+      return;
+    }
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(clean);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = clean;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        ta.remove();
+      }
+      toast(`Đã copy ${label}`, 'ok');
+    } catch {
+      toast('Không thể copy vào clipboard', 'err');
+    }
+  }
+
+  async function api(url, options = {}) {
+    const res = await fetch(url, {
+      headers: {'Content-Type': 'application/json', ...(options.headers ?? {})},
+      ...options,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Lỗi HTTP ${res.status}`);
+    }
+    return data;
+  }
+
+  function renderSimpleMarkdown(md) {
+    const lines = String(md ?? '').replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let inList = false;
+    const inline = (s) => esc(s)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\*([^*]+)\*/g, '<em>$1</em>');
+
+    for (const line of lines) {
+      const t = line.trim();
+      if (!t) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        continue;
+      }
+      if (/^###\s+/.test(t)) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(`<h3>${inline(t.replace(/^###\s+/, ''))}</h3>`);
+      } else if (/^##\s+/.test(t)) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(`<h2>${inline(t.replace(/^##\s+/, ''))}</h2>`);
+      } else if (/^#\s+/.test(t)) {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(`<h1>${inline(t.replace(/^#\s+/, ''))}</h1>`);
+      } else if (/^[-*]\s+/.test(t)) {
+        if (!inList) { out.push('<ul>'); inList = true; }
+        out.push(`<li>${inline(t.replace(/^[-*]\s+/, ''))}</li>`);
+      } else {
+        if (inList) { out.push('</ul>'); inList = false; }
+        out.push(`<p>${inline(t)}</p>`);
+      }
+    }
+    if (inList) out.push('</ul>');
+    return out.join('\n') || '<p class="muted">File trống.</p>';
+  }
+
+  function activeChannelGrid() {
+    const grids = app.state?.scheduleGrid?.channels ?? [];
+    if (!grids.length) return null;
+    return grids.find((g) => g.channel.id === app.selectedChannelId) ?? grids[0];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Skill Execution (ALL UI actions route through POST /api/skills/:name/run)
+  // ---------------------------------------------------------------------------
+
+  async function runSkill(skillName, args = '') {
+    try {
+      const res = await api(`/api/skills/${encodeURIComponent(skillName)}/run`, {
+        method: 'POST',
+        body: JSON.stringify({args}),
+      });
+      toast(`Đang chạy skill /${skillName}`, 'ok');
+      openConsole(true);
+      await refreshState({keepSkillEditor: true});
+      connectJobStream(res.job.id);
+      return res.job;
+    } catch (err) {
+      toast(`Lỗi chạy /${skillName}: ${err.message}`, 'err');
+      throw err;
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Live Console Drawer & SSE Stream
+  // ---------------------------------------------------------------------------
+
+  function openConsole(expand = true) {
+    app.consoleExpanded = expand;
+    const drawer = $('#console-drawer');
+    drawer.classList.toggle('collapsed', !expand);
+    $('#console-toggle-btn').textContent = expand ? '▼ Thu gọn' : '▲ Mở rộng';
+  }
+
+  function renderConsoleJobsStrip() {
+    const jobs = app.state?.jobs ?? [];
+    const strip = $('#console-jobs-strip');
+    if (!jobs.length) {
+      strip.innerHTML = '<span class="muted-xs">Chưa có lịch sử phiên chạy</span>';
+      return;
+    }
+    strip.innerHTML = jobs.slice(0, 12).map((j) => {
+      const icon = j.status === 'running' ? '🔵' : j.status === 'done' ? '🟢' : j.status === 'stopped' ? '🟡' : '🔴';
+      const active = j.id === app.activeJobId ? 'active' : '';
+      return `<button type="button" class="console-job-tab ${active}" data-job-id="${esc(j.id)}" title="${esc(j.displayCommand)}">${icon} /${esc(j.skill)}</button>`;
+    }).join('');
+  }
+
+  function updateConsoleHeader(job) {
+    const dot = $('#console-status-dot');
+    const cmdEl = $('#console-current-cmd');
+    const stopBtn = $('#console-stop-btn');
+    const timerEl = $('#console-timer');
+
+    if (!job) {
+      dot.className = 'console-dot';
+      cmdEl.textContent = 'Sẵn sàng chạy skill…';
+      stopBtn.classList.add('hidden');
+      timerEl.textContent = '';
+      return;
+    }
+
+    dot.className = `console-dot ${job.status}`;
+    cmdEl.textContent = `/${job.skill}${job.args ? ` ${job.args}` : ''}`;
+    cmdEl.title = job.displayCommand || cmdEl.textContent;
+    stopBtn.classList.toggle('hidden', job.status !== 'running');
+    timerEl.textContent = formatDuration(job.startedAt, job.endedAt);
+  }
+
+  function appendLogDom(log) {
+    const out = $('#console-output');
+    const div = document.createElement('div');
+    div.className = `log-line log-${log.kind || log.stream || 'text'}`;
+    div.textContent = log.text;
+    out.appendChild(div);
+    if (app.consoleAutoScroll) {
+      out.scrollTop = out.scrollHeight;
+    }
+  }
+
+  function renderAllConsoleLogs(logs) {
+    const out = $('#console-output');
+    out.innerHTML = '';
+    if (!logs || !logs.length) {
+      out.innerHTML = '<div class="log-line log-system">Đang chờ dữ liệu từ tiến trình skill…</div>';
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    for (const log of logs) {
+      const div = document.createElement('div');
+      div.className = `log-line log-${log.kind || log.stream || 'text'}`;
+      div.textContent = log.text;
+      frag.appendChild(div);
+    }
+    out.appendChild(frag);
+    out.scrollTop = out.scrollHeight;
+  }
+
+  function disconnectJobStream() {
+    if (app.activeEventSource) {
+      app.activeEventSource.close();
+      app.activeEventSource = null;
+    }
+  }
+
+  function connectJobStream(jobId) {
+    disconnectJobStream();
+    app.activeJobId = jobId;
+    app.activeJobLogs = [];
+    app.consoleAutoScroll = true;
+    renderConsoleJobsStrip();
+    renderAllConsoleLogs([]);
+
+    const es = new EventSource(`/api/jobs/${encodeURIComponent(jobId)}/stream`);
+    app.activeEventSource = es;
+
+    es.addEventListener('init', (ev) => {
+      const payload = JSON.parse(ev.data);
+      app.activeJobMeta = payload.job;
+      app.activeJobLogs = payload.logs ?? [];
+      updateConsoleHeader(payload.job);
+      renderAllConsoleLogs(app.activeJobLogs);
+    });
+
+    es.addEventListener('log', (ev) => {
+      const payload = JSON.parse(ev.data);
+      if (payload.log) {
+        app.activeJobLogs.push(payload.log);
+        appendLogDom(payload.log);
+      }
+    });
+
+    es.addEventListener('status', (ev) => {
+      const payload = JSON.parse(ev.data);
+      if (payload.job) {
+        app.activeJobMeta = payload.job;
+        updateConsoleHeader(payload.job);
+        updateJobBadgeFromState();
+      }
+    });
+
+    es.addEventListener('done', async (ev) => {
+      const payload = JSON.parse(ev.data);
+      if (payload.job) {
+        app.activeJobMeta = payload.job;
+        updateConsoleHeader(payload.job);
+        if (payload.job.status === 'done') {
+          toast(`Skill /${payload.job.skill} đã hoàn tất — đang làm mới dữ liệu`, 'ok');
+        } else if (payload.job.status === 'stopped') {
+          toast(`Đã dừng skill /${payload.job.skill}`, 'info');
+        } else {
+          toast(`Skill /${payload.job.skill} kết thúc với lỗi (exit ${payload.job.exitCode})`, 'err');
+        }
+      }
+      disconnectJobStream();
+      await refreshState({keepSkillEditor: true});
+    });
+
+    es.onerror = () => {
+      if (app.activeJobMeta && app.activeJobMeta.status !== 'running') {
+        disconnectJobStream();
+      }
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // State Loading & Master Render
+  // ---------------------------------------------------------------------------
+
+  async function refreshState({keepSkillEditor = true} = {}) {
+    try {
+      const data = await api(`/api/state?days=${app.scheduleDays}`);
+      app.state = data;
+      if (!app.selectedChannelId && data.channels?.length) {
+        app.selectedChannelId = data.channels[0].id;
+      }
+      renderHeader();
+      renderTabBadges();
+      renderOverview();
+      renderSchedule();
+      renderProducts();
+      renderVideos();
+      renderSkillsDirectory({keepSkillEditor});
+      renderJobsHistory();
+      renderConsoleJobsStrip();
+
+      // Auto-select latest job in console if none chosen yet
+      if (!app.activeJobId && data.jobs?.length) {
+        app.activeJobId = data.jobs[0].id;
+        app.activeJobMeta = data.jobs[0];
+        updateConsoleHeader(data.jobs[0]);
+      } else if (app.activeJobId) {
+        const latest = data.jobs?.find((j) => j.id === app.activeJobId);
+        if (latest) {
+          app.activeJobMeta = latest;
+          updateConsoleHeader(latest);
+        }
+      }
+    } catch (err) {
+      toast(`Không tải được dữ liệu Dashboard: ${err.message}`, 'err');
+    }
+  }
+
+  function updateJobBadgeFromState() {
+    const jobs = app.state?.jobs ?? [];
+    const running = jobs.filter((j) => j.status === 'running').length ||
+      (app.activeJobMeta?.status === 'running' ? 1 : 0);
+    const btn = $('#jobs-status-btn');
+    const txt = $('#jobs-status-text');
+    btn.classList.toggle('running', running > 0);
+    txt.textContent = running > 0 ? `${running} skill đang chạy` : `Console (${jobs.length})`;
+  }
+
+  const TG_STATUS_LABELS = {
+    queued: {label: 'Chờ xử lý', cls: 'badge-amber'},
+    pending: {label: 'Chờ xử lý', cls: 'badge-amber'},
+    running: {label: 'Đang chạy', cls: 'badge-blue'},
+    in_progress: {label: 'Đang chạy', cls: 'badge-blue'},
+    done: {label: 'Hoàn tất', cls: 'badge-green'},
+    scheduled: {label: 'Đã lên lịch', cls: 'badge-green'},
+    needs_review: {label: 'Chờ duyệt', cls: 'badge-purple'},
+    rejected: {label: 'Từ chối', cls: 'badge-red'},
+    failed: {label: 'Lỗi', cls: 'badge-red'},
+    cancelled: {label: 'Đã hủy', cls: 'badge-gray'},
+  };
+
+  const TG_TYPE_LABELS = {
+    create_video: '🎬 Tạo video',
+    cancel_schedule: '🚫 Hủy lịch',
+    approve_schedule: '✅ Duyệt lịch',
+    mark_cart: '🛒 Gắn giỏ',
+    sync_status: '🔄 Đồng bộ',
+  };
+
+  function getTelegramCounts(tg) {
+    const q = tg?.queue ?? {};
+    // Supports both `{counts, jobs}` and VPS server shape `{queue, activeJobs, upcomingJobs, reviewJobs, recentJobs}`
+    const counts = q.counts ?? q.queue ?? {};
+    let jobs = [];
+    if (Array.isArray(q.jobs)) {
+      jobs = q.jobs;
+    } else {
+      const seen = new Set();
+      for (const bucket of [q.activeJobs, q.upcomingJobs, q.reviewJobs, q.recentJobs]) {
+        if (!Array.isArray(bucket)) continue;
+        for (const j of bucket) {
+          if (!j || seen.has(j.id)) continue;
+          seen.add(j.id);
+          jobs.push(j);
+        }
+      }
+    }
+    const queued = Number(counts.queued ?? counts.pending ?? jobs.filter((j) => ['queued', 'pending'].includes(j.status)).length) || 0;
+    const running = Number(counts.running ?? counts.in_progress ?? jobs.filter((j) => ['running', 'in_progress'].includes(j.status)).length) || 0;
+    const done = Number(counts.done ?? jobs.filter((j) => ['done', 'scheduled'].includes(j.status)).length) || 0;
+    const failed = Number(counts.failed ?? jobs.filter((j) => j.status === 'failed').length) || 0;
+    const vpsWorkerOnline = Boolean(q.workerOnline ?? q.worker?.online);
+    return {queued, running, done, failed, jobs, vpsWorkerOnline};
+  }
+
+  function renderTelegramHeader() {
+    const pill = $('#tg-worker-pill');
+    const txt = $('#tg-worker-text');
+    if (!pill || !txt) return;
+
+    const tg = app.state?.telegram;
+    const worker = tg?.worker ?? {};
+    const queue = tg?.queue ?? null;
+    const {queued, running, vpsWorkerOnline} = getTelegramCounts(tg);
+    const online = Boolean(worker.online || vpsWorkerOnline);
+    const paused = Boolean(worker.paused || queue?.paused);
+    const hasActive = Boolean(worker.activeJob || running > 0);
+
+    if (online && hasActive) {
+      pill.className = 'pill pill-tg running';
+      txt.textContent = queued > 0 ? `🤖 TG Worker: Online (${queued} chờ)` : '🤖 TG Worker: Online · Đang chạy';
+      pill.title = `Local Worker đang xử lý job Telegram (PID ${worker.pid || '—'})`;
+    } else if (online && paused) {
+      pill.className = 'pill pill-tg paused';
+      txt.textContent = `🤖 TG Worker: Tạm dừng (${queued} chờ)`;
+      pill.title = 'Telegram Worker đang tạm dừng nhận job mới';
+    } else if (online) {
+      pill.className = 'pill pill-tg online';
+      txt.textContent = `🤖 TG Worker: Online (${queued} chờ)`;
+      pill.title = `Local Worker đang online (${worker.mode || 'direct'} · PID ${worker.pid || '—'})`;
+    } else {
+      pill.className = 'pill pill-tg offline';
+      txt.textContent = queued > 0 ? `🤖 TG Worker: Offline (${queued} chờ)` : '🤖 TG Worker: Offline';
+      pill.title = 'Local Worker chưa chạy — chạy `npm run worker` trong WSL';
+    }
+  }
+
+  function renderHeader() {
+    const ov = app.state.overview;
+    $('#header-channel-name').textContent = ov.channelName || 'Affiliate Skill';
+    document.title = `${ov.channelName || 'Affiliate Skill'} — Dashboard`;
+
+    const cliPill = $('#cli-status-pill');
+    const cliText = $('#cli-status-text');
+    if (ov.cli?.found) {
+      cliPill.className = 'pill pill-cli ok';
+      const label = ov.cli.kind === 'claude'
+        ? 'Claude Code ready'
+        : ov.cli.kind === 'agy'
+          ? 'Antigravity (agy) ready'
+          : `${ov.cli.bin} ready`;
+      cliText.textContent = label;
+      cliPill.title = `Agent CLI: ${ov.cli.path}`;
+    } else {
+      cliPill.className = 'pill pill-cli warn';
+      cliText.textContent = 'Chưa thấy CLI Skill';
+      cliPill.title = 'Cài Claude Code, Antigravity CLI (agy) hoặc đặt biến môi trường SKILL_CLI';
+    }
+    renderTelegramHeader();
+    updateJobBadgeFromState();
+  }
+
+  function renderTabBadges() {
+    const ov = app.state.overview;
+    const todayTotal = (ov.today.published || 0) + (ov.today.scheduled || 0) + (ov.today.draft || 0);
+    $('#badge-schedule').textContent = `${todayTotal}/${ov.today.totalSlots || 0}`;
+    $('#badge-products').textContent = ov.products.total;
+    $('#badge-videos').textContent = ov.videos.unscheduled;
+    $('#badge-skills').textContent = app.state.skills.length;
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB 1: OVERVIEW
+  // ---------------------------------------------------------------------------
+
+  function renderOverview() {
+    const ov = app.state.overview;
+    const today = ov.today;
+    const filled = today.published + today.scheduled + today.draft;
+    const totalSlots = today.totalSlots || today.videosPerDay || 1;
+    const pct = Math.min(100, Math.round((filled / totalSlots) * 100));
+
+    $('#overview-kpis').innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-top"><span>🛍️ Sản phẩm</span><span class="badge badge-gray">${ov.products.total} tổng</span></div>
+        <div class="kpi-value">${ov.products.researched} <span style="font-size:14px;font-weight:600;color:var(--green)">đạt chuẩn</span></div>
+        <div class="kpi-sub">
+          <span class="badge badge-red">${ov.products.rejected} từ chối</span>
+          <span class="badge badge-amber">${ov.products.pending + ov.products.error} chờ / lỗi</span>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span>🎬 Video chờ đăng</span><span class="badge badge-gray">${ov.videos.total} trong máy</span></div>
+        <div class="kpi-value">${ov.videos.unscheduled} <span style="font-size:14px;font-weight:600;color:var(--primary)">sẵn sàng</span></div>
+        <div class="kpi-sub">
+          <span class="badge badge-green">${ov.totals.published} đã đăng</span>
+          ${ov.videos.withIssues > 0 ? `<span class="badge badge-red">${ov.videos.withIssues} lỗi thoại</span>` : '<span class="badge badge-blue">Thoại ổn định</span>'}
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span>📅 Lịch hôm nay</span><span class="badge badge-blue">${filled}/${today.totalSlots} slot</span></div>
+        <div class="kpi-value">${pct}% <span style="font-size:14px;font-weight:600;color:var(--text-muted)">lấp đầy</span></div>
+        <div class="kpi-progress"><div class="kpi-progress-bar" style="width:${pct}%"></div></div>
+        <div class="kpi-sub">
+          <span>🟢 ${today.published} đăng</span>
+          <span>🔵 ${today.scheduled} hẹn</span>
+          <span>⬜ ${today.empty} trống</span>
+        </div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-top"><span>⚙️ Nguồn clip (Muse &amp; Flow)</span><span class="badge badge-purple">${esc(ov.flow.defaultProvider.toUpperCase())}</span></div>
+        <div class="kpi-value">${formatNumber(ov.flow.totalCredits)} <span style="font-size:14px;font-weight:600;color:var(--text-muted)">credit Flow</span></div>
+        <div class="kpi-sub">
+          <span class="badge badge-green">${ov.flow.activeAccounts}/${ov.flow.totalAccounts} TK Flow bật</span>
+          <span>≈ ${ov.flow.estimatedClips} clip</span>
+        </div>
+      </div>
+    `;
+
+    // Today strip
+    const grid = activeChannelGrid();
+    const stripEl = $('#overview-today-strip');
+    if (!grid || !grid.rows.length) {
+      stripEl.innerHTML = '<div class="empty-box">Chưa có cấu hình khung giờ kênh.</div>';
+    } else {
+      const todayDay = grid.days.find((d) => d.isToday);
+      $('#today-strip-subtitle').textContent = todayDay
+        ? `${todayDay.fullLabel} · ${grid.times.length} khung giờ (${grid.channel.name})`
+        : `${grid.times.length} khung giờ`;
+      stripEl.innerHTML = grid.rows.map((row) => {
+        const cell = row.cells.find((c) => c.day === grid.todaySummary.date);
+        if (!cell) return '';
+        const label = STATE_LABELS[cell.state] || cell.state;
+        const name = cell.productName || cell.title || (cell.state === 'empty' ? 'Chưa có video' : '—');
+        return `
+          <button type="button" class="today-slot-item st-${esc(cell.state)}" data-open-slot="${esc(cell.slot)}" data-channel="${esc(grid.channel.id)}">
+            <span class="today-slot-time">${esc(row.time)}</span>
+            <span class="today-slot-info">
+              <div class="today-slot-name">${esc(name)}</div>
+              <div class="today-slot-state">${esc(label)}${cell.draft ? ' · Nháp' : ''}</div>
+            </span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    // Telegram Worker & Queue card
+    renderTelegramCard();
+
+    // Needs Cart list
+    const needsCart = app.state.scheduleGrid.needsCart ?? [];
+    $('#needs-cart-count').textContent = `${needsCart.length} bài`;
+    const cartEl = $('#needs-cart-list');
+    if (!needsCart.length) {
+      cartEl.innerHTML = '<div class="empty-box">Tuyệt vời! Không có bài TikTok nào đang chờ gắn giỏ hàng.</div>';
+    } else {
+      cartEl.innerHTML = `<div class="cart-list">${needsCart.map((item, idx) => `
+        <div class="cart-row">
+          <div class="cart-row-main">
+            <div class="cart-row-title">${esc(item.productName)} — <span class="muted">${esc(item.title)}</span></div>
+            <div class="cart-row-meta">
+              <span>🕒 ${esc(item.slot)}</span>
+              <span>📺 ${esc(item.channel)}</span>
+              ${item.draft ? '<span class="badge badge-amber">📥 Nháp TikTok</span>' : '<span class="badge badge-green">✅ Công khai</span>'}
+            </div>
+          </div>
+          <div class="cart-row-actions">
+            ${item.tiktokUrl ? `<a class="btn btn-secondary btn-xs" href="${esc(item.tiktokUrl)}" target="_blank" rel="noopener">🔗 Mở TikTok</a>` : ''}
+            ${item.productLink ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(item.productLink)}" data-copy-label="link sản phẩm">📋 Copy link SP</button>` : ''}
+            ${item.caption ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(item.caption)}" data-copy-label="caption">📋 Caption</button>` : ''}
+            <button type="button" class="btn btn-success btn-xs" data-mark-cart="${idx}">✅ Đã gắn giỏ (/dang-video)</button>
+          </div>
+        </div>
+      `).join('')}</div>`;
+    }
+  }
+
+  function renderTelegramCard() {
+    const badgesEl = $('#tg-queue-badges');
+    const bodyEl = $('#tg-queue-body');
+    const subEl = $('#tg-queue-subtitle');
+    if (!badgesEl || !bodyEl) return;
+
+    const tg = app.state?.telegram ?? {};
+    const worker = tg.worker ?? {};
+    const queue = tg.queue ?? null;
+    const {queued, running, done, failed, jobs, vpsWorkerOnline} = getTelegramCounts(tg);
+    const online = Boolean(worker.online || vpsWorkerOnline);
+    const paused = Boolean(worker.paused || queue?.paused);
+
+    if (subEl) {
+      if (online) {
+        const modeLabel = worker.mode === 'ssh-tunnel' || worker.mode === 'ssh-tunnel-fallback' ? 'SSH tunnel' : 'HTTPS';
+        subEl.textContent = `Worker đang kết nối (${modeLabel})${worker.lastPollAt ? ` · Poll gần nhất ${formatDateTime(worker.lastPollAt)}` : ''}`;
+      } else if (queue) {
+        subEl.textContent = 'Đã kết nối VPS Bot nhưng Local Worker trên máy đang tắt';
+      } else {
+        subEl.textContent = 'Chạy Local Worker trên máy để tự động nhận link & xử lý lệnh từ Telegram Bot';
+      }
+    }
+
+    const badgeParts = [];
+    if (online) {
+      badgeParts.push(paused
+        ? '<span class="badge badge-amber">⏸ Tạm dừng</span>'
+        : '<span class="badge badge-green">● Worker Online</span>');
+    } else {
+      badgeParts.push('<span class="badge badge-gray">○ Worker Offline</span>');
+    }
+    if (queue) {
+      badgeParts.push(`<span class="badge badge-amber">${queued} chờ</span>`);
+      if (running > 0) badgeParts.push(`<span class="badge badge-blue">${running} đang chạy</span>`);
+      badgeParts.push(`<span class="badge badge-green">${done} xong</span>`);
+      if (failed > 0) badgeParts.push(`<span class="badge badge-red">${failed} lỗi</span>`);
+    }
+    badgesEl.innerHTML = badgeParts.join('');
+
+    const sections = [];
+
+    // Worker offline hint
+    if (!worker.online) {
+      sections.push(`
+        <div class="tg-hint-box" style="margin-bottom:${jobs.length ? '12px' : '0'}">
+          <div>
+            <strong>Local Worker chưa chạy.</strong> Khởi động trên máy để nhận link sản phẩm từ <code>@vukayaffbot</code>:
+            <code>npm run worker</code>
+          </div>
+          <button type="button" class="btn btn-secondary btn-xs" data-copy-text="npm run worker" data-copy-label="lệnh chạy worker">📋 Copy lệnh</button>
+        </div>
+      `);
+    } else {
+      sections.push(`
+        <div class="tg-meta-bar">
+          ${worker.pid ? `<span>PID: <code>${esc(worker.pid)}</code></span>` : ''}
+          ${worker.effectiveUrl ? `<span>VPS: <code>${esc(worker.effectiveUrl)}</code></span>` : ''}
+          ${worker.startedAt ? `<span>Chạy từ: ${esc(formatDateTime(worker.startedAt))}</span>` : ''}
+          ${worker.lastError ? `<span class="badge badge-red">⚠ ${esc(worker.lastError)}</span>` : ''}
+        </div>
+      `);
+    }
+
+    // Active job highlight
+    if (worker.activeJob) {
+      const aj = worker.activeJob;
+      const lastLine = Array.isArray(aj.recentLogs) && aj.recentLogs.length ? aj.recentLogs[aj.recentLogs.length - 1] : '';
+      sections.push(`
+        <div class="tg-active-box">
+          <div class="tg-active-head">
+            <span>🔵 Đang xử lý Job #${esc(aj.id)} · ${esc(TG_TYPE_LABELS[aj.type] || aj.type)}</span>
+            <span class="badge badge-blue">${esc(aj.stage || 'running')}</span>
+          </div>
+          ${aj.url ? `<div class="muted-xs">🔗 ${esc(aj.url)}</div>` : ''}
+          ${aj.message ? `<div style="font-size:12.5px">${esc(aj.message)}</div>` : ''}
+          ${lastLine ? `<div class="tg-active-log" title="${esc(lastLine)}">${esc(lastLine)}</div>` : ''}
+        </div>
+      `);
+    }
+
+    // Queue jobs from VPS
+    if (jobs.length) {
+      sections.push(`
+        <div class="tg-job-list">
+          ${jobs.slice(0, 8).map((j) => {
+            const st = TG_STATUS_LABELS[j.status] || {label: j.status || 'unknown', cls: 'badge-gray'};
+            const typeLabel = TG_TYPE_LABELS[j.type] || j.type || 'job';
+            const title = j.title_hint || j.resolved_url || j.raw_url || `Job #${j.id}`;
+            return `
+              <div class="tg-job-row">
+                <div class="tg-job-main">
+                  <div class="tg-job-title">${esc(title)}</div>
+                  <div class="tg-job-meta">
+                    <span>#${esc(j.id)}</span>
+                    <span>${esc(typeLabel)}</span>
+                    ${j.stage ? `<span class="badge badge-gray">${esc(j.stage)}</span>` : ''}
+                    ${j.character_hint ? `<span>👤 ${esc(j.character_hint)}</span>` : ''}
+                    ${j.created_at ? `<span>🕒 ${esc(formatDateTime(j.created_at))}</span>` : ''}
+                  </div>
+                </div>
+                <span class="badge ${st.cls}">${esc(st.label)}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `);
+    } else if (worker.online && !worker.activeJob) {
+      sections.push('<div class="empty-box" style="padding:18px">Hàng đợi Telegram đang trống — gửi link TikTok Shop cho <code>@vukayaffbot</code> để bắt đầu.</div>');
+    }
+
+    bodyEl.innerHTML = sections.join('');
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB 2: VISUAL SCHEDULE GRID
+  // ---------------------------------------------------------------------------
+
+  function isMovableScheduledCell(cell) {
+    if (!cell || cell.state !== 'scheduled' || !cell.videoSlug) return false;
+    const nowClock = app.state?.overview?.now?.clock || '';
+    if (nowClock && cell.slot && cell.slot < nowClock) return false;
+    return true;
+  }
+
+  function renderScheduleReadyTray(ch) {
+    const tray = $('#schedule-ready-tray');
+    if (!tray) return;
+    const readyVideos = (app.state?.videos ?? []).filter((v) => v.ready && !v.publishedStatus && !(v.dialogueIssues?.length));
+    if (!readyVideos.length) {
+      tray.classList.add('hidden');
+      tray.innerHTML = '';
+      return;
+    }
+    tray.classList.remove('hidden');
+    tray.innerHTML = `
+      <span class="ready-tray-label">🎬 Video sẵn sàng (${readyVideos.length}) — kéo vào ô trống để lên lịch:</span>
+      <div class="ready-tray-list">
+        ${readyVideos.map((v) => `
+          <div class="ready-chip" draggable="true"
+            data-drag-kind="ready"
+            data-drag-slug="${esc(v.slug)}"
+            data-drag-label="${esc(v.productName || v.title || v.slug)}"
+            data-drag-channel="${esc(ch.id)}"
+            title="Kéo thả vào bất kỳ ô Slot trống nào để lên lịch (${esc(v.slug)})">
+            <span class="drag-grip" aria-hidden="true">⋮⋮</span>
+            <span class="ready-chip-text">${esc(v.productName || v.title)}</span>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  function renderSchedule() {
+    const grids = app.state.scheduleGrid.channels ?? [];
+    const sel = $('#schedule-channel-select');
+    sel.innerHTML = grids.map((g) => `<option value="${esc(g.channel.id)}" ${g.channel.id === app.selectedChannelId ? 'selected' : ''}>${esc(g.channel.name)} (${esc(g.channel.id)})</option>`).join('');
+
+    const grid = activeChannelGrid();
+    const metaEl = $('#schedule-channel-meta');
+    const container = $('#schedule-grid-container');
+
+    if (!grid) {
+      metaEl.innerHTML = '';
+      renderScheduleReadyTray({id: ''});
+      container.innerHTML = '<div class="empty-box" style="margin:16px">Chưa có kênh nào trong <code>channels.config.mjs</code>.</div>';
+      return;
+    }
+
+    const ch = grid.channel;
+    metaEl.innerHTML = `
+      <span class="badge badge-blue">${ch.videosPerDay} video/ngày · ${grid.times.length} khung giờ</span>
+      <span class="badge badge-gray">Cách nhau ${ch.productGapDays} ngày/SP</span>
+      <span class="badge ${ch.tiktokDraft ? 'badge-amber' : 'badge-green'}">${ch.tiktokDraft ? '📥 TikTok nháp' : '🚀 TikTok đăng thẳng'}</span>
+    `;
+
+    renderScheduleReadyTray(ch);
+
+    const thead = `
+      <thead>
+        <tr>
+          <th class="col-time">Khung giờ</th>
+          ${grid.days.map((d) => `
+            <th class="${d.isToday ? 'is-today' : ''}">
+              <div class="day-hdr-top">${esc(d.weekdayShort)}</div>
+              <div class="day-hdr-date">${esc(d.shortDate)}</div>
+              ${d.isToday ? '<span class="day-today-tag">Hôm nay</span>' : ''}
+            </th>
+          `).join('')}
+        </tr>
+      </thead>
+    `;
+
+    const tbodyRows = grid.rows.map((row) => `
+      <tr>
+        <td class="col-time">${esc(row.time)}</td>
+        ${row.cells.map((cell, di) => {
+          const dayMeta = grid.days[di];
+          const stLabel = STATE_LABELS[cell.state] || cell.state;
+          const title = cell.productName || cell.title || (cell.state === 'empty' ? '+ Slot trống' : '—');
+          const badges = [];
+          if (cell.state === 'published' && !cell.cartAttached) badges.push('🛒?');
+          if (cell.draft) badges.push('📥');
+          if (cell.count > 1) badges.push(`×${cell.count}`);
+
+          const movableScheduled = isMovableScheduledCell(cell);
+          const draggableProposed = cell.state === 'proposed' && Boolean(cell.videoSlug);
+          const canDrag = movableScheduled || draggableProposed;
+          const dragKind = movableScheduled ? 'scheduled' : draggableProposed ? 'proposed' : '';
+          const canDropEmpty = cell.state === 'empty';
+          const canDropSwap = movableScheduled;
+
+          const extraCls = [
+            canDrag ? 'is-draggable' : '',
+            canDropEmpty ? 'is-drop-candidate-empty' : '',
+            canDropSwap ? 'is-drop-candidate-swap' : '',
+          ].filter(Boolean).join(' ');
+
+          const dragAttrs = canDrag
+            ? `draggable="true" data-drag-kind="${dragKind}" data-drag-slug="${esc(cell.videoSlug)}" data-drag-slot="${esc(cell.slot)}" data-drag-label="${esc(title)}" data-drag-channel="${esc(ch.id)}" title="Kéo thả để đổi khung giờ hoặc hoán đổi · Bấm để xem chi tiết"`
+            : canDropEmpty
+              ? `title="Thả bài vào đây để dời lịch sang ${esc(cell.slot)} · Hoặc bấm để chọn video"`
+              : '';
+          const dropAttrs = (canDropEmpty || canDropSwap)
+            ? `data-drop-slot="${esc(cell.slot)}" data-drop-state="${esc(cell.state)}" data-drop-channel="${esc(ch.id)}"${canDropSwap ? ` data-drop-slug="${esc(cell.videoSlug)}" data-drop-label="${esc(title)}"` : ''}`
+            : '';
+
+          return `
+            <td class="${dayMeta.isToday ? 'is-today' : ''}">
+              <button type="button" class="slot-cell-btn st-${esc(cell.state)} ${extraCls}" data-open-slot="${esc(cell.slot)}" data-channel="${esc(ch.id)}" ${dragAttrs} ${dropAttrs}>
+                <span class="slot-cell-top">
+                  <span>${canDrag ? '<span class="drag-grip" aria-hidden="true">⋮⋮</span>' : ''}${esc(stLabel)}</span>
+                  <span>${esc(badges.join(' '))}</span>
+                </span>
+                <span class="slot-cell-title">${esc(title)}</span>
+              </button>
+            </td>
+          `;
+        }).join('')}
+      </tr>
+    `).join('');
+
+    const offSlotRow = grid.hasOffSlotPosts ? `
+      <tr>
+        <td class="col-time" title="Bài đăng ngoài các khung giờ cố định — kéo lên lưới trên để xếp đúng khung giờ">Ngoài giờ</td>
+        ${grid.offSlotDays.map((col, di) => {
+          const dayMeta = grid.days[di];
+          if (!col.items.length) return `<td class="${dayMeta.isToday ? 'is-today' : ''}"><div class="muted-xs" style="text-align:center;padding:12px 0">—</div></td>`;
+          return `
+            <td class="${dayMeta.isToday ? 'is-today' : ''}">
+              <div class="offslot-stack">
+                ${col.items.map((item, idx) => {
+                  const movable = isMovableScheduledCell(item);
+                  const label = item.productName || item.title;
+                  const dragAttrs = movable
+                    ? `draggable="true" data-drag-kind="scheduled" data-drag-slug="${esc(item.videoSlug)}" data-drag-slot="${esc(item.slot)}" data-drag-label="${esc(label)}" data-drag-channel="${esc(ch.id)}" data-drop-slot="${esc(item.slot)}" data-drop-state="scheduled" data-drop-channel="${esc(ch.id)}" data-drop-slug="${esc(item.videoSlug)}" data-drop-label="${esc(label)}" title="Kéo lên một ô khung giờ cố định để dời lịch, hoặc thả lên bài khác để hoán đổi"`
+                    : '';
+                  return `
+                    <button type="button" class="slot-cell-btn st-${esc(item.state)} ${movable ? 'is-draggable is-drop-candidate-swap' : ''}" data-open-offslot="${esc(col.day)}:${idx}" data-channel="${esc(ch.id)}" ${dragAttrs}>
+                      <span class="slot-cell-top">
+                        <span class="offslot-time-tag">${movable ? '<span class="drag-grip" aria-hidden="true">⋮⋮</span>' : ''}${esc(item.time)}</span>
+                        <span>${item.state === 'published' && !item.cartAttached ? '🛒?' : ''} ${item.draft ? '📥' : ''}</span>
+                      </span>
+                      <span class="slot-cell-title">${esc(label)}</span>
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </td>
+          `;
+        }).join('')}
+      </tr>
+    ` : '';
+
+    container.innerHTML = `<table class="schedule-table">${thead}<tbody>${tbodyRows}${offSlotRow}</tbody></table>`;
+  }
+
+  function clearDragVisuals() {
+    const table = $('#schedule-grid-container .schedule-table');
+    if (table) table.classList.remove('is-drag-active');
+    $$('#panel-schedule .is-dragging').forEach((el) => el.classList.remove('is-dragging'));
+    $$('#panel-schedule .drop-over-move, #panel-schedule .drop-over-swap').forEach((el) => {
+      el.classList.remove('drop-over-move', 'drop-over-swap');
+    });
+  }
+
+  function resolveDropAction(drag, targetEl) {
+    if (!drag || !targetEl) return null;
+    const dropSlot = targetEl.dataset.dropSlot;
+    const dropState = targetEl.dataset.dropState;
+    const dropChannel = targetEl.dataset.dropChannel || drag.channel;
+    const dropSlug = targetEl.dataset.dropSlug || '';
+    const dropLabel = targetEl.dataset.dropLabel || '';
+    if (!dropSlot || dropChannel !== drag.channel) return null;
+    if (drag.slot && dropSlot === drag.slot && (!dropSlug || dropSlug === drag.slug)) return null;
+
+    if (dropState === 'empty') {
+      return {
+        action: drag.kind === 'scheduled' ? 'reschedule' : 'schedule',
+        channel: dropChannel,
+        slug: drag.slug,
+        label: drag.label,
+        fromSlot: drag.slot || null,
+        targetSlot: dropSlot,
+      };
+    }
+    if (dropState === 'scheduled' && drag.kind === 'scheduled' && dropSlug && dropSlug !== drag.slug) {
+      return {
+        action: 'swap',
+        channel: dropChannel,
+        slug: drag.slug,
+        label: drag.label,
+        fromSlot: drag.slot || null,
+        targetSlug: dropSlug,
+        targetLabel: dropLabel,
+        targetSlot: dropSlot,
+      };
+    }
+    return null;
+  }
+
+  async function executeScheduleDrop(move, {allowSameProduct = false} = {}) {
+    if (!move || app.scheduleBusy) return;
+
+    // Optional AI Agent mode: delegate fully to `/dang-video` skill in Live Console
+    if (app.scheduleDragMode === 'agent') {
+      const forceFlag = allowSameProduct ? ' --allow-same-product' : '';
+      let args = '';
+      if (move.action === 'swap') {
+        args = `hoán đổi giờ đăng giữa ${move.slug} và ${move.targetSlug} trên kênh ${move.channel} (swap ${move.slug} ${move.targetSlug} --channel ${move.channel}${forceFlag})`;
+      } else if (move.action === 'reschedule') {
+        args = `dời lịch video ${move.slug} trên kênh ${move.channel} sang lúc ${move.targetSlot} (reschedule ${move.slug} --channel ${move.channel} --at "${move.targetSlot}"${forceFlag})`;
+      } else {
+        args = `lên lịch video ${move.slug} lên kênh ${move.channel} vào lúc ${move.targetSlot} (schedule ${move.slug} --channel ${move.channel} --at "${move.targetSlot}"${forceFlag})`;
+      }
+      await runSkill('dang-video', args);
+      return;
+    }
+
+    app.scheduleBusy = true;
+    const busyEls = [
+      move.fromSlot ? $(`#schedule-grid-container [data-drag-slug="${CSS.escape(move.slug)}"]`) : null,
+      $(`#schedule-grid-container [data-drop-slot="${CSS.escape(move.targetSlot)}"]`),
+    ].filter(Boolean);
+    busyEls.forEach((el) => el.classList.add('is-moving'));
+
+    const actionText = move.action === 'swap'
+      ? `Đang hoán đổi ${move.fromSlot?.slice(11) || ''} ⇄ ${move.targetSlot.slice(11)} lên Zernio…`
+      : `Đang dời lịch sang ${move.targetSlot} trên Zernio…`;
+    toast(`⏳ ${actionText}`, 'info');
+
+    try {
+      const res = await fetch('/api/schedule/move', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          action: move.action,
+          channel: move.channel,
+          slug: move.slug,
+          targetSlot: move.targetSlot,
+          targetSlug: move.targetSlug || undefined,
+          allowSameProduct,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (res.status === 409 && data.canForce) {
+          openModal('⚠️ Xung đột luật cách ngày sản phẩm', `
+            <div class="quality-banner warn" style="margin-bottom:12px">${esc(data.error)}</div>
+            <p class="muted">Luật mặc định giữ cùng một sản phẩm cách nhau tối thiểu <strong>${esc(app.state?.config?.productGapDays ?? 7)} ngày</strong> để tránh TikTok đánh trùng nội dung. Bạn vẫn muốn thực hiện thay đổi này chứ?</p>
+            <div class="action-row" style="justify-content:flex-end;margin-top:14px">
+              <button type="button" class="btn btn-ghost" data-close-modal>Hủy</button>
+              <button type="button" class="btn btn-primary" id="btn-force-schedule-move">Vẫn dời (--allow-same-product)</button>
+            </div>
+          `);
+          $('#btn-force-schedule-move')?.addEventListener('click', () => {
+            closeModal();
+            executeScheduleDrop(move, {allowSameProduct: true});
+          });
+          return;
+        }
+        throw new Error(data.error || `Lỗi HTTP ${res.status}`);
+      }
+
+      const okMsg = move.action === 'swap'
+        ? `✔ Đã hoán đổi: ${move.fromSlot || move.slug} ⇄ ${move.targetSlot}`
+        : `✔ Đã cập nhật lịch → ${move.targetSlot}`;
+      toast(okMsg, 'ok');
+      await refreshState({keepSkillEditor: true});
+    } catch (err) {
+      toast(`✖ Không điều chỉnh được lịch: ${err.message}`, 'err');
+    } finally {
+      busyEls.forEach((el) => el.classList.remove('is-moving'));
+      app.scheduleBusy = false;
+    }
+  }
+
+  function openSlotDrawer(cell, channelId) {
+    const chId = channelId || cell.channel || activeChannelGrid()?.channel?.id || '';
+    const stLabel = STATE_LABELS[cell.state] || cell.state;
+    const statusBadgeClass = {
+      published: 'badge-green',
+      scheduled: 'badge-blue',
+      draft: 'badge-amber',
+      publishing: 'badge-amber',
+      proposed: 'badge-purple',
+      failed: 'badge-red',
+      empty: 'badge-gray',
+      past_empty: 'badge-gray',
+    }[cell.state] || 'badge-gray';
+
+    $('#drawer-eyebrow').textContent = `Kênh ${chId} · ${cell.slot}`;
+    $('#drawer-title').textContent = cell.productName || cell.title || `Slot ${cell.slot}`;
+
+    const readyVideos = (app.state?.videos ?? []).filter((v) => v.ready && !v.publishedStatus);
+    const hasPost = ['published', 'scheduled', 'draft', 'publishing', 'failed'].includes(cell.state);
+    const isProposed = cell.state === 'proposed';
+    const isEmpty = cell.state === 'empty' || cell.state === 'past_empty';
+
+    const hashtags = cell.hashtags ?? [];
+    const extraTags = cell.extraHashtags ?? [];
+    const fullCaptionWithTags = cell.caption
+      ? (hashtags.length && !cell.caption.includes('#') ? `${cell.caption}\n\n${hashtags.join(' ')}` : cell.caption)
+      : '';
+
+    const bodyHtml = [];
+    bodyHtml.push(`
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <span class="badge ${statusBadgeClass}">${esc(stLabel)}</span>
+        ${cell.draft ? '<span class="badge badge-amber">📥 Chế độ nháp TikTok</span>' : ''}
+        ${cell.state === 'published' ? (cell.cartAttached ? '<span class="badge badge-green">🛒 Đã gắn giỏ</span>' : '<span class="badge badge-amber">🛒 Chưa gắn giỏ</span>') : ''}
+        ${cell.videoSlug ? `<code title="Video slug">${esc(cell.videoSlug)}</code>` : ''}
+      </div>
+    `);
+
+    if (cell.error) {
+      bodyHtml.push(`<div class="quality-banner err">✖ Lỗi nền tảng: ${esc(cell.error)}</div>`);
+    }
+
+    if (hasPost || isProposed) {
+      bodyHtml.push(`
+        <div class="detail-section">
+          <div class="detail-section-title">Thông tin bài &amp; Sản phẩm</div>
+          <div><strong>Tiêu đề video:</strong> ${esc(cell.title || '—')}</div>
+          <div><strong>Sản phẩm:</strong> ${esc(cell.productFullName || cell.productName || '—')}</div>
+          <div class="action-row" style="margin-top:4px">
+            ${cell.tiktokUrl ? `<a class="btn btn-secondary btn-xs" href="${esc(cell.tiktokUrl)}" target="_blank" rel="noopener">🔗 Mở bài TikTok</a>` : ''}
+            ${cell.productLink ? `<a class="btn btn-secondary btn-xs" href="${esc(cell.productLink)}" target="_blank" rel="noopener">🛍️ Mở link Shop</a>` : ''}
+            ${cell.productLink ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(cell.productLink)}" data-copy-label="link sản phẩm">📋 Copy link SP</button>` : ''}
+          </div>
+        </div>
+      `);
+
+      bodyHtml.push(`
+        <div class="detail-section">
+          <div class="detail-section-title">Caption &amp; Hashtags</div>
+          <div class="caption-box">${esc(fullCaptionWithTags || '(Chưa có caption)')}</div>
+          ${hashtags.length ? `<div class="tags-wrap">${hashtags.map((t) => `<span class="tag-chip">${esc(t)}</span>`).join('')}</div>` : ''}
+          ${extraTags.length ? `<div class="muted-xs">Hashtag gợi ý thêm tay: <code>${esc(extraTags.join(' '))}</code></div>` : ''}
+          <div class="action-row">
+            <button type="button" class="btn btn-primary btn-xs" data-copy-text="${esc(fullCaptionWithTags)}" data-copy-label="caption">📋 Copy Caption</button>
+            ${hashtags.length ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(hashtags.join(' '))}" data-copy-label="hashtag">📋 Copy Hashtag</button>` : ''}
+            ${extraTags.length ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(extraTags.join(' '))}" data-copy-label="hashtag gợi ý">📋 Copy tag thêm</button>` : ''}
+          </div>
+        </div>
+      `);
+    }
+
+    // Skill Actions section (ALL go via /dang-video!)
+    const actionButtons = [];
+    if (isProposed && cell.videoSlug) {
+      actionButtons.push(`<button type="button" class="btn btn-primary" data-drawer-skill="dang-video" data-drawer-args="lên lịch video ${esc(cell.videoSlug)} lên kênh ${esc(chId)} vào lúc ${esc(cell.slot)}">📅 Lên lịch video đề xuất vào ${esc(cell.slot)} (/dang-video)</button>`);
+    }
+    if (isEmpty || isProposed) {
+      if (readyVideos.length) {
+        actionButtons.push(`
+          <div class="detail-section" style="margin-top:4px">
+            <div class="detail-section-title">Chọn video sẵn sàng xếp vào slot ${esc(cell.slot)}</div>
+            <select id="drawer-pick-video" class="input">
+              ${readyVideos.map((v) => `<option value="${esc(v.slug)}">${esc(v.productName)} — ${esc(v.title)}</option>`).join('')}
+            </select>
+            <button type="button" class="btn btn-primary btn-sm" id="drawer-schedule-picked" data-slot="${esc(cell.slot)}" data-channel="${esc(chId)}">▶ Xếp vào ${esc(cell.slot)} (/dang-video)</button>
+          </div>
+        `);
+      } else {
+        actionButtons.push('<div class="muted-xs">Chưa có video sẵn sàng trong máy. Hãy vào tab 🛍️ Sản phẩm để chạy <code>/lam-video-aff</code>.</div>');
+      }
+      actionButtons.push(`<button type="button" class="btn btn-secondary" data-drawer-skill="dang-video" data-drawer-args="lên lịch tự động các video sẵn sàng vào slot trống của kênh ${esc(chId)}">⚡ Lên lịch tự động tất cả slot trống (/dang-video)</button>`);
+    }
+    if (cell.state === 'published' && !cell.cartAttached) {
+      actionButtons.push(`<button type="button" class="btn btn-success" data-drawer-skill="dang-video" data-drawer-args="đánh dấu đã gắn giỏ hàng (cart ${esc(cell.videoSlug)} --channel ${esc(chId)})">✅ Đánh dấu đã gắn giỏ (/dang-video)</button>`);
+    } else if (cell.state === 'published' && cell.cartAttached) {
+      actionButtons.push(`<button type="button" class="btn btn-ghost btn-sm" data-drawer-skill="dang-video" data-drawer-args="bỏ đánh dấu gắn giỏ hàng (cart ${esc(cell.videoSlug)} --channel ${esc(chId)} --undo)">↩ Bỏ đánh dấu đã gắn giỏ (/dang-video)</button>`);
+    }
+    if (cell.state === 'failed') {
+      actionButtons.push(`<button type="button" class="btn btn-primary" data-drawer-skill="dang-video" data-drawer-args="đăng lại (retry) bài ${esc(cell.videoSlug)} trên kênh ${esc(chId)}">🔁 Đăng lại bài bị lỗi (/dang-video)</button>`);
+    }
+    if (hasPost) {
+      actionButtons.push(`<button type="button" class="btn btn-secondary" data-drawer-skill="dang-video" data-drawer-args="cập nhật trạng thái (status) từ Zernio cho kênh ${esc(chId)}">🔄 Cập nhật trạng thái từ Zernio (/dang-video)</button>`);
+    }
+    if (cell.state === 'scheduled' || cell.state === 'failed') {
+      actionButtons.push(`<button type="button" class="btn btn-danger-outline" data-drawer-skill="dang-video" data-drawer-args="hủy bài ${esc(cell.videoSlug)} trên kênh ${esc(chId)} (cancel)">🚫 Hủy bài này (/dang-video)</button>`);
+    }
+
+    bodyHtml.push(`
+      <div class="detail-section">
+        <div class="detail-section-title">Thao tác qua Skill <code>/dang-video</code></div>
+        <div class="action-stack">${actionButtons.join('')}</div>
+      </div>
+    `);
+
+    $('#drawer-body').innerHTML = bodyHtml.join('');
+    $('#drawer-overlay').classList.remove('hidden');
+    $('#slot-drawer').classList.remove('hidden');
+  }
+
+  function closeDrawer() {
+    $('#drawer-overlay').classList.add('hidden');
+    $('#slot-drawer').classList.add('hidden');
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB 3: PRODUCTS
+  // ---------------------------------------------------------------------------
+
+  function productMatchesFilter(p, filter) {
+    if (filter === 'all') return true;
+    if (filter === 'researched') return p.status === 'researched';
+    if (filter === 'rejected') return p.status === 'rejected';
+    if (filter === 'pending') return p.status === 'new' || p.status === 'fetched';
+    if (filter === 'error') return p.status === 'error' || p.status === 'captcha';
+    return true;
+  }
+
+  function renderProducts() {
+    const all = app.state.products ?? [];
+    const minRating = app.state.config?.minRating ?? 4.3;
+
+    // Update filter counts
+    for (const f of ['all', 'researched', 'rejected', 'pending', 'error']) {
+      const el = $(`[data-count="${f}"]`);
+      if (el) el.textContent = all.filter((p) => productMatchesFilter(p, f)).length;
+    }
+
+    const q = app.productSearch.trim().toLowerCase();
+    const filtered = all.filter((p) => {
+      if (!productMatchesFilter(p, app.productFilter)) return false;
+      if (!q) return true;
+      return [p.shortName, p.title, p.slug, p.category, p.statusLabel].join(' ').toLowerCase().includes(q);
+    });
+
+    const grid = $('#products-grid');
+    if (!filtered.length) {
+      grid.innerHTML = '<div class="empty-box" style="grid-column:1/-1">Không tìm thấy sản phẩm phù hợp. Dán link TikTok Shop vào khung trên để chạy <code>/them-link</code>.</div>';
+      return;
+    }
+
+    grid.innerHTML = filtered.map((p) => {
+      const lowRating = p.rating != null && Number(p.rating) < minRating;
+      const stBadge = {
+        researched: 'badge-green',
+        rejected: 'badge-red',
+        fetched: 'badge-blue',
+        new: 'badge-gray',
+        captcha: 'badge-amber',
+        error: 'badge-red',
+      }[p.status] || 'badge-gray';
+
+      const thumb = p.thumbUrl
+        ? `<img class="product-thumb" src="${esc(p.thumbUrl)}" alt="${esc(p.shortName)}" loading="lazy" />`
+        : '<div class="product-thumb-placeholder">🛍️</div>';
+
+      const ratingChip = p.rating != null
+        ? `<span class="metric-chip ${lowRating ? 'metric-rating-low' : 'metric-rating-ok'}" title="${lowRating ? `Thấp hơn chuẩn ${minRating}★` : 'Đạt chuẩn sao'}">★ ${esc(p.rating)}</span>`
+        : '<span class="metric-chip muted">★ —</span>';
+
+      const qualityBanner = p.quality?.errors?.length
+        ? `<div class="quality-banner err">⛔ ${esc(p.quality.errors.join(' · '))}</div>`
+        : p.quality?.warnings?.length
+          ? `<div class="quality-banner warn">⚠ ${esc(p.quality.warnings.join(' · '))}</div>`
+          : '';
+
+      return `
+        <article class="product-card ${p.status === 'rejected' || lowRating ? 'is-rejected' : ''}">
+          <div class="product-top">
+            ${thumb}
+            <div class="product-info">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <span class="badge ${stBadge}">${esc(p.statusLabel)}</span>
+                ${p.category ? `<span class="badge badge-gray">${esc(p.category)}</span>` : ''}
+              </div>
+              <div class="product-title" title="${esc(p.title)}">${esc(p.shortName)}</div>
+              <div class="product-full" title="${esc(p.title)}">${esc(p.title)}</div>
+            </div>
+          </div>
+
+          <div class="product-metrics">
+            <span class="metric-chip metric-price">${esc(p.price || 'Chưa rõ giá')}</span>
+            ${ratingChip}
+            <span class="metric-chip">💬 ${formatNumber(p.reviewCount)}</span>
+            <span class="metric-chip">📦 ${formatNumber(p.soldCount)}</span>
+            <span class="metric-chip">🎬 ${p.videoCount} video</span>
+            <span class="metric-chip" title="Ảnh sạch / tổng ảnh">🖼️ ${p.cleanImagesCount}/${p.totalImages}</span>
+          </div>
+
+          ${qualityBanner}
+
+          <div class="product-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-open-create-video="${esc(p.slug)}">🎬 Tạo video (/lam-video-aff)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-open-research="${esc(p.slug)}" ${p.hasResearch ? '' : 'title="Chưa có file research.md"'}>📄 research.md</button>
+            ${p.affiliateUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(p.affiliateUrl)}" target="_blank" rel="noopener">🔗 Shop</a>` : ''}
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  async function openResearchModal(slug) {
+    openModal(`research.md · ${slug}`, '<div class="muted">Đang đọc research.md…</div>');
+    try {
+      const data = await api(`/api/products/${encodeURIComponent(slug)}/research`);
+      if (!data.exists) {
+        $('#modal-body').innerHTML = `
+          <div class="empty-box">
+            <p>Sản phẩm <code>${esc(slug)}</code> chưa có file <code>research.md</code>.</p>
+            <button type="button" class="btn btn-primary btn-sm" id="modal-run-research" data-slug="${esc(slug)}">▶ Chạy /them-link để phân tích</button>
+          </div>
+        `;
+      } else {
+        $('#modal-body').innerHTML = `
+          <div class="action-row" style="justify-content:flex-end">
+            <button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(data.content)}" data-copy-label="research.md">📋 Copy Markdown</button>
+          </div>
+          <div class="md-view">${renderSimpleMarkdown(data.content)}</div>
+        `;
+      }
+    } catch (err) {
+      $('#modal-body').innerHTML = `<div class="form-error">${esc(err.message)}</div>`;
+    }
+  }
+
+  function openCreateVideoModal(slug) {
+    const product = (app.state.products ?? []).find((p) => p.slug === slug);
+    const cfg = app.state.config ?? {};
+    const chars = app.state.characters ?? [];
+    const styles = cfg.styles ?? ['lifestyle', 'hai_huoc', 'pov', 'drama', 'cam_xuc', 'cinematic', 'motion', 'tvc', 'chot_don'];
+    const defaultProvider = cfg.defaultProvider || 'muse';
+
+    const warnHtml = product?.quality?.errors?.length
+      ? `<div class="quality-banner err">⚠ Lưu ý: ${esc(product.quality.errors.join(' · '))}. Skill /lam-video-aff sẽ từ chối nếu sản phẩm không đạt chuẩn trừ khi bạn xác nhận rõ.</div>`
+      : '';
+
+    const html = `
+      ${warnHtml}
+      <form id="create-video-form" class="form-grid" data-slug="${esc(slug)}">
+        <div class="form-field full">
+          <label class="field-label">Sản phẩm</label>
+          <div class="caption-box"><strong>${esc(product?.shortName || slug)}</strong> <span class="muted">(${esc(slug)})</span></div>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="cv-character">Nhân vật</label>
+          <select id="cv-character" class="input">
+            <option value="auto">Tự động (auto)</option>
+            ${chars.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.id)} · ${esc(c.gender || '')})</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="cv-style">Phong cách (style)</label>
+          <select id="cv-style" class="input">
+            <option value="auto">Tự động (auto)</option>
+            ${styles.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="cv-provider">Nguồn tạo clip (provider)</label>
+          <select id="cv-provider" class="input">
+            <option value="muse" ${defaultProvider === 'muse' ? 'selected' : ''}>Muse (clip 10s · không watermark)</option>
+            <option value="flow" ${defaultProvider === 'flow' ? 'selected' : ''}>Google Flow (clip 15s · dùng credit)</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="cv-duration">Thời lượng</label>
+          <select id="cv-duration" class="input"></select>
+        </div>
+        <div class="form-field full">
+          <label class="field-label" for="cv-note">Yêu cầu thêm cho kịch bản (tuỳ chọn)</label>
+          <input id="cv-note" class="input" type="text" placeholder="Ví dụ: tập trung nhấn mạnh giá hời, hook thật nhanh…" />
+        </div>
+        <div class="form-field full action-row" style="justify-content:flex-end;margin-top:6px">
+          <button type="button" class="btn btn-ghost" data-close-modal>Hủy</button>
+          <button type="submit" class="btn btn-primary">▶ Chạy /lam-video-aff</button>
+        </div>
+      </form>
+    `;
+
+    openModal(`Tạo video qua /lam-video-aff`, html);
+
+    const syncDurations = () => {
+      const prov = $('#cv-provider').value;
+      const list = prov === 'muse' ? (cfg.museDurations || [10, 20, 30]) : (cfg.flowDurations || [15, 30]);
+      const def = prov === 'muse' ? 20 : 15;
+      $('#cv-duration').innerHTML = list.map((d) => `<option value="${d}" ${d === def ? 'selected' : ''}>${d} giây</option>`).join('');
+    };
+    syncDurations();
+    $('#cv-provider').addEventListener('change', syncDurations);
+  }
+
+  function openBatchVideoModal() {
+    const cfg = app.state.config ?? {};
+    const chars = app.state.characters ?? [];
+    const defaultProvider = cfg.defaultProvider || 'muse';
+    const html = `
+      <form id="batch-video-form" class="form-grid">
+        <div class="form-field">
+          <label class="field-label" for="bv-count">Số lượng video</label>
+          <input id="bv-count" class="input" type="number" min="1" max="20" value="3" />
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="bv-character">Nhân vật</label>
+          <select id="bv-character" class="input">
+            <option value="auto">Tự động xoay vòng (auto)</option>
+            ${chars.map((c) => `<option value="${esc(c.id)}">${esc(c.name)} (${esc(c.id)})</option>`).join('')}
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="bv-provider">Nguồn clip</label>
+          <select id="bv-provider" class="input">
+            <option value="muse" ${defaultProvider === 'muse' ? 'selected' : ''}>Muse</option>
+            <option value="flow" ${defaultProvider === 'flow' ? 'selected' : ''}>Google Flow</option>
+          </select>
+        </div>
+        <div class="form-field">
+          <label class="field-label" for="bv-duration">Thời lượng</label>
+          <select id="bv-duration" class="input">
+            <option value="20" selected>20 giây</option>
+            <option value="10">10 giây</option>
+            <option value="15">15 giây</option>
+            <option value="30">30 giây</option>
+          </select>
+        </div>
+        <div class="form-field full">
+          <label class="field-label" for="bv-note">Ghi chú thêm</label>
+          <input id="bv-note" class="input" type="text" placeholder="Ví dụ: ưu tiên sản phẩm đạt chuẩn chưa có video…" />
+        </div>
+        <div class="form-field full action-row" style="justify-content:flex-end">
+          <button type="button" class="btn btn-ghost" data-close-modal>Hủy</button>
+          <button type="submit" class="btn btn-primary">▶ Chạy /lam-nhieu-video-aff</button>
+        </div>
+      </form>
+    `;
+    openModal('Làm lô video qua /lam-nhieu-video-aff', html);
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB 4: VIDEOS
+  // ---------------------------------------------------------------------------
+
+  function videoMatchesFilter(v, filter) {
+    if (filter === 'all') return true;
+    if (filter === 'unscheduled') return v.ready && !v.publishedStatus;
+    if (filter === 'scheduled') return Boolean(v.publishedStatus);
+    if (filter === 'issues') return (v.dialogueIssues?.length ?? 0) > 0;
+    return true;
+  }
+
+  function renderVideos() {
+    const all = app.state.videos ?? [];
+    for (const f of ['all', 'unscheduled', 'scheduled', 'issues']) {
+      const el = $(`[data-vcount="${f}"]`);
+      if (el) el.textContent = all.filter((v) => videoMatchesFilter(v, f)).length;
+    }
+
+    const q = app.videoSearch.trim().toLowerCase();
+    const filtered = all.filter((v) => {
+      if (!videoMatchesFilter(v, app.videoFilter)) return false;
+      if (!q) return true;
+      return [v.title, v.slug, v.productName, v.character, v.style, v.hookText, v.caption].join(' ').toLowerCase().includes(q);
+    });
+
+    const grid = $('#videos-grid');
+    if (!filtered.length) {
+      grid.innerHTML = '<div class="empty-box" style="grid-column:1/-1">Không có video nào trong <code>videos/</code> khớp bộ lọc (lưu ý: video đã đăng lên Zernio có thể đã được dọn tự động theo <code>cleanupAfterPublish</code>).</div>';
+      return;
+    }
+
+    grid.innerHTML = filtered.map((v) => {
+      const statusBadge = v.publishedStatus
+        ? `<span class="badge badge-green">${esc(STATE_LABELS[v.publishedStatus] || v.publishedStatus)}</span>`
+        : v.ready
+          ? '<span class="badge badge-blue">Sẵn sàng đăng</span>'
+          : '<span class="badge badge-amber">Chưa ghép xong</span>';
+
+      return `
+        <article class="video-card">
+          <div class="video-thumb-wrap" data-open-video="${esc(v.slug)}">
+            ${v.thumbnailUrl ? `<img src="${esc(v.thumbnailUrl)}" alt="${esc(v.title)}" loading="lazy" />` : ''}
+            <div class="video-thumb-overlay">
+              <div class="video-badges-top">
+                ${statusBadge}
+                ${v.style ? `<span class="badge badge-gray">${esc(v.style)}</span>` : ''}
+                ${v.character ? `<span class="badge badge-purple">${esc(v.character)}</span>` : ''}
+                ${v.provider ? `<span class="badge badge-gray">${esc(v.provider)}</span>` : ''}
+                ${v.seconds ? `<span class="badge badge-gray">${v.seconds}s</span>` : ''}
+              </div>
+              <div class="video-hook">${v.hookText ? formatHookText(v.hookText) : '▶ Xem chi tiết'}</div>
+            </div>
+          </div>
+
+          <div class="video-body">
+            <div class="video-title">${esc(v.title)}</div>
+            <div class="muted-xs">🛍️ ${esc(v.productName)}</div>
+            <div class="video-caption-preview">${esc(v.captionText || v.caption || '(Chưa có caption)')}</div>
+            ${v.dialogueIssues?.length ? `<div class="quality-banner err">⚠ Lỗi thoại: ${esc(v.dialogueIssues.join('; '))}</div>` : ''}
+            <div class="video-actions">
+              <button type="button" class="btn btn-secondary btn-sm" data-open-video="${esc(v.slug)}">▶ Xem &amp; Soát</button>
+              <button type="button" class="btn btn-ghost btn-sm" data-copy-text="${esc(v.captionText || v.caption)}" data-copy-label="caption">📋 Caption</button>
+              <button type="button" class="btn btn-primary btn-sm" data-schedule-video="${esc(v.slug)}">📅 Lên lịch (/dang-video)</button>
+            </div>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function openVideoModal(slug) {
+    const v = (app.state.videos ?? []).find((x) => x.slug === slug);
+    if (!v) return;
+    const chId = activeChannelGrid()?.channel?.id || 'vukaykhampha';
+    const tags = v.mergedHashtags?.length ? v.mergedHashtags : (v.hashtags ?? []);
+    const fullCaption = v.captionText || v.caption || '';
+
+    const html = `
+      <div class="video-modal-grid">
+        <div>
+          <div class="segmented" style="margin-bottom:8px" id="vm-media-tabs">
+            <button type="button" class="seg-btn active" data-vm-view="video">🎬 Video</button>
+            ${v.checkUrl ? '<button type="button" class="seg-btn" data-vm-view="check">🔍 check.jpg</button>' : ''}
+            ${v.thumbnailUrl ? '<button type="button" class="seg-btn" data-vm-view="thumb">🖼️ Ảnh bìa</button>' : ''}
+          </div>
+          <div id="vm-view-video">
+            ${v.videoUrl
+              ? `<video class="video-player" controls playsinline preload="metadata" src="${esc(v.videoUrl)}" ${v.thumbnailUrl ? `poster="${esc(v.thumbnailUrl)}"` : ''}></video>`
+              : '<div class="empty-box">Chưa có file video.mp4</div>'}
+          </div>
+          <div id="vm-view-check" class="hidden">
+            ${v.checkUrl ? `<img class="preview-img" src="${esc(v.checkUrl)}" alt="check.jpg" />` : ''}
+          </div>
+          <div id="vm-view-thumb" class="hidden">
+            ${v.thumbnailUrl ? `<img class="preview-img" src="${esc(v.thumbnailUrl)}" alt="thumbnail.jpg" />` : ''}
+          </div>
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${v.style ? `<span class="badge badge-blue">${esc(v.style)}</span>` : ''}
+            ${v.character ? `<span class="badge badge-purple">${esc(v.character)}</span>` : ''}
+            ${v.provider ? `<span class="badge badge-gray">${esc(v.provider)}</span>` : ''}
+            ${v.seconds ? `<span class="badge badge-gray">${v.seconds}s</span>` : ''}
+          </div>
+          <div>
+            <div class="field-label">Tiêu đề &amp; Hook</div>
+            <div><strong>${esc(v.title)}</strong></div>
+            ${v.hookText ? `<div class="muted-xs" style="margin-top:2px">Hook: ${esc(v.hookText)}</div>` : ''}
+          </div>
+          <div class="detail-section">
+            <div class="detail-section-title">Caption &amp; Hashtags</div>
+            <div class="caption-box">${esc(fullCaption || '(Trống)')}</div>
+            ${tags.length ? `<div class="tags-wrap">${tags.map((t) => `<span class="tag-chip">${esc(t)}</span>`).join('')}</div>` : ''}
+            <div class="action-row">
+              <button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(fullCaption)}" data-copy-label="caption">📋 Copy Caption</button>
+              ${tags.length ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(tags.join(' '))}" data-copy-label="hashtag">📋 Copy Hashtags</button>` : ''}
+            </div>
+          </div>
+
+          <form id="modal-schedule-video-form" class="detail-section" data-slug="${esc(v.slug)}" data-channel="${esc(chId)}">
+            <div class="detail-section-title">Lên lịch đăng qua Skill <code>/dang-video</code></div>
+            <input id="msv-at" class="input" type="text" placeholder='Giờ cụ thể tuỳ chọn (vd: 2026-12-06 19:30) — để trống để tự xếp slot kế tiếp' />
+            <button type="submit" class="btn btn-primary btn-sm">📅 Lên lịch bài này (/dang-video)</button>
+          </form>
+        </div>
+      </div>
+    `;
+    openModal(v.title, html);
+
+    $('#vm-media-tabs')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-vm-view]');
+      if (!btn) return;
+      const view = btn.dataset.vmView;
+      $$('#vm-media-tabs .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      ['video', 'check', 'thumb'].forEach((k) => {
+        const el = $(`#vm-view-${k}`);
+        if (el) el.classList.toggle('hidden', k !== view);
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // TAB 5: SKILLS & DIRECT SKILL.MD EDITOR
+  // ---------------------------------------------------------------------------
+
+  function renderSkillsDirectory({keepSkillEditor = true} = {}) {
+    const skills = app.state.skills ?? [];
+    const q = app.skillSearch.trim().toLowerCase();
+    const filtered = skills.filter((s) =>
+      !q || s.name.toLowerCase().includes(q) || (s.description || '').toLowerCase().includes(q),
+    );
+
+    const listEl = $('#skill-list');
+    if (!filtered.length) {
+      listEl.innerHTML = '<div class="empty-box">Không thấy skill nào trong <code>.agents/skills/</code>.</div>';
+      return;
+    }
+
+    listEl.innerHTML = filtered.map((s) => `
+      <button type="button" class="skill-item ${s.name === app.selectedSkillName ? 'active' : ''}" data-select-skill="${esc(s.name)}">
+        <div class="skill-item-top">
+          <span class="skill-item-name">/${esc(s.name)}</span>
+          <span class="badge ${s.claudeLinked ? 'badge-green' : 'badge-amber'}" title="${s.claudeLinked ? 'Đã symlink .claude/skills' : 'Chưa symlink .claude/skills (vẫn chạy được qua đường dẫn SKILL.md)'}">
+            ${s.claudeLinked ? 'linked' : 'agents'}
+          </span>
+        </div>
+        <div class="skill-item-desc">${esc(s.description || '(Chưa có mô tả)')}</div>
+      </button>
+    `).join('');
+
+    if (!app.selectedSkillName && skills.length) {
+      selectSkill(skills[0].name);
+    } else if (app.selectedSkillName && !keepSkillEditor) {
+      selectSkill(app.selectedSkillName);
+    }
+  }
+
+  async function selectSkill(name) {
+    if (app.skillDirty && app.selectedSkillName && app.selectedSkillName !== name) {
+      if (!window.confirm(`Skill /${app.selectedSkillName} có thay đổi chưa lưu. Bỏ thay đổi và chuyển sang /${name}?`)) {
+        return;
+      }
+    }
+    app.selectedSkillName = name;
+    renderSkillsDirectory({keepSkillEditor: true});
+
+    try {
+      const {skill} = await api(`/api/skills/${encodeURIComponent(name)}`);
+      $('#skill-selected-name').textContent = `/${skill.name}`;
+      $('#skill-selected-desc').textContent = skill.description || '';
+      const linkBadge = $('#skill-link-badge');
+      linkBadge.className = `badge ${skill.claudeLinked ? 'badge-green' : 'badge-amber'}`;
+      linkBadge.textContent = skill.claudeLinked ? '✔ .claude/skills linked' : 'ℹ .agents/skills';
+
+      $('#skill-selected-meta').innerHTML = `
+        <span>📄 <code>${esc(skill.filePath)}</code></span>
+        <span>🕒 Cập nhật: ${esc(formatDateTime(skill.updatedAt))}</span>
+        <span>📏 ${formatNumber(skill.size)} bytes</span>
+      `;
+      $('#skill-run-btn').textContent = `▶ Chạy /${skill.name}`;
+      $('#skill-run-args').value = '';
+
+      // Presets
+      const presets = SKILL_PRESETS[skill.name] ?? [];
+      $('#skill-presets').innerHTML = presets.map((p) =>
+        `<button type="button" class="preset-chip" data-fill-args="${esc(p.args)}">${esc(p.label)}</button>`,
+      ).join('');
+
+      app.selectedSkillOriginal = skill.content;
+      app.skillDirty = false;
+      $('#skill-editor').value = skill.content;
+      $('#skill-dirty-badge').classList.add('hidden');
+      $('#skill-save-error').classList.add('hidden');
+      updateEditorStats();
+    } catch (err) {
+      toast(`Không đọc được skill /${name}: ${err.message}`, 'err');
+    }
+  }
+
+  function updateEditorStats() {
+    const val = $('#skill-editor').value;
+    const lines = val ? val.split('\n').length : 0;
+    $('#skill-editor-stats').textContent = `${lines} dòng · ${val.length} ký tự`;
+    app.skillDirty = val !== app.selectedSkillOriginal;
+    $('#skill-dirty-badge').classList.toggle('hidden', !app.skillDirty);
+  }
+
+  async function saveSelectedSkill() {
+    if (!app.selectedSkillName) return;
+    const content = $('#skill-editor').value;
+    const errBox = $('#skill-save-error');
+    errBox.classList.add('hidden');
+    const btn = $('#skill-save-btn');
+    btn.disabled = true;
+    try {
+      const {skill} = await api(`/api/skills/${encodeURIComponent(app.selectedSkillName)}`, {
+        method: 'PUT',
+        body: JSON.stringify({content}),
+      });
+      app.selectedSkillOriginal = skill.content;
+      app.skillDirty = false;
+      $('#skill-editor').value = skill.content;
+      updateEditorStats();
+      toast(`Đã lưu /${skill.name} — có hiệu lực ngay cho mọi lần chạy tiếp theo!`, 'ok');
+      await refreshState({keepSkillEditor: true});
+    } catch (err) {
+      errBox.textContent = `✖ ${err.message}`;
+      errBox.classList.remove('hidden');
+      toast(err.message, 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  function renderJobsHistory() {
+    const jobs = app.state.jobs ?? [];
+    const el = $('#jobs-history-list');
+    if (!jobs.length) {
+      el.innerHTML = '<div class="empty-box">Chưa có phiên chạy skill nào.</div>';
+      return;
+    }
+    el.innerHTML = `
+      <table class="jobs-table">
+        <thead>
+          <tr>
+            <th>Trạng thái</th>
+            <th>Skill</th>
+            <th>Đối số</th>
+            <th>Bắt đầu</th>
+            <th>Thời gian</th>
+            <th>Log</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${jobs.slice(0, 20).map((j) => {
+            const stClass = j.status === 'done' ? 'badge-green' : j.status === 'running' ? 'badge-blue' : j.status === 'stopped' ? 'badge-amber' : 'badge-red';
+            return `
+              <tr data-open-job="${esc(j.id)}">
+                <td><span class="badge ${stClass}">${esc(j.status)}</span></td>
+                <td class="mono"><strong>/${esc(j.skill)}</strong></td>
+                <td style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${esc(j.args)}">${esc(j.args || '—')}</td>
+                <td>${esc(formatDateTime(j.startedAt))}</td>
+                <td class="mono">${esc(formatDuration(j.startedAt, j.endedAt))}</td>
+                <td>${j.logCount} dòng</td>
+              </tr>
+            `;
+          }).join('')}
+        </tbody>
+      </table>
+    `;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Modal Helpers
+  // ---------------------------------------------------------------------------
+
+  function openModal(title, bodyHtml) {
+    $('#modal-title').textContent = title;
+    $('#modal-body').innerHTML = bodyHtml;
+    $('#modal-overlay').classList.remove('hidden');
+    $('#app-modal').classList.remove('hidden');
+  }
+
+  function closeModal() {
+    const video = $('#app-modal video');
+    if (video) video.pause();
+    $('#modal-overlay').classList.add('hidden');
+    $('#app-modal').classList.add('hidden');
+  }
+
+  function switchTab(tabName) {
+    app.activeTab = tabName;
+    $$('.tab-btn').forEach((btn) => {
+      const on = btn.dataset.tab === tabName;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $$('.tab-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.dataset.panel === tabName);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Event Wiring
+  // ---------------------------------------------------------------------------
+
+  function bindEvents() {
+    // Tabs
+    $$('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Header actions
+    $('#refresh-btn').addEventListener('click', async () => {
+      await refreshState({keepSkillEditor: true});
+      toast('Đã làm mới dữ liệu từ ổ đĩa', 'ok');
+    });
+    $('#jobs-status-btn').addEventListener('click', () => openConsole(!app.consoleExpanded));
+    $('#tg-worker-pill')?.addEventListener('click', () => {
+      switchTab('overview');
+      $('#telegram-queue-card')?.scrollIntoView({behavior: 'smooth', block: 'center'});
+    });
+    $('#goto-schedule-btn').addEventListener('click', () => switchTab('schedule'));
+
+    // Quick actions on Overview
+    $('#quick-actions').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const chId = activeChannelGrid()?.channel?.id || 'vukaykhampha';
+      switch (btn.dataset.action) {
+        case 'quick-add-link':
+          switchTab('products');
+          $('#add-link-input')?.focus();
+          break;
+        case 'quick-batch-video':
+          openBatchVideoModal();
+          break;
+        case 'quick-auto-schedule':
+          runSkill('dang-video', `lên lịch tự động các video sẵn sàng vào các slot trống của kênh ${chId}`);
+          break;
+        case 'quick-sync-status':
+          runSkill('dang-video', `cập nhật trạng thái từ Zernio (status) cho kênh ${chId}`);
+          break;
+        case 'quick-flow-accounts':
+          runSkill('tai-khoan-flow', 'kiểm tra danh sách tài khoản Flow và số credit còn lại');
+          break;
+        case 'quick-open-skills':
+          switchTab('skills');
+          break;
+      }
+    });
+
+    // Schedule controls
+    $('#schedule-channel-select').addEventListener('change', (e) => {
+      app.selectedChannelId = e.target.value;
+      renderOverview();
+      renderSchedule();
+    });
+    $('#schedule-days-group').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-days]');
+      if (!btn) return;
+      app.scheduleDays = Number(btn.dataset.days) || 7;
+      $$('#schedule-days-group .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      await refreshState({keepSkillEditor: true});
+    });
+    $('#btn-sched-auto').addEventListener('click', () => {
+      const chId = activeChannelGrid()?.channel?.id || 'vukaykhampha';
+      runSkill('dang-video', `lên lịch tự động vào các slot trống cho kênh ${chId}`);
+    });
+    $('#btn-sched-status').addEventListener('click', () => {
+      const chId = activeChannelGrid()?.channel?.id || 'vukaykhampha';
+      runSkill('dang-video', `cập nhật trạng thái từ Zernio (status) cho kênh ${chId}`);
+    });
+    $('#btn-sched-reschedule').addEventListener('click', () => {
+      const chId = activeChannelGrid()?.channel?.id || 'vukaykhampha';
+      runSkill('dang-video', `dời lịch các bài đang chờ (reschedule) theo cấu hình khung giờ hiện tại của kênh ${chId}`);
+    });
+
+    // Add link form (/them-link)
+    $('#add-link-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const raw = $('#add-link-input').value.trim();
+      const note = $('#add-link-note').value.trim();
+      if (!raw) {
+        toast('Hãy dán ít nhất 1 link TikTok Shop trước khi chạy /them-link', 'err');
+        return;
+      }
+      const links = raw.split(/\s+/).filter(Boolean).join(' ');
+      const args = note ? `${links} --note "${note}"` : links;
+      await runSkill('them-link', args);
+      $('#add-link-input').value = '';
+      $('#add-link-note').value = '';
+    });
+
+    // Product filters
+    $('#product-status-filters').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-filter]');
+      if (!btn) return;
+      app.productFilter = btn.dataset.filter;
+      $$('#product-status-filters .filter-pill').forEach((b) => b.classList.toggle('active', b === btn));
+      renderProducts();
+    });
+    $('#product-search').addEventListener('input', (e) => {
+      app.productSearch = e.target.value;
+      renderProducts();
+    });
+
+    // Video filters
+    $('#video-status-filters').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-filter]');
+      if (!btn) return;
+      app.videoFilter = btn.dataset.filter;
+      $$('#video-status-filters .filter-pill').forEach((b) => b.classList.toggle('active', b === btn));
+      renderVideos();
+    });
+    $('#video-search').addEventListener('input', (e) => {
+      app.videoSearch = e.target.value;
+      renderVideos();
+    });
+    $('#btn-videos-schedule-all').addEventListener('click', () => {
+      const chId = activeChannelGrid()?.channel?.id || 'vukaykhampha';
+      runSkill('dang-video', `lên lịch tự động các video sẵn sàng cho kênh ${chId}`);
+    });
+
+    // Skills controls
+    $('#skill-search').addEventListener('input', (e) => {
+      app.skillSearch = e.target.value;
+      renderSkillsDirectory({keepSkillEditor: true});
+    });
+    $('#reload-skills-btn').addEventListener('click', async () => {
+      await refreshState({keepSkillEditor: false});
+      toast('Đã đọc lại toàn bộ SKILL.md từ ổ đĩa', 'ok');
+    });
+    $('#skill-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-select-skill]');
+      if (btn) selectSkill(btn.dataset.selectSkill);
+    });
+    $('#skill-presets').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-fill-args]');
+      if (!btn) return;
+      $('#skill-run-args').value = btn.dataset.fillArgs;
+      $('#skill-run-args').focus();
+    });
+    $('#skill-run-btn').addEventListener('click', () => {
+      if (!app.selectedSkillName) return;
+      runSkill(app.selectedSkillName, $('#skill-run-args').value.trim());
+    });
+    $('#skill-run-args').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && app.selectedSkillName) {
+        e.preventDefault();
+        runSkill(app.selectedSkillName, $('#skill-run-args').value.trim());
+      }
+    });
+    $('#skill-editor').addEventListener('input', updateEditorStats);
+    $('#skill-revert-btn').addEventListener('click', () => {
+      $('#skill-editor').value = app.selectedSkillOriginal;
+      $('#skill-save-error').classList.add('hidden');
+      updateEditorStats();
+    });
+    $('#skill-save-btn').addEventListener('click', saveSelectedSkill);
+
+    // Console drawer controls
+    $('#console-bar').addEventListener('click', (e) => {
+      if (e.target.closest('button')) return;
+      openConsole(!app.consoleExpanded);
+    });
+    $('#console-toggle-btn').addEventListener('click', () => openConsole(!app.consoleExpanded));
+    $('#console-stop-btn').addEventListener('click', async () => {
+      if (!app.activeJobId) return;
+      try {
+        await api(`/api/jobs/${encodeURIComponent(app.activeJobId)}/stop`, {method: 'POST'});
+        toast('Đã gửi lệnh dừng skill', 'info');
+      } catch (err) {
+        toast(err.message, 'err');
+      }
+    });
+    $('#console-copy-btn').addEventListener('click', () => {
+      const text = app.activeJobLogs.map((l) => l.text).join('\n');
+      copyText(text, 'log Console');
+    });
+    $('#console-jobs-strip').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-job-id]');
+      if (btn) connectJobStream(btn.dataset.jobId);
+    });
+    $('#console-output').addEventListener('scroll', (e) => {
+      const el = e.target;
+      app.consoleAutoScroll = el.scrollHeight - el.scrollTop - el.clientHeight < 36;
+    });
+
+    // Close drawer / modal
+    $('#drawer-close').addEventListener('click', closeDrawer);
+    $('#drawer-overlay').addEventListener('click', closeDrawer);
+    $('#modal-close').addEventListener('click', closeModal);
+    $('#modal-overlay').addEventListener('click', closeModal);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeDrawer();
+        closeModal();
+      }
+    });
+
+    // Schedule drag mode toggle
+    $('#schedule-drag-mode-group')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-drag-mode]');
+      if (!btn) return;
+      app.scheduleDragMode = btn.dataset.dragMode === 'agent' ? 'agent' : 'fast';
+      $$('#schedule-drag-mode-group .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      toast(
+        app.scheduleDragMode === 'fast'
+          ? 'Chế độ kéo thả nhanh (~1s trực tiếp qua publish.mjs)'
+          : 'Chế độ kéo thả qua AI Agent (/dang-video)',
+        'info',
+      );
+    });
+
+    // Drag & Drop rescheduling on Schedule panel (grid + off-slot + ready tray)
+    const schedPanel = $('#panel-schedule');
+    if (schedPanel) {
+      schedPanel.addEventListener('dragstart', (e) => {
+        const src = e.target.closest('[data-drag-slug]');
+        if (!src || app.scheduleBusy) {
+          e.preventDefault();
+          return;
+        }
+        const payload = {
+          kind: src.dataset.dragKind || 'scheduled',
+          slug: src.dataset.dragSlug,
+          slot: src.dataset.dragSlot || '',
+          label: src.dataset.dragLabel || src.dataset.dragSlug,
+          channel: src.dataset.dragChannel || activeChannelGrid()?.channel?.id || '',
+        };
+        app.dragPayload = payload;
+        try {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('application/json', JSON.stringify(payload));
+          e.dataTransfer.setData('text/plain', payload.slug);
+        } catch {
+          // Ignore browsers with restricted dataTransfer
+        }
+        src.classList.add('is-dragging');
+        const table = $('#schedule-grid-container .schedule-table');
+        if (table) table.classList.add('is-drag-active');
+      });
+
+      schedPanel.addEventListener('dragover', (e) => {
+        if (!app.dragPayload) return;
+        const target = e.target.closest('[data-drop-slot]');
+        if (!target) return;
+        const move = resolveDropAction(app.dragPayload, target);
+        if (!move) return;
+        e.preventDefault();
+        try {
+          e.dataTransfer.dropEffect = 'move';
+        } catch {
+          // Ignore
+        }
+        const cls = move.action === 'swap' ? 'drop-over-swap' : 'drop-over-move';
+        if (!target.classList.contains(cls)) {
+          $$('#panel-schedule .drop-over-move, #panel-schedule .drop-over-swap').forEach((el) => {
+            if (el !== target) el.classList.remove('drop-over-move', 'drop-over-swap');
+          });
+          target.classList.add(cls);
+        }
+      });
+
+      schedPanel.addEventListener('dragleave', (e) => {
+        const target = e.target.closest('[data-drop-slot]');
+        if (!target) return;
+        if (e.relatedTarget && target.contains(e.relatedTarget)) return;
+        target.classList.remove('drop-over-move', 'drop-over-swap');
+      });
+
+      schedPanel.addEventListener('drop', (e) => {
+        if (!app.dragPayload) return;
+        const target = e.target.closest('[data-drop-slot]');
+        const move = resolveDropAction(app.dragPayload, target);
+        clearDragVisuals();
+        app.dragPayload = null;
+        app.dragJustEndedAt = Date.now();
+        if (!move) return;
+        e.preventDefault();
+        executeScheduleDrop(move);
+      });
+
+      schedPanel.addEventListener('dragend', () => {
+        clearDragVisuals();
+        app.dragPayload = null;
+        app.dragJustEndedAt = Date.now();
+      });
+    }
+
+    // Delegated clicks across dynamic panels, drawers & modals
+    document.addEventListener('click', (e) => {
+      if (Date.now() - app.dragJustEndedAt < 250 && e.target.closest('#panel-schedule')) {
+        return;
+      }
+      const copyBtn = e.target.closest('[data-copy-text]');
+      if (copyBtn) {
+        copyText(copyBtn.dataset.copyText, copyBtn.dataset.copyLabel || 'Nội dung');
+        return;
+      }
+
+      const closeModalBtn = e.target.closest('[data-close-modal]');
+      if (closeModalBtn) {
+        closeModal();
+        return;
+      }
+
+      // Needs cart mark button
+      const cartBtn = e.target.closest('[data-mark-cart]');
+      if (cartBtn) {
+        const item = app.state?.scheduleGrid?.needsCart?.[Number(cartBtn.dataset.markCart)];
+        if (item) {
+          runSkill('dang-video', `đánh dấu đã gắn giỏ hàng (cart ${item.videoSlug} --channel ${item.channel})`);
+        }
+        return;
+      }
+
+      // Open slot drawer (regular slot)
+      const slotBtn = e.target.closest('[data-open-slot]');
+      if (slotBtn) {
+        const chId = slotBtn.dataset.channel;
+        const slot = slotBtn.dataset.openSlot;
+        const grid = (app.state?.scheduleGrid?.channels ?? []).find((g) => g.channel.id === chId) ?? activeChannelGrid();
+        if (!grid) return;
+        for (const row of grid.rows) {
+          const found = row.cells.find((c) => c.slot === slot);
+          if (found) {
+            openSlotDrawer(found, chId);
+            return;
+          }
+        }
+        return;
+      }
+
+      // Open off-slot post drawer
+      const offBtn = e.target.closest('[data-open-offslot]');
+      if (offBtn) {
+        const chId = offBtn.dataset.channel;
+        const [day, idxStr] = offBtn.dataset.openOffslot.split(':');
+        const grid = (app.state?.scheduleGrid?.channels ?? []).find((g) => g.channel.id === chId) ?? activeChannelGrid();
+        const col = grid?.offSlotDays?.find((d) => d.day === day);
+        const item = col?.items?.[Number(idxStr)];
+        if (item) openSlotDrawer(item, chId);
+        return;
+      }
+
+      // Drawer skill button
+      const drawerSkill = e.target.closest('[data-drawer-skill]');
+      if (drawerSkill) {
+        closeDrawer();
+        runSkill(drawerSkill.dataset.drawerSkill, drawerSkill.dataset.drawerArgs || '');
+        return;
+      }
+
+      // Drawer picked video schedule button
+      const pickBtn = e.target.closest('#drawer-schedule-picked');
+      if (pickBtn) {
+        const slug = $('#drawer-pick-video')?.value;
+        if (slug) {
+          closeDrawer();
+          runSkill('dang-video', `lên lịch video ${slug} lên kênh ${pickBtn.dataset.channel} vào lúc ${pickBtn.dataset.slot}`);
+        }
+        return;
+      }
+
+      // Product actions
+      const researchBtn = e.target.closest('[data-open-research]');
+      if (researchBtn) {
+        openResearchModal(researchBtn.dataset.openResearch);
+        return;
+      }
+      const runResBtn = e.target.closest('#modal-run-research');
+      if (runResBtn) {
+        closeModal();
+        runSkill('them-link', `phân tích và viết research.md cho sản phẩm ${runResBtn.dataset.slug}`);
+        return;
+      }
+      const createVidBtn = e.target.closest('[data-open-create-video]');
+      if (createVidBtn) {
+        openCreateVideoModal(createVidBtn.dataset.openCreateVideo);
+        return;
+      }
+
+      // Video actions
+      const openVidBtn = e.target.closest('[data-open-video]');
+      if (openVidBtn) {
+        openVideoModal(openVidBtn.dataset.openVideo);
+        return;
+      }
+      const schedVidBtn = e.target.closest('[data-schedule-video]');
+      if (schedVidBtn) {
+        const chId = activeChannelGrid()?.channel?.id || 'vukaykhampha';
+        runSkill('dang-video', `lên lịch video ${schedVidBtn.dataset.scheduleVideo} lên kênh ${chId}`);
+        return;
+      }
+
+      // Job history row
+      const jobRow = e.target.closest('[data-open-job]');
+      if (jobRow) {
+        openConsole(true);
+        connectJobStream(jobRow.dataset.openJob);
+      }
+    });
+
+    // Modal form submissions
+    document.addEventListener('submit', (e) => {
+      if (e.target.id === 'create-video-form') {
+        e.preventDefault();
+        const slug = e.target.dataset.slug;
+        const character = $('#cv-character').value;
+        const style = $('#cv-style').value;
+        const provider = $('#cv-provider').value;
+        const duration = $('#cv-duration').value;
+        const note = $('#cv-note').value.trim();
+        const parts = [slug];
+        if (style !== 'auto') parts.push(`style ${style}`);
+        parts.push(`${duration}s`);
+        if (character !== 'auto') parts.push(`nhân vật ${character}`);
+        parts.push(`provider ${provider}`);
+        if (note) parts.push(`— ${note}`);
+        closeModal();
+        runSkill('lam-video-aff', parts.join(' '));
+        return;
+      }
+
+      if (e.target.id === 'batch-video-form') {
+        e.preventDefault();
+        const count = $('#bv-count').value || '3';
+        const character = $('#bv-character').value;
+        const provider = $('#bv-provider').value;
+        const duration = $('#bv-duration').value;
+        const note = $('#bv-note').value.trim();
+        const parts = [`làm ${count} video`, `${duration}s`, `provider ${provider}`];
+        if (character !== 'auto') parts.push(`nhân vật ${character}`);
+        if (note) parts.push(`— ${note}`);
+        closeModal();
+        runSkill('lam-nhieu-video-aff', parts.join(' '));
+        return;
+      }
+
+      if (e.target.id === 'modal-schedule-video-form') {
+        e.preventDefault();
+        const slug = e.target.dataset.slug;
+        const chId = e.target.dataset.channel;
+        const at = $('#msv-at').value.trim();
+        const args = at
+          ? `lên lịch video ${slug} lên kênh ${chId} vào lúc ${at}`
+          : `lên lịch video ${slug} lên kênh ${chId}`;
+        closeModal();
+        runSkill('dang-video', args);
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Live Vietnam Clock & Job Elapsed Timer
+  // ---------------------------------------------------------------------------
+
+  function startClocks() {
+    const tick = () => {
+      const now = new Date();
+      try {
+        const fmt = new Intl.DateTimeFormat('vi-VN', {
+          timeZone: 'Asia/Ho_Chi_Minh',
+          weekday: 'short',
+          day: '2-digit',
+          month: '2-digit',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hourCycle: 'h23',
+        }).format(now);
+        $('#vn-clock').textContent = `🇻🇳 ${fmt}`;
+      } catch {
+        $('#vn-clock').textContent = now.toLocaleTimeString('vi-VN');
+      }
+      if (app.activeJobMeta?.status === 'running') {
+        $('#console-timer').textContent = formatDuration(app.activeJobMeta.startedAt, null);
+      }
+    };
+    tick();
+    app.timerInterval = setInterval(tick, 1000);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Bootstrap
+  // ---------------------------------------------------------------------------
+
+  bindEvents();
+  startClocks();
+  refreshState({keepSkillEditor: false});
+})();

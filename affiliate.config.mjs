@@ -140,11 +140,20 @@ const config = {
 
     // Đặt độ dài clip đúng clipSeconds trên Flow trước khi tạo (không xác nhận được thì dừng, không tốn credit).
     ensureDuration: true,
-    // Model trên thanh tạo video của Flow:
-    //   'omni' tự chọn Gemini Omni + 15 giây + bật âm thanh (model có clip 15s) — mặc định
-    //   'keep' giữ model bạn đang chọn trên Flow, chỉ chỉnh độ dài clip
+    // Model mặc định trên thanh tạo video của Flow (khi script.json không ghi `flowModel`):
+    //   'omni'     Omni 1.2 Flash (thanh trượt 3–15s, mặc định 15s = 60 credit/clip, chế độ Thành phần)
+    //   'veo-fast' Veo 3.1 - Fast (cố định 8s = 20 credit/clip, chế độ Khung hình 9:16 x1)
+    //   'veo-lite' Veo 3.1 - Lite (cố định 8s = 10 credit/clip, chế độ Khung hình 9:16 x1)
+    //   'keep'     giữ model bạn đang chọn trên Flow, chỉ chỉnh độ dài clip
     model: 'omni',
-    // Chất lượng tải clip về từ Flow (Omni 15 giây chỉ tạo được 720p):
+    // Chế độ gắn ảnh mặc định cho từng model ('frames' = Khung hình Start/End, 'ingredients' = Thành phần):
+    // Bảng thông số chuẩn của các model Google Flow (dùng khi script.json khai `flowModel` hoặc chọn từ Telegram /set-ai):
+    models: {
+      'veo-fast': {label: 'Veo 3.1 - Fast', inputMode: 'frames', clipSeconds: 8, durations: [8, 16, 24], duration: 24, creditsPerClip: 20, fixedDuration: true},
+      'veo-lite': {label: 'Veo 3.1 - Lite', inputMode: 'frames', clipSeconds: 8, durations: [8, 16, 24], duration: 24, creditsPerClip: 10, fixedDuration: true},
+      omni: {label: 'Omni 1.2 Flash', inputMode: 'ingredients', clipSeconds: 15, durations: [15, 30], duration: 15, creditsPerClip: 60, fixedDuration: false},
+    },
+    // Chất lượng tải clip về từ Flow (Omni 15 giây / Veo 8 giây tạo bản gốc 720p):
     //   '720p'  bản gốc, không tốn thêm credit
     //   '1080p' Flow tăng độ phân giải, tốn thêm 5 credit/clip; lỗi thì tự giữ bản 720p
     downloadQuality: '720p',
@@ -175,6 +184,13 @@ const config = {
     restSecondsBetweenJobs: 15, // nghỉ giữa hai clip
     maxAttempts: 3, // một clip lỗi thì thử lại tối đa bấy nhiêu lần
     maxFollowUps: 2, // Muse hỏi lại thì trả lời "tạo ngay" tối đa bấy nhiêu lần
+    // Lớp bảo vệ hậu kỳ chống đuôi cười cuối clip (giây):
+    // - Khi chưa bật trimToSpeech (không phải chot_don) và chưa có audio/dialogue.json, tự cắt gọn nhẹ
+    //   đuôi clip cuối bấy nhiêu giây (mặc định 0.45s, ví dụ 9.55–10.0s) kèm fade audio mượt 0.08s.
+    // - Khi có audio/dialogue.json từ Whisper và khoảng im/thừa sau từ cuối > 0.4s, tự cắt tại
+    //   lastWord.end + 0.25s (tối đa cắt không quá 1.5s, không cắt lẹm vào lời thoại).
+    // - Ghi `"trimEndSeconds": 0` trong script.json để tắt riêng cho một video nếu cần.
+    trimEndSeconds: 0.45,
   },
 
   tvc: {
@@ -237,12 +253,13 @@ const config = {
     // Cắt gọn theo lời nói (styleOptions.trimToSpeech): giữ bấy nhiêu giây trước từ đầu và sau từ cuối mỗi clip.
     trimLead: 0.15,
     trimTail: 0.3,
-    // Ảnh bìa mẫu cũ (the-san-pham, tieu-de-lon, bong-thoai, truoc-sau) có hiện giá lấy từ trang sản
-    // phẩm không (giá < 1.000₫ coi là lỗi, tự ẩn). Mẫu gọn không có giá.
     // Dòng chữ hook to ở đầu video (script.json `hookText`, ≤ 8 từ, *…* tô vàng): hiện bấy nhiêu giây đầu, ở độ cao y
     // (tỉ lệ chiều cao khung). Người lướt thường tắt tiếng, dòng này là thứ giữ họ lại. `hookBanner: false` để tắt.
     hookBanner: {seconds: 2.8, y: 0.065},
-    thumbnailPrice: true,
+    // KHÔNG hiển thị giá lên ảnh bìa (`thumbnailPrice`) và lên video (`videoPrice`: thẻ SOI CẬN CẢNH, nút Giỏ hàng)
+    // để tránh gậy "Vi phạm về giá gây hiểu lầm" của TikTok Shop (giá trên shop thay đổi theo tài khoản/voucher).
+    thumbnailPrice: false,
+    videoPrice: false,
     // Mẫu ảnh bìa tự xoay vòng để ảnh bìa các video cạnh nhau không giống một khuôn (TikTok phạt
     // "video trùng lặp" 16/11/2026). Mẫu gọn (từ 22/11/2026): khung hình + tên sản phẩm ở dưới + logo
     // nhỏ; 'gon' (nửa sau tên tô màu nhấn) và 'gon-dai' (nửa sau tên nằm trên dải màu).

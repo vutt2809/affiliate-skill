@@ -27,10 +27,10 @@ import {existsSync, mkdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import config from '../affiliate.config.mjs';
 import {accountsStatus, autoProfile, clipCost, creditsPerClip, flowBrowser, learnCostBySeconds, markProblem, markUsed, noteGenerationEnded, pickAccount, profileOf, recordPanel, resetAccount, waitBetweenGenerations} from './lib/flow-accounts.mjs';
-import {checkAccount, listDurations, renderClip, scanUserChrome, sharedBrowserMode, userChromeMode} from './lib/flow.mjs';
+import {checkAccount, generateImage, listDurations, renderClip, scanUserChrome, sharedBrowserMode, userChromeMode} from './lib/flow.mjs';
 import {main, parseArgs, readJson, sleep, writeJson} from './lib/util.mjs';
-import {renderVideoMuse} from './lib/muse.mjs';
-import {clipSecondsOf, providerOf, styleOption} from './lib/video.mjs';
+import {extractLastFrame, renderVideoMuse} from './lib/muse.mjs';
+import {buildStartFramePrompt, clipSecondsOf, flowInputModeOf, flowModelOf, providerOf, styleOption} from './lib/video.mjs';
 import {lintAndWritePrompts} from './lint.mjs';
 import {login} from './login.mjs';
 
@@ -109,14 +109,69 @@ export async function renderVideo(arg, {clip, force = false, visible = false} = 
   // Muse (script.json provider: "muse"): same lint, same clips/ folder, a different clip source.
   if (providerOf(video.spec) === 'muse') return renderVideoMuse(video, prompts, {clip, force, visible});
   const images = {portrait: video.character?.portrait ?? null, product: video.productImage, outfit: video.outfitImage};
-  // A TVC source clip is shorter and cheaper than a usual clip: it may run on an account whose
-  // leftover credits no longer cover a usual clip, and takes the smallest such balance first.
+  const flowModel = flowModelOf(video.spec);
+  const inputMode = flowInputModeOf(video.spec);
+  // A TVC source clip or Veo 3.1 clip (8s = 10–20 credits) is cheaper than an Omni 15s clip (60 credits).
   const seconds = clipSecondsOf(video.spec);
-  // Short clips can use up accounts with only a little credit left (flow.shortClipsUseLeftovers);
-  // otherwise they go to the account with the most credit like any clip.
-  const pick = seconds === config.clipSeconds ? {} : {cost: clipCost(seconds), smallestFirst: config.flow.shortClipsUseLeftovers ?? true};
+  const costEstimate = clipCost(seconds, flowModel);
+  const pick =
+    flowModel === 'omni' && seconds === config.clipSeconds
+      ? {}
+      : {cost: costEstimate, smallestFirst: config.flow.shortClipsUseLeftovers ?? false};
   const lastUse = new Map();
   let rescanned = false;
+
+  // Frames mode ("Khung hình", used by Veo 3.1 Fast / Lite):
+  // Clip 1 needs a single 9:16 Start Frame image combining character + outfit + product (generated once at 0 credits
+  // via Nano Banana), and Clip 2+ chains directly from the previous clip's last frame for seamless continuity.
+  async function ensureStartFrameForClip(n) {
+    if (n === 1) {
+      const startFile = path.join(clipsDir, 'start-1.jpg');
+      if (existsSync(startFile) && !force) return startFile;
+      const refs = [images.outfit, images.portrait, images.product].filter(Boolean);
+      const triedSf = [];
+      for (let attempt = 1; attempt <= config.flow.maxAttempts + config.flow.accounts.length; attempt++) {
+        const account = pickAccount(triedSf, {cost: 0});
+        if (!account) {
+          printAccounts();
+          throw new Error('Hết tài khoản Google Flow để tạo khung hình đầu (Start Frame, 0 credit).');
+        }
+        await waitBetweenGenerations();
+        console.log(`→ khung hình đầu (Khung hình / 0 credit): ${account.label}${sharedBrowserMode() ? ` (/u/${account.authuser})` : ''}`);
+        try {
+          await generateImage({
+            account,
+            images: refs,
+            outFile: startFile,
+            prompt: buildStartFramePrompt(video),
+            aspect: config.aspect,
+            keepAspect: true,
+            mode,
+            debugDir: video.dir,
+          }).finally(noteGenerationEnded);
+          console.log('  ✔ khung hình đầu 9:16 → clips/start-1.jpg');
+          return startFile;
+        } catch (err) {
+          console.log(`  ✖ ${account.label} (start-1.jpg): [${err.kind ?? 'error'}] ${err.message}`);
+          if (err.kind === 'refused') throw new Error(`Google Flow từ chối tạo khung hình đầu: kiểm tra ảnh/mô tả cảnh clip 1`);
+          triedSf.push(account.label);
+          if (err.kind === 'needs_login' || err.kind === 'needs_user' || err.kind === 'wrong_account') markProblem(account.label, 'needs_login', err.message);
+          else markProblem(account.label, 'cooldown', err.message);
+        }
+      }
+      throw new Error('Không tạo được khung hình đầu clips/start-1.jpg cho chế độ Khung hình');
+    }
+    const prevClip = path.join(clipsDir, `clip-${n - 1}.mp4`);
+    if (existsSync(prevClip)) {
+      const lastFrame = path.join(clipsDir, `last-frame-${n - 1}.jpg`);
+      extractLastFrame(prevClip, lastFrame);
+      console.log(`  · nối khung hình cuối clip ${n - 1} → clips/last-frame-${n - 1}.jpg (Start Frame clip ${n})`);
+      return lastFrame;
+    }
+    const fallbackStart = path.join(clipsDir, 'start-1.jpg');
+    if (existsSync(fallbackStart)) return fallbackStart;
+    throw new Error(`Chưa có clips/clip-${n - 1}.mp4 để trích khung hình đầu cho clip ${n} (chế độ Khung hình)`);
+  }
 
   for (const [i, prompt] of prompts.entries()) {
     const n = i + 1;
@@ -126,6 +181,7 @@ export async function renderVideo(arg, {clip, force = false, visible = false} = 
       console.log(`• clip ${n}: đã có, bỏ qua (--force để tạo lại)`);
       continue;
     }
+    const clipImages = inputMode === 'frames' ? {startFrame: await ensureStartFrameForClip(n)} : images;
     const tried = [];
     let done = false;
     for (let attempt = 1; attempt <= config.flow.maxAttempts + config.flow.accounts.length && !done; attempt++) {
@@ -137,11 +193,34 @@ export async function renderVideo(arg, {clip, force = false, visible = false} = 
       const rest = config.flow.restSecondsBetweenJobs * 1000 - (Date.now() - (lastUse.get(account.label) ?? 0));
       if (rest > 0) await sleep(rest);
       await waitBetweenGenerations();
-      console.log(`→ clip ${n}/${prompts.length}: ${account.label}${sharedBrowserMode() ? ` (/u/${account.authuser})` : ''}${account.credits != null ? `, ${account.credits} credit` : ''}`);
+      console.log(`→ clip ${n}/${prompts.length} [${flowModel} · ${inputMode === 'frames' ? 'Khung hình' : 'Thành phần'} · ${seconds}s]: ${account.label}${sharedBrowserMode() ? ` (/u/${account.authuser})` : ''}${account.credits != null ? `, ${account.credits} credit` : ''}`);
       try {
-        const r = await renderClip({account, prompt, images, outFile, title: video.product?.title, order: n, mode, debugDir: video.dir, seconds}).finally(noteGenerationEnded);
+        const r = await renderClip({
+          account,
+          prompt,
+          images: clipImages,
+          outFile,
+          title: video.product?.title,
+          order: n,
+          mode,
+          debugDir: video.dir,
+          seconds,
+          model: flowModel,
+          inputMode,
+        }).finally(noteGenerationEnded);
         markUsed(account.label);
-        flowLog.clips[n] = {account: account.label, email: account.email, at: new Date().toISOString(), seconds: r.seconds, quality: r.quality, creditsBefore: r.creditsBefore, creditsAfter: r.creditsAfter, attempts: attempt};
+        flowLog.clips[n] = {
+          account: account.label,
+          email: account.email,
+          model: r.model ?? flowModel,
+          inputMode: r.inputMode ?? inputMode,
+          at: new Date().toISOString(),
+          seconds: r.seconds,
+          quality: r.quality,
+          creditsBefore: r.creditsBefore,
+          creditsAfter: r.creditsAfter,
+          attempts: attempt,
+        };
         writeJson(logFile, flowLog);
         console.log(`  ✔ clip ${n}: ${r.seconds.toFixed(1)}s ${r.quality} → clips/clip-${n}.mp4${r.creditsAfter != null ? ` · ${account.label} còn ${r.creditsAfter} credit` : ''}`);
         done = true;

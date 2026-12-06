@@ -6,7 +6,7 @@ import {copyFileSync, readFileSync, renameSync, rmSync, writeFileSync} from 'nod
 import path from 'node:path';
 import config from '../../affiliate.config.mjs';
 import {openBrowser, openUserChrome} from './browser.mjs';
-import {autoProfile, clipCost, creditsPerClip, learnClipCost, learnCostBySeconds, profileOf, recordPanel, sharedBrowserMode, userChromeMode} from './flow-accounts.mjs';
+import {autoProfile, clipCost, creditsPerClip, learnClipCost, learnCostBySeconds, learnModelCost, profileOf, recordPanel, sharedBrowserMode, userChromeMode} from './flow-accounts.mjs';
 import {ROOT, runDir, sleep} from './util.mjs';
 
 const PAGE_DIR = path.join(ROOT, 'scripts', 'flow-page');
@@ -169,15 +169,19 @@ const settingsLabel = (page) =>
  */
 async function switchToVideo(page) {
   const opened = await page.evaluate(() => {
-    const send = [...document.querySelectorAll('button')].find((b) => /^arrow_forward$/.test(b.innerText.trim()) || /Bắt đầu tạo|Create|Generate/i.test(b.getAttribute('aria-label') ?? ''));
-    const bar = send?.previousElementSibling?.matches?.('button') ? send.previousElementSibling : null;
-    const trigger = bar ?? [...document.querySelectorAll('button')].find((b) => /crop_\w+.*x\d\s*$/.test(b.innerText.replace(/\s+/g, ' ').trim()));
+    const trigger =
+      document.querySelector('button[aria-label="Settings trigger"], button[aria-label="Cài đặt tạo"]') ??
+      (() => {
+        const send = [...document.querySelectorAll('button')].find((b) => /^arrow_forward$/.test(b.innerText.trim()) || /Bắt đầu tạo|Start creating|Start generation|Create|Generate/i.test(b.getAttribute('aria-label') ?? ''));
+        const bar = send?.previousElementSibling?.matches?.('button') ? send.previousElementSibling : null;
+        return bar ?? [...document.querySelectorAll('button')].find((b) => /Video\s*·|Nano Banana|crop_\w+.*x\d\s*$/i.test(b.innerText.replace(/\s+/g, ' ').trim()));
+      })();
     trigger?.click();
     return Boolean(trigger);
   });
   if (!opened) return;
   await sleep(1000);
-  const video = page.getByRole('radio').filter({hasText: /^\s*(videocam\s*)?Video\s*$/}).first();
+  const video = page.getByRole('radio').filter({hasText: /^\s*(videocam\s*)?Video\s*$/i}).first();
   if ((await video.count()) && (await video.getAttribute('aria-checked')) !== 'true') {
     await video.click().catch(() => {});
     await sleep(1000);
@@ -186,13 +190,23 @@ async function switchToVideo(page) {
   await sleep(500);
 }
 
+const FLOW_MODEL_MATCHERS = {
+  'veo-fast': {primary: /Veo\s*3\.1\s*-\s*Fast/i, fallback: /Veo\s*3\.1\s*-\s*Lite/i, fallbackKey: 'veo-lite'},
+  'veo-lite': {primary: /Veo\s*3\.1\s*-\s*Lite/i},
+  'veo-quality': {primary: /Veo\s*3\.1\s*-\s*Quality/i, fallback: /Veo\s*3\.1\s*-\s*Lite/i, fallbackKey: 'veo-lite'},
+  omni: {primary: /Omni\s*1\.2/i, fallback: /omni/i, fallbackKey: 'omni'},
+};
+
 /**
- * Generation bar (Flow 11/2026): button "Video · 720p · 10 giây …" opens a panel with a model
- * menu ("Omni 1.2 Flash"), aspect radios and a duration SLIDER ("Độ dài"). Sets model + seconds
- * with the keyboard and verifies the bar label. Returns {ok, label, cost}.
+ * Generation bar (Flow 11–12/2026): button "Video · 720p · 8s / 15 giây …" opens a panel with
+ * Video/Image toggle, Frames ("Khung hình") / Ingredients ("Thành phần") mode, aspect radios,
+ * model menu ("Veo 3.1 - Fast", "Veo 3.1 - Lite", "Omni 1.2 Flash"), optional duration slider
+ * ("Độ dài"/"Length" for Omni; Veo 3.1 is fixed 8s) and x1..x4 count.
+ * Returns {ok, label, cost, model, inputMode, fallbackNote}.
  */
-export async function configureGeneration(page, {seconds, model}) {
+export async function configureGeneration(page, {seconds, model = 'omni', inputMode} = {}) {
   const want = new RegExp(`\\b${seconds}\\s*(giây|s)\\b`);
+  const wantMode = inputMode ?? (String(model).startsWith('veo') ? 'frames' : 'ingredients');
   // With "Tác nhân" (Agent) switched on, Flow hides the "Video · 720p · …" bar behind a tune icon
   // (seen on accounts that never turned Agent off). Switch it off so the bar shows. The chip renders a few
   // seconds after the project page loads, so wait for either the chip or the bar before deciding.
@@ -206,12 +220,12 @@ export async function configureGeneration(page, {seconds, model}) {
     await sleep(1500);
   }
   const agentName = /^\s*(Tác nhân|Agent)(\s+Flow)?\s*$/;
-  const agentChip = page.getByRole('button').filter({hasText: agentName}).or(page.locator('button[aria-label^="Tác nhân"], button[aria-label^="Agent"]')).first();
+  const agentChip = page.getByRole('button').filter({hasText: agentName}).or(page.locator('button[aria-label^="Tác nhân"], button[aria-label^="Agent"], button[aria-label*="Flow Agent" i]')).first();
   for (let i = 0; i < 20 && !(await agentChip.count()) && !(await settingsLabel(page)); i++) await sleep(500);
   const agentOn = page
     .locator('button[aria-pressed="true"]')
     .filter({hasText: agentName})
-    .or(page.locator('button[aria-pressed="true"][aria-label^="Tác nhân"], button[aria-pressed="true"][aria-label^="Agent"]'))
+    .or(page.locator('button[aria-pressed="true"][aria-label^="Tác nhân"], button[aria-pressed="true"][aria-label^="Agent"], button[aria-pressed="true"][aria-label*="Flow Agent" i]'))
     .first();
   if (await agentOn.count()) {
     await agentOn.click().catch(() => {});
@@ -220,23 +234,61 @@ export async function configureGeneration(page, {seconds, model}) {
   let label = await settingsLabel(page);
   if (!label) await switchToVideo(page);
   label = await settingsLabel(page);
-  if (!label) return {ok: false, label: 'không thấy thanh cài đặt video'};
-  await page.evaluate(() => [...document.querySelectorAll('button')].find((b) => /^Video ·/.test(b.innerText.replace(/\s+/g, ' ')))?.click());
-  await sleep(1000);
-  if (model === 'omni') {
-    const modelBtn = page.locator('button[aria-label="Chọn nhóm mô hình"], button[aria-label="Choose model family"]').first();
-    if ((await modelBtn.count()) && !/omni/i.test(await modelBtn.innerText())) {
+  if (!label) return {ok: false, label: 'không thấy thanh cài đặt video', cost: null, model, inputMode: wantMode};
+  const openSettingsPanel = async () => {
+    const overlayRadios = page.locator('.cdk-overlay-container [role=radio]');
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (await overlayRadios.count()) return true;
+      await page.evaluate(() => {
+        const trigger =
+          document.querySelector('button[aria-label="Settings trigger"], button[aria-label="Cài đặt tạo"]') ??
+          [...document.querySelectorAll('button')].find((b) => /^Video\s*·/i.test(b.innerText.replace(/\s+/g, ' ')));
+        trigger?.click();
+      });
+      for (let w = 0; w < 10; w++) {
+        await sleep(250);
+        if (await overlayRadios.count()) return true;
+      }
+    }
+    return Boolean(await overlayRadios.count());
+  };
+  await openSettingsPanel();
+  await sleep(400);
+
+  let actualModel = model;
+  let fallbackNote = null;
+  const matcher = FLOW_MODEL_MATCHERS[model];
+  if (matcher) {
+    const modelBtn = page.locator('button[aria-label="Chọn nhóm mô hình"], button[aria-label="Select model family"], button[aria-label="Choose model family"]').first();
+    if ((await modelBtn.count()) && !matcher.primary.test(await modelBtn.innerText())) {
       await modelBtn.click();
       await sleep(700);
-      const omni = page.getByRole('menuitem').filter({hasText: /omni/i}).first();
-      if (await omni.count()) await omni.click();
-      else await page.getByText(/omni/i).last().click().catch(() => {});
-      await sleep(800);
+      const primaryItem = page.getByRole('menuitem').filter({hasText: matcher.primary}).first();
+      if (await primaryItem.count()) {
+        await primaryItem.click();
+        await sleep(800);
+      } else if (matcher.fallback) {
+        const fbItem = page.getByRole('menuitem').filter({hasText: matcher.fallback}).first();
+        if (await fbItem.count()) {
+          await fbItem.click();
+          await sleep(800);
+          actualModel = matcher.fallbackKey ?? model;
+          if (actualModel !== model) fallbackNote = `${model} không còn trên menu Flow → tự chuyển sang ${actualModel}`;
+        } else {
+          await page.keyboard.press('Escape').catch(() => {});
+          await sleep(400);
+        }
+      } else {
+        await page.keyboard.press('Escape').catch(() => {});
+        await sleep(400);
+      }
     }
   }
-  // Reference pictures go in as "Thành phần" (Ingredients). Set it every time: Flow keeps the last mode
-  // used on the account, and in "Khung hình" (Frames) mode the prompt bar has no ingredient button.
-  const modeRadio = page.getByRole('radio').filter({hasText: /Thành phần|Ingredients/}).first();
+
+  // Reference input mode: 'frames' ("Khung hình": Start/End frame slots, used by Veo 3.1) or
+  // 'ingredients' ("Thành phần": multi-image "+" button, used by Omni 1.2 Flash).
+  const modeRadio = page.locator('.cdk-overlay-container [role=radio]').filter({hasText: wantMode === 'frames' ? /Khung hình|Frames/i : /Thành phần|Ingredients/i}).first();
+  for (let w = 0; w < 12 && !(await modeRadio.count()); w++) await sleep(250);
   if ((await modeRadio.count()) && (await modeRadio.getAttribute('aria-checked')) !== 'true') {
     await modeRadio.click().catch(() => {});
     await sleep(800);
@@ -246,7 +298,8 @@ export async function configureGeneration(page, {seconds, model}) {
   // One output per prompt (a fresh profile defaults to x2 = twice the credit).
   const single = page.getByRole('radio').filter({hasText: /^\s*x1\s*$/}).first();
   if ((await single.count()) && (await single.getAttribute('aria-checked')) !== 'true') await single.click().catch(() => {});
-  const slider = page.locator('input[type=range][aria-label="Độ dài"], input[type=range][aria-label="Duration"]').first();
+  const slider = page.locator('input[type=range][aria-label="Độ dài"], input[type=range][aria-label="Duration"], input[type=range][aria-label="Length"]').first();
+  label = await settingsLabel(page);
   if (await slider.count()) {
     await slider.focus();
     for (let i = 0; i < 30 && !want.test(label); i++) {
@@ -256,11 +309,11 @@ export async function configureGeneration(page, {seconds, model}) {
       label = await settingsLabel(page);
     }
   }
-  const cost = await page.evaluate(() => Number(document.body.innerText.match(/tốn\s*(\d+)\s*tín dụng/)?.[1] ?? NaN));
+  const cost = await page.evaluate(() => Number(document.body.innerText.match(/(?:use|tốn)\s*(\d+)\s*(?:credits?|tín dụng)/i)?.[1] ?? NaN));
   await page.keyboard.press('Escape').catch(() => {});
   await sleep(500);
   label = await settingsLabel(page);
-  return {ok: want.test(label), label, cost: Number.isFinite(cost) ? cost : null};
+  return {ok: want.test(label), label, cost: Number.isFinite(cost) ? cost : null, model: actualModel, inputMode: wantMode, fallbackNote};
 }
 
 /**
@@ -344,6 +397,87 @@ export async function attachImageViaPicker(page, file) {
 }
 
 /**
+ * Attaches a Start Frame image in Flow's "Khung hình" (Frames) mode: clicks the "Start"/"Bắt đầu"
+ * frame button on the prompt bar → "Upload media"/"Tải nội dung nghe nhìn lên" → waits for upload
+ * (auto-assigned or selected from the picker) → confirms the Start slot displays the thumbnail.
+ */
+export async function attachStartFrameViaPicker(page, file) {
+  const unique = path.join(runDir(), `frame-${Date.now()}-${path.basename(file)}`);
+  copyFileSync(file, unique);
+  const name = path.basename(unique);
+  const promptImgs = () =>
+    page.evaluate(() => {
+      const box = document.querySelector('.base-prompt-box') || document.querySelector('[role=textbox]')?.closest('div')?.parentElement?.parentElement;
+      if (!box) return 0;
+      return [...box.querySelectorAll('img')].filter((i) => !i.closest('.cdk-overlay-container, [role=dialog]')).length;
+    });
+  const startBtnLocator = () =>
+    page.locator('.base-prompt-box .frame-trigger button, .base-prompt-box button, button').filter({hasText: /^\s*(?:add\s*)?(Start|Bắt đầu|Khung đầu)\s*$/i});
+  const hasStartLabel = () => startBtnLocator().count();
+  try {
+    await dismissDialogs(page);
+    const beforeImgs = await promptImgs();
+    const startBtn = startBtnLocator().first();
+    for (let w = 0; w < 12 && !(await startBtn.count()); w++) await sleep(250);
+    if (!(await startBtn.count())) throw new Error('không thấy nút chọn khung hình đầu (Start / Bắt đầu) trên thanh prompt');
+    await startBtn.click({timeout: 10_000});
+    await sleep(600);
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser', {timeout: 15_000}),
+      page.locator('.cdk-overlay-container').getByRole('button', {name: /Tải nội dung nghe nhìn lên|Upload media/i}).first().click({timeout: 10_000}),
+    ]);
+    await chooser.setFiles(unique);
+
+    const option = page.locator('.cdk-overlay-container [role=option], .cdk-overlay-container button[role=option]').filter({hasText: name}).first();
+    let attached = false;
+    let readyOption = false;
+    for (let t = 0; t < 90; t++) {
+      await sleep(1000);
+      if (await page.getByText(/Quyền sử dụng hình ảnh này|rights to use this image/i).first().isVisible().catch(() => false)) {
+        await page.getByRole('button', {name: /^(Huỷ|Hủy|Cancel)$/i}).first().click().catch(() => {});
+        await page.keyboard.press('Escape').catch(() => {});
+        return {error: 'Google Flow hỏi "Quyền sử dụng hình ảnh này": cần bạn tự đồng ý một lần cho tài khoản này (mở Flow, tải một ảnh lên, bấm "Tôi đồng ý")', consent: true};
+      }
+      if ((await promptImgs()) > beforeImgs || (await hasStartLabel()) === 0) {
+        attached = true;
+        break;
+      }
+      if (await option.count()) {
+        const text = ((await option.innerText().catch(() => '')) || '').replace(/\s+/g, ' ').trim();
+        if (!/^(Đang tải lên|Uploading)\b/i.test(text) && text.replace(/^image\s+/i, '').startsWith(name)) {
+          readyOption = true;
+          break;
+        }
+      }
+    }
+
+    if (!attached) {
+      if (!readyOption) throw new Error(`khung hình đầu ${name} tải lên chưa xong sau 90 giây`);
+      await option.click();
+      await sleep(600);
+      const confirmBtn = page.locator('.cdk-overlay-container').getByRole('button', {name: /Thêm vào câu lệnh|Add to prompt|Chọn|Select|Dùng khung hình/i}).first();
+      if (await confirmBtn.count()) {
+        await confirmBtn.click({timeout: 10_000}).catch(() => {});
+      }
+      for (let t = 0; t < 20; t++) {
+        await sleep(500);
+        if ((await promptImgs()) > beforeImgs || (await hasStartLabel()) === 0) {
+          attached = true;
+          break;
+        }
+      }
+    }
+    if (!attached) throw new Error(`khung hình đầu ${name} không xuất hiện trong ô Start`);
+    return {ok: true};
+  } catch (err) {
+    await page.keyboard.press('Escape').catch(() => {});
+    return {error: err.message};
+  } finally {
+    rmSync(unique, {force: true});
+  }
+}
+
+/**
  * Downloads the newest video of the project page again as Flow's upscaled 1080p ("Tải xuống" →
  * "1080p Đã tăng độ phân giải", costs credits: 5 per clip in 11/2026) and overwrites outFile.
  * Flow builds the file as a Blob and clicks an <a download>; flow-main.js posts every large Blob
@@ -421,11 +555,15 @@ export async function downloadUpscaled(page, outFile, {quality = '1080p', timeou
 
 /**
  * Renders one clip on Google Flow with `account` and writes it to outFile.
- * images: {portrait, product, outfit} local file paths (outfit: clean picture of the clothes, no
- * person). Throws FlowError.
+ * images:
+ *   - ingredients mode: {portrait, product, outfit} local file paths
+ *   - frames mode ("Khung hình", Veo 3.1): {startFrame} local file path
+ * Throws FlowError.
  */
-export async function renderClip({account, prompt, images, outFile, title, order, mode, log = console.log, debugDir, seconds = config.clipSeconds}) {
-  const usual = seconds === config.clipSeconds; // only usual clips teach the "credits per clip" average
+export async function renderClip({account, prompt, images = {}, outFile, title, order, mode, log = console.log, debugDir, seconds = config.clipSeconds, model = config.flow.model ?? 'omni', inputMode}) {
+  const resolvedModel = model ?? config.flow.model ?? 'omni';
+  const resolvedInputMode = inputMode ?? (String(resolvedModel).startsWith('veo') ? 'frames' : 'ingredients');
+  const usual = resolvedModel === 'omni' && seconds === config.clipSeconds; // only usual Omni clips teach the Omni average
   const browser = await browserFor(account, mode);
   const interactive = mode === 'visible' || userChromeMode();
   const page = await browser.newPage();
@@ -434,7 +572,12 @@ export async function renderClip({account, prompt, images, outFile, title, order
   let captured = null;
   let settle;
   const result = new Promise((resolve, reject) => (settle = {resolve, reject}));
-  const files = {'local:portrait': images.portrait, 'local:product': images.product, 'local:outfit': images.outfit};
+  const files = {
+    'local:portrait': images.portrait,
+    'local:product': images.product,
+    'local:outfit': images.outfit,
+    'local:startFrame': images.startFrame,
+  };
 
   page.on('response', (res) => {
     const url = res.url();
@@ -471,7 +614,10 @@ export async function renderClip({account, prompt, images, outFile, title, order
       case 'attachImage': {
         const file = files[msg.url];
         if (!file) return {handled: true, error: `không có ảnh ${msg.url}`};
-        return {handled: true, ...(await attachImageViaPicker(page, file))};
+        const attached = msg.url === 'local:startFrame' || resolvedInputMode === 'frames'
+          ? await attachStartFrameViaPicker(page, file)
+          : await attachImageViaPicker(page, file);
+        return {handled: true, ...attached};
       }
       case 'clearCapturedVideo':
         captured = null;
@@ -501,22 +647,24 @@ export async function renderClip({account, prompt, images, outFile, title, order
 
   try {
     const before = await openAccount(page, account);
-    const cost = clipCost(seconds);
+    const cost = clipCost(seconds, resolvedModel);
     if (before.credits != null && before.credits < cost) {
       throw new FlowError('out_of_credit', `${account.label} còn ${before.credits} credit (cần ~${cost}/clip)`);
     }
     log(`    · ${before.email}: ${before.credits ?? '?'} credit`);
 
-    // Model + clip length are set here (Node, keyboard on the real slider); the page script then
-    // only verifies them (ensureDuration) and stops instead of spending credit on a wrong length.
+    // Model + inputMode ("Khung hình"/"Thành phần") + clip length are set here in Node;
+    // the page script then only verifies them (ensureDuration) and stops instead of spending credit on a wrong length.
     await openFirstProject(page);
     await dismissDialogs(page);
-    const gen = await configureGeneration(page, {seconds, model: config.flow.model ?? 'omni'});
-    log(`    · cài đặt: ${gen.label}${gen.cost ? ` · ${gen.cost} credit/clip` : ''}`);
+    const gen = await configureGeneration(page, {seconds, model: resolvedModel, inputMode: resolvedInputMode});
+    if (gen.fallbackNote) log(`    ⚠ ${gen.fallbackNote}`);
+    log(`    · cài đặt: ${gen.label} [${gen.model} · ${gen.inputMode === 'frames' ? 'Khung hình' : 'Thành phần'}]${gen.cost ? ` · ${gen.cost} credit/clip` : ''}`);
     if (gen.cost) {
       if (before.credits != null && before.credits < gen.cost) throw new FlowError('out_of_credit', `${account.label} còn ${before.credits} credit, clip cần ${gen.cost}`);
       if (usual) learnClipCost(gen.cost);
-      learnCostBySeconds({[seconds]: gen.cost});
+      if (resolvedModel === 'omni') learnCostBySeconds({[seconds]: gen.cost});
+      else learnModelCost(gen.model ?? resolvedModel, seconds, gen.cost);
     }
 
     const job = {
@@ -525,10 +673,17 @@ export async function renderClip({account, prompt, images, outFile, title, order
       payload: {
         prompt,
         aspect: config.aspect,
-        characterImageUrl: images.portrait ? 'local:portrait' : null,
-        productImageUrl: images.product ? 'local:product' : null,
-        // The clean outfit picture (outfit.mjs): attached first, the same file for every clip of the video.
-        referenceImages: images.outfit ? ['local:outfit'] : [],
+        characterImageUrl: resolvedInputMode === 'frames' ? null : images.portrait ? 'local:portrait' : null,
+        productImageUrl: resolvedInputMode === 'frames' ? null : images.product ? 'local:product' : null,
+        // Frames mode: single Start Frame; Ingredients mode: clean outfit picture first, then portrait + product.
+        referenceImages:
+          resolvedInputMode === 'frames'
+            ? images.startFrame
+              ? ['local:startFrame']
+              : []
+            : images.outfit
+              ? ['local:outfit']
+              : [],
         productTitle: title,
         waitMinutes: config.flow.timeoutMinutes,
         sceneOrder: order,
@@ -561,7 +716,11 @@ export async function renderClip({account, prompt, images, outFile, title, order
     const after = await readAccountPanel(page).catch(() => ({}));
     if (after.credits != null) {
       recordPanel(account.label, {...after, authuser: account.authuser});
-      if (before.credits != null && usual) learnClipCost(before.credits - after.credits);
+      if (before.credits != null) {
+        const spent = before.credits - after.credits;
+        if (usual) learnClipCost(spent);
+        else if (resolvedModel !== 'omni') learnModelCost(gen.model ?? resolvedModel, seconds, spent);
+      }
     }
     // Upscaled copy after the credit reading, so its cost is not learned as part of a clip.
     let quality = '720p';
@@ -572,7 +731,7 @@ export async function renderClip({account, prompt, images, outFile, title, order
       if (up.ok) quality = `${up.width}x${up.height}`;
       else log(`    ⚠ Không tải được bản ${want}: ${up.error}. Giữ bản 720p.`);
     }
-    return {seconds: secs, quality, creditsBefore: before.credits, creditsAfter: after.credits ?? null};
+    return {seconds: secs, quality, creditsBefore: before.credits, creditsAfter: after.credits ?? null, model: gen.model ?? resolvedModel, inputMode: gen.inputMode ?? resolvedInputMode};
   } catch (err) {
     if (debugDir) await page.screenshot({path: path.join(debugDir, `flow-${order}-${Date.now()}.png`)}).catch(() => {});
     throw err instanceof FlowError ? err : new FlowError(classify(err.message), err.message);
@@ -628,7 +787,7 @@ export async function listDurations(account, mode) {
       for (let i = 0; i < 40; i++) {
         const label = await settingsLabel(page);
         const seconds = Number(label.match(/(\d+)\s*(giây|s)\b/)?.[1] ?? NaN);
-        const cost = await page.evaluate(() => Number(document.body.innerText.match(/tốn\s*(\d+)\s*tín dụng/)?.[1] ?? NaN));
+        const cost = await page.evaluate(() => Number(document.body.innerText.match(/(?:use|tốn)\s*(\d+)\s*(?:credits?|tín dụng)/i)?.[1] ?? NaN));
         if (!Number.isFinite(seconds) || stops.at(-1)?.seconds === seconds) break;
         stops.push({seconds, cost: Number.isFinite(cost) ? cost : null});
         await page.keyboard.press('ArrowRight');
@@ -725,7 +884,7 @@ const pictureTiles = (page) =>
  * Makes a clean packshot of `image` on Google Flow (image mode, Nano Banana; 0 credits in 11/2026)
  * and writes it to outFile (JPEG). Throws FlowError.
  */
-export async function generateImage({account, image, images, outFile, prompt = CLEAN_IMAGE_PROMPT, aspect = '1:1', plain = aspect === '1:1', mode, log = console.log, debugDir}) {
+export async function generateImage({account, image, images, outFile, prompt = CLEAN_IMAGE_PROMPT, aspect = '1:1', plain = aspect === '1:1', keepAspect = false, mode, log = console.log, debugDir}) {
   const browser = await browserFor(account, mode);
   const page = await browser.newPage();
   // Reference pictures, uploaded under unique names (the picker and the grid check find uploads by
@@ -811,7 +970,7 @@ export async function generateImage({account, image, images, outFile, prompt = C
     // (cropping could cut a tall product or the shoes); a scene has no plain background, so its
     // bottom 10% is cut off.
     const [rw, rh] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', raw], {encoding: 'utf8'}).trim().split(',').map(Number);
-    const hide = plain ? hideMarkSquare(rw, rh) : 'crop=iw:trunc(ih*0.9/2)*2:0:0';
+    const hide = plain || keepAspect ? hideMarkSquare(rw, rh) : 'crop=iw:trunc(ih*0.9/2)*2:0:0';
     execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', raw, '-vf', hide, '-frames:v', '1', '-q:v', '2', outFile]);
     rmSync(raw, {force: true});
     return {width: found.width, height: found.height, cost};

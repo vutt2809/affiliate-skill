@@ -49,13 +49,14 @@ Xong thì xem `products/<slug>/tvc/clip-N.jpg` (mỗi giây một khung, 5 khung
 
 Mỗi video: `node scripts/new-video.mjs <slug> --style … --duration 15 --character … --tvc`, rồi viết script.json theo [lam-video-aff](../lam-video-aff/SKILL.md) bước 3, thêm các điểm sau:
 
-- **Ba nhịp 5 giây.** Mở: nhân vật cầm sản phẩm, nói câu hook. Giữa: câu về điểm mà cảnh TVC chiếu. Cuối: thêm một ý rồi chốt giỏ hàng. Trong `action` ghi rõ "0–5 giây: … nói câu thứ nhất. 5–10 giây: … nói câu thứ hai. 10–15 giây: … nói hai câu cuối rồi ngừng nói".
+- **Ba nhịp 5 giây (rõ sản phẩm ngay giây đầu — `docs/kich-ban.md` mục 2b).** Mở: nhân vật cầm rõ sản phẩm, câu đầu + `hookText` gọi rõ **tên sản phẩm đời thường** gắn tình huống/bài test hấp dẫn (không mở mơ hồ `"loại này / chỗ này"` hay `"điểm trừ"`). Giữa: câu về điểm mà cảnh TVC chiếu. Cuối: thêm một ý rồi chốt giỏ hàng. Trong `action` ghi rõ "0–5 giây: … nói câu thứ nhất. 5–10 giây: … nói câu thứ hai. 10–15 giây: … nói hai câu cuối rồi ngừng nói".
 - **Lời thoại 45–55 từ**, 3–4 câu. Ít hơn thì Flow nói hết sớm rồi lặp lộn xộn cho hết clip.
 - **`tvcInsert.on`**: 8–14 từ chép nguyên văn từ câu giữa của `dialogue`. Bước soát lời thoại sẽ đo câu này được nói ở giây nào và dán đoạn TVC vào đúng đó.
 - **`tvcInsert.from`**: giây bắt đầu cắt trong clip TVC. Clip 4 giây thì thường là 1 (bỏ giây đầu), còn khoảng 3 giây cho đoạn chèn; clip nhiều cảnh thì lùi vào 0,3–0,5 giây sau điểm chuyển cảnh. Câu `on` dài hơn phần clip còn lại thì đoạn TVC tự rút ngắn cho vừa. `file` là clip chứa cảnh đó. Không lấy đoạn đã dùng cho video khác (lint cảnh báo): tạo clip nguồn mới.
 - **Nhịp giữa bị hình TVC che**: cho nhân vật đổi trạng thái ở nhịp đó (đang cầm → đã đeo, đã mở, đã rót), để khi hình quay lại thấy ngay kết quả.
 - **Bối cảnh và ánh sáng** cùng tông với clip TVC đã chọn, để cắt qua không gắt.
-- **Ảnh bìa**: không tiêu đề, tự có khung hình + ảnh sạch và tên sản phẩm; không cần ghi `thumbnail.headline`.
+- **Chống gậy giá TikTok Shop (`docs/kich-ban.md` mục 2f):** TUYỆT ĐỐI không đặt giá lên video/thumbnail và không ghi giá vào `title`, `caption`, `hookText`, `thumbnail.*`, `hashtags`; lời thoại không nói giá cố định hay `"chưa tới X"` / `"dưới X"` — nếu nhắc giá thì dùng lối phủ định 3 mốc giảm dần kẹp trên & dưới giá thật viết bằng chữ + *"mỗi tài khoản sẽ thấy một mức giá khác nhau, bấm giỏ hàng góc trái xem giá thực tế nhé"*, hoặc không nhắc con số giá nào.
+- **Ảnh bìa**: không giá tiền, tự có khung hình + ảnh sạch và tên sản phẩm; không cần ghi `thumbnail.headline`.
 
 Nhiều sản phẩm thì giao mỗi sản phẩm cho một subagent như lam-nhieu-video-aff bước 2, đưa thêm cho nó đường dẫn `clip-N.json`, `clip-N.jpg` và cảnh TVC đã chốt trong bảng. Lint lại tất cả khi đủ lô. Xong khi mọi video lint qua.
 
@@ -76,6 +77,6 @@ Với từng video:
 - Dòng `✔ lời thoại khớp kịch bản` hay `⚠ lời thoại: …`. Có `⚠` (nói lặp, thiếu câu, nói khác kịch bản) thì video bị chặn lên lịch: báo người dùng lỗi gì ở giây nào và hỏi tạo lại clip (`node scripts/make.mjs <video> --force-clips`, tốn credit) hay chấp nhận. Không tự tạo lại.
 - `render.json` → `tvcInsert`: `timedBySpeech` phải là `true`, `at` và `duration` hợp lý (đoạn chèn 2–4 giây, nằm giữa video). `false` nghĩa là máy không soát được lời thoại (thiếu `uv`): ghi `at` bằng tay rồi `node scripts/make.mjs <video> --skip-flow`.
 - `check.jpg`: có khung hình TVC ở giữa; khung ngay sau đoạn TVC nhân vật không đang nhắm mắt hay dở động tác (lệch thì thêm `duration` dài hoặc ngắn hơn vài phần mười giây rồi ghép lại bằng `--skip-flow`); các mục soát khác như lam-video-aff bước 5.
-- `thumbnail.jpg`: rõ mặt, không nhắm mắt, tiêu đề tô đúng cụm, thẻ ảnh đúng sản phẩm và không phải poster đầy chữ (sai thì sửa `thumbnail` rồi `node scripts/assemble.mjs <video> --thumbnail-only`).
+- `thumbnail.jpg`: rõ mặt, không nhắm mắt, **không hiển thị giá tiền**, tiêu đề tô đúng cụm, thẻ ảnh đúng sản phẩm và không phải poster đầy chữ/tem giá (sai thì sửa `thumbnail` rồi `node scripts/assemble.mjs <video> --thumbnail-only`).
 
 Báo bảng: video, sản phẩm, style, concept trang phục, câu `on`, cảnh TVC (clip, giây), giây chèn, kết quả soát lời thoại, credit đã tốn (video + clip TVC, tài khoản nào: `flow.json` của video và `account` trong `clip-N.json`). Không tự lên lịch đăng: người dùng muốn đăng thì làm [dang-video](../dang-video/SKILL.md). Cuối cùng chạy `npm run cleanup`.

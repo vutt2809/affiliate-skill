@@ -69,23 +69,47 @@ export default {
   // (video mẫu ~4,7 từ/giây), clip 10 giây khoảng 32–45 từ. Chỉnh lại sau khi thử thật trên Flow.
   flowDialogueWordsPerSecondByStyle: {chot_don: [3.2, 4.5]},
   // Riêng từng nguồn clip (khi style không có mức riêng): Muse nói khoảng 3 từ/giây trong clip 10 giây
-  // (26–36 từ mỗi clip là vừa, nói gần hết clip nên chỗ nối giữa hai clip không có quãng lặng).
+  // (26–39 từ mỗi clip; riêng clip cuối tối thiểu 28 từ để không dư khoảng lặng dễ sinh cười cuối clip).
   flowDialogueWordsPerSecondByProvider: {muse: [2.6, 3.9]},
+  // Riêng từng model Google Flow: Veo 3.1 (clip 8 giây) nói nhanh gọn ~20–28 từ/clip (2.2–3.6 từ/giây).
+  flowDialogueWordsPerSecondByModel: {'veo-fast': [2.2, 3.6], 'veo-lite': [2.2, 3.6]},
+  museLastClipMinWordsPerSecond: 2.8,
 
-  // Hook (câu nói đầu tiên của video): lint cảnh báo hook yếu. Lời chào/mào đầu làm người xem lướt đi.
+  // Hook (câu nói đầu tiên + hookText của video): phải RÕ SẢN PHẨM NGAY GIÂY ĐẦU và LÔI CUỐN.
+  // Lint cảnh báo mở đầu khó hiểu (không nhắc tên sản phẩm, dùng đại từ mơ hồ "loại này/chỗ này",
+  // quăng "điểm trừ" lên giây 0 trước khi người xem biết món gì), lời chào dài dòng hoặc khen sáo rỗng.
   hook: {
-    maxWords: 12, // câu đầu dài hơn bấy nhiêu từ thì cảnh báo
-    maxHookTextWords: 8, // dòng chữ hook hiện to ở đầu video
+    maxWords: 20, // câu đầu dài hơn bấy nhiêu từ thì cảnh báo (12–18 từ gọn đẹp: đủ gọi rõ tên sản phẩm + tình huống cuốn hút)
+    maxHookTextWords: 9, // dòng chữ hook hiện to ở đầu video (≤ 9 từ, bắt buộc rõ tên/loại sản phẩm)
     weakOpeners: ['anh em ơi', 'xin chào', 'chào mọi người', 'chào các bạn', 'các bạn ơi', 'mọi người ơi', 'hôm nay mình', 'hôm nay em', 'mình xin giới thiệu', 'giới thiệu với', 'hello'],
-    // Câu đầu cần ít nhất một "lực kéo": câu hỏi, con số, lời cảnh báo/phủ định, mâu thuẫn, tò mò.
-    triggers: ['đừng', 'sai lầm', 'thay vì', 'chưa tới', 'bí mật', 'không ngờ', 'ai cũng', 'tại sao', 'vì sao', 'bao giờ', 'có bao giờ', 'thử', 'quên', 'cẩn thận', 'ngừng', 'dừng lại', 'khoan'],
+    // Mở đầu chung chung: cảnh báo nếu câu đầu không kèm câu hỏi, con số hay sự đối lập cụ thể.
+    genericOpeners: ['sản phẩm này', 'cái này', 'em này', 'món này', 'review', 'test thử', 'đây là', 'mình mới mua', 'em mới mua'],
+    // Đại từ mơ hồ thay cho tên sản phẩm ở câu đầu (gây khó hiểu khi không có từ khóa tên sản phẩm đi kèm).
+    vaguePronouns: ['loại này', 'cái này', 'chỗ này', 'cục này', 'món này', 'em này', 'sản phẩm này', 'đồ này', 'thứ này'],
+    // Mở thẳng bằng "điểm trừ / nhược điểm / lưu ý" ở giây 0 khiến người xem chưa biết sản phẩm là gì đã hoang mang (để sang đầu clip 2).
+    confusingStarts: ['điểm trừ', 'nhược điểm', 'lưu ý nhỏ', 'lưu ý là'],
+    // Cụm khen chung chung / sáo rỗng không nên dùng ở câu mở đầu (thay bằng bằng chứng trực quan, con số hoặc so sánh thật).
+    genericPraise: ['rất tốt', 'tiện lợi', 'đáng mua', 'chất lượng cao', 'rất đẹp', 'siêu đẹp', 'xịn lắm', 'ngon lắm', 'ổn áp lắm', 'tuyệt vời', 'cực kỳ tốt'],
+    // Câu đầu cần ít nhất một "lực kéo": câu hỏi, con số, lời cảnh báo/phủ định, mâu thuẫn, đối lập, tò mò, cảm giác đời thật.
+    triggers: ['đừng', 'sai lầm', 'thay vì', 'chưa tới', 'bí mật', 'không ngờ', 'ai cũng', 'tại sao', 'vì sao', 'bao giờ', 'có bao giờ', 'thử', 'quên', 'cẩn thận', 'ngừng', 'dừng lại', 'khoan', 'tưởng', 'nhưng', 'mà lại', 'mất tiền', 'tiền oan', 'điểm trừ', 'nhược điểm', 'đo thử', 'cân thử', 'so với', 'khác hẳn', 'bỏ ngay', 'hối hận', 'thèm', 'ngại', 'lười', 'sợ', 'bực', 'khó chịu', 'đau', 'mỏi', 'tối om', 'bỏ qua', 'xem', 'coi', 'soi'],
   },
 
-  // Kể giá lùi dần ("không phải 500 đâu, không phải 400… mỗi tài khoản thấy một mức giá khác nhau"):
-  // lint so các con số trong lời thoại với giá trên trang (meta.json / products.json).
-  //   mốc cao nhất ≤ giá gốc (trang có giá gốc), hoặc ≤ maxTimesPrice × giá bán (trang không có giá gốc)
-  //   "chưa tới X" / "dưới X" phải có X ≥ giá bán, không thì người xem bấm vào thấy giá cao hơn lời nói
-  priceLadder: {maxTimesPrice: 5},
+  // Chính sách giá (chống gậy TikTok Shop "Vi phạm về giá gây hiểu lầm"):
+  //   - TUYỆT ĐỐI không hiển thị giá lên video (overlay, spotlight, CTA, hookText) và ảnh bìa (thumbnail).
+  //   - TUYỆT ĐỐI không ghi giá vào title, caption, hookText, thumbnail.*, hashtags, mô tả cảnh.
+  //   - Trong lời thoại: CẤM nói giá cố định ("chỉ 57 nghìn", "57K", "57.000đ") và CẤM hứa trần/sàn
+  //     ("chưa tới 60K", "dưới 100K", "chỉ từ 50K") vì giá TikTok Shop thay đổi theo tài khoản/voucher.
+  //   - ĐƯỢC PHÉP dùng lối phủ định mở ("không phải một trăm nghìn, không phải sáu mươi nghìn, cũng không phải
+  //     năm mươi nghìn đâu. Mỗi tài khoản sẽ thấy một mức giá khác nhau, bấm giỏ hàng góc trái xem giá của mình nhé")
+  //     hoặc không nhắc con số giá nào; mốc phủ định không được trùng giá bán thật, mốc cao nhất ≤ giá gốc
+  //     (hoặc maxTimesPrice × giá bán), và BẮT BUỘC kèm câu giải thích mỗi tài khoản thấy một mức giá khác nhau.
+  forbidPriceInText: true,
+  priceLadder: {
+    maxTimesPrice: 5,
+    forbidFixedPrice: true,
+    forbidUnderPrice: true,
+    requireVariablePriceDisclaimer: true,
+  },
 
   // Chống "video trùng lặp" (TikTok phạt 16/11/2026): kịch bản mới được so với các video gần đây
   // (cả video đã đăng, đọc từ lich-dang.json). Chỉ soát khi video chưa có clip, tức trước khi gửi Flow.
@@ -133,7 +157,7 @@ export default {
     'Sản phẩm là tâm điểm của video: phải giống hệt ảnh sản phẩm tham chiếu (hình dáng, tỉ lệ, màu sắc, nhãn, chi tiết); có ít nhất một cú máy cận cảnh/macro đôi tay nhân vật thao tác thử trực tiếp sản phẩm rõ nét trước ống kính (đủ 5 ngón tự nhiên, không biến dạng hay nhân bản thừa sản phẩm).',
     'Nhịp điệu nhanh gọn, cuốn hút ngay từ 0.0 giây đầu tiên; chuyển góc máy mượt mà mỗi 2.5–3.5 giây, chuyển động môi khớp tự nhiên với lời thoại tiếng Việt.',
     'Bối cảnh điện ảnh chuyên nghiệp, ánh sáng ổn định xuyên suốt. 4K quality. Khung hình dọc 9:16.',
-    'Cảnh quay camera thô: TUYỆT ĐỐI không xuất hiện chữ, phụ đề, icon giỏ hàng, nút mua hàng, mũi tên đồ hoạ, icon mạng xã hội/nốt nhạc, logo lạ, đường link, mã QR hay watermark trong khung hình.',
+    'Cảnh quay camera thô: TUYỆT ĐỐI không xuất hiện chữ, phụ đề, giá tiền, nhãn giá, icon giỏ hàng, nút mua hàng, mũi tên đồ hoạ, icon mạng xã hội/nốt nhạc, logo lạ, đường link, mã QR hay watermark trong khung hình.',
   ],
 
   // CORE RULES cho clip B-roll có tay / người ở hậu cảnh (clip nguồn kind dong-goi, cam-sat, day-chuyen
@@ -143,7 +167,7 @@ export default {
     'Chỉ được có bàn tay (đeo găng tay y tế màu trắng nếu là cảnh đóng gói) và người ở hậu cảnh mờ; không thấy rõ khuôn mặt ai, không có ai nói.',
     'Tay cầm sản phẩm tự nhiên, đủ 5 ngón, không che nhãn sản phẩm.',
     'Bối cảnh sạch, sáng, chuyên nghiệp (kho hàng, xưởng đóng gói, bàn làm việc). 4K quality. Khung hình dọc 9:16.',
-    'Không xuất hiện chữ, phụ đề, logo lạ, đường link, mã QR hay watermark trong khung hình.',
+    'Không xuất hiện chữ, phụ đề, giá tiền, nhãn giá, logo lạ, đường link, mã QR hay watermark trong khung hình.',
   ],
 
   // CORE RULES cho video chỉ quay sản phẩm (productOnlyStyles trong affiliate.config.mjs, ví dụ 'tvc'),
@@ -153,6 +177,6 @@ export default {
     'Không có người, khuôn mặt hay bàn tay trong khung hình. Sản phẩm tự chuyển động hoặc máy quay chuyển động.',
     'Hiệu ứng chỉ gồm ánh sáng, phản chiếu, chuyển động máy quay và môi trường xung quanh; không thể hiện công dụng mà sản phẩm không có.',
     'Bối cảnh điện ảnh chuyên nghiệp, ánh sáng studio. 4K quality. Khung hình dọc 9:16.',
-    'Không xuất hiện chữ, phụ đề, logo lạ, đường link, mã QR hay watermark trong khung hình.',
+    'Không xuất hiện chữ, phụ đề, giá tiền, nhãn giá, logo lạ, đường link, mã QR hay watermark trong khung hình.',
   ],
 };

@@ -49,8 +49,9 @@ function outline(r = 5.5) {
 
 const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-// Words that naturally carry numbers, deals, sensations or CTAs — highlighted in gold/mint for visual punch.
-const POWER_WORD_RE = /^(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|trăm|nghìn|triệu|ca|k|đồng|giảm|deal|sale|hời|freeship|ngay|liền|êm|thơm|sạch|ấm|mát|nhạy|dày|bền|xịn|ngon|sang|giỏ|hàng)[.!?,…]*$/i;
+// Words that naturally carry sensations, proof or CTAs — highlighted in gold/mint for visual punch
+// (price/currency words excluded so on-screen captions never emphasize price figures).
+const POWER_WORD_RE = /^(\d+|một|hai|ba|bốn|năm|sáu|bảy|tám|chín|mười|hời|freeship|ngay|liền|êm|thơm|sạch|ấm|mát|nhạy|dày|bền|xịn|ngon|sang|giỏ|hàng)[.!?,…]*$/i;
 
 function highlightChunkHtml(text) {
   const words = text.split(/\s+/).filter(Boolean);

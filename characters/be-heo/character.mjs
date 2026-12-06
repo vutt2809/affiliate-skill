@@ -4,7 +4,7 @@
 //  này được gửi lên Muse / Google Flow để giữ khuôn mặt giống hệt. Trang phục KHÔNG lấy từ ảnh: lấy từ
 //  `concepts` bên dưới, mỗi video chọn một concept.
 //  Logo riêng của nhân vật: assets/logo-nu.png (đè lên góc dưới phải video và ảnh bìa).
-//  Chất riêng: NHẸ NHÀNG, QUYẾN RŨ, ngọt ngào; ăn mặc hơi sexy một chút (ôm dáng, lộ vai / xương quai xanh /
+//  Chất riêng: VUI VẺ, TƯƠI TẮN, QUYẾN RŨ và CHÂN THẬT; reviewer gần gũi đáng tin, ăn mặc hơi sexy một chút (ôm dáng, lộ vai / xương quai xanh /
 //  chân) nhưng vẫn sang và kín đáo ở mức Muse, Flow chấp nhận và TikTok không hạn chế đề xuất.
 // =============================================================================
 
@@ -15,25 +15,27 @@ export default {
   aliases: ['bé heo', 'be heo', 'beheo', 'bé deo', 'be deo', 'nữ', 'nu', 'nhân vật nữ', 'nhan vat nu', 'cô heo'],
   age: 23,
   gender: 'nữ',
-  job: 'reviewer sản phẩm nhẹ nhàng, chuyên săn đồ hay giá hời trên TikTok Shop',
+  job: 'reviewer sản phẩm vui vẻ, tươi tắn và chân thật, chuyên tự tay test và chọn lọc đồ hay trên TikTok Shop',
 
   // Logo riêng của nhân vật (đường dẫn từ thư mục dự án). Có thể ghi {file, size, x, y} để chỉnh vị trí.
   logo: 'assets/logo-nu.png',
 
   // Ngoại hình theo ảnh chân dung (những gì nhìn thấy). Khuôn mặt thật do ảnh tham chiếu giữ.
   appearance:
-    'Nữ người Việt khoảng 23 tuổi, cực kỳ xinh xắn rạng rỡ chuẩn hot girl, gương mặt V-line trái xoan thanh tú ngọt ngào, ' +
-    'làn da trắng sứ căng mịn, đôi mắt to tròn long lanh có hồn, hàng mi cong, sống mũi cao nhỏ, đôi môi hồng đào căng mọng quyến rũ; ' +
+    'Nữ người Việt khoảng 23 tuổi, xinh xắn tươi tắn chuẩn reviewer trẻ gần gũi, gương mặt V-line trái xoan thanh tú, ' +
+    'làn da trắng sứ căng mịn, đôi mắt to tròn sáng long lanh có hồn, hàng mi cong, sống mũi cao nhỏ, đôi môi hồng đào căng mọng hay mỉm cười nhẹ duyên dáng tự nhiên; ' +
     'mái tóc rất dài màu nâu đen bồng bềnh mượt mà uốn sóng lơi nữ tính, mái bay mềm mại ôm hai bên má; không đeo kính.',
   // Khoá nhận diện bắt buộc xuyên suốt mọi cảnh và mọi clip để AI không tự đeo thêm kính hay đổi nét mặt/kiểu tóc.
   faceLock:
     'Nhân vật KHÔNG đeo kính trong suốt mọi khung hình; giữ đúng gương mặt nữ V-line thanh tú 23 tuổi, làn da trắng sứ và mái tóc rất dài màu nâu đen uốn sóng lơi bồng bềnh như ảnh chân dung.',
   body: 'Dáng người nữ tính cực đẹp và gợi cảm, vòng một đầy đặn quyến rũ, vòng eo con kiến thon gọn, bờ vai trần mảnh mai và xương quai xanh sắc nét.',
   presence:
-    'Ánh mắt long lanh rạng rỡ giàu năng lượng, nụ cười tươi tắn quyến rũ, cử chỉ nhanh nhẹn lanh lợi tập trung giới thiệu và thử trực tiếp sản phẩm trên tay; ' +
+    'Thần thái reviewer vui vẻ, tươi tắn, duyên dáng và gần gũi đáng tin: gương mặt sáng cởi mở, ánh mắt có hồn nhìn thẳng ống kính như đang hào hứng mách món đồ hay cho một người bạn thân, ' +
+    'mỉm cười nhẹ tự nhiên đúng lúc khi khoe điểm ăn tiền hoặc thấy kết quả test ưng ý; biểu cảm sinh động vừa phải theo đúng nội dung ' +
+    '(nhíu mày nhẹ đồng cảm khi nêu nỗi khó chịu hoặc điểm trừ, mắt sáng tươi cười nhẹ khi thấy kết quả test tốt, khép môi mỉm cười thân thiện và gật đầu khi chốt — tuyệt đối không làm mặt lố, không cười khặt khặt hay khúc khích cuối clip), cử chỉ nhanh nhẹn dứt khoát tập trung cầm và thử trực tiếp sản phẩm trên tay; ' +
     'ánh sáng studio trong trẻo tôn làn da trắng mịn và làm nổi bật sắc nét từng chi tiết sản phẩm ở tiền cảnh.',
 
-  personality: ['nhanh nhẹn', 'quyến rũ', 'tươi tắn', 'cuốn hút'],
+  personality: ['vui vẻ', 'tươi tắn', 'chân thật', 'gần gũi'],
   hobbies: ['săn đồ tiện ích xinh xắn', 'làm đẹp', 'trang trí nhà cửa', 'dã ngoại nhẹ nhàng'],
   values: 'chia sẻ thật lòng những món đồ hay giá mềm bằng giọng nhẹ nhàng, nói đúng công dụng thật của sản phẩm',
 
@@ -51,7 +53,7 @@ export default {
     'ao-sat-nach-co-v-kem': {
       outfit: 'áo sát nách thun gân ôm sát cổ chữ V khoét sâu gợi cảm màu trắng kem tôn vòng một đầy đặn và bờ vai trần mảnh mai, quần short denim cạp cao màu xanh sáng',
       hair: 'tóc rất dài màu nâu đen xoã gợn sóng lơi bồng bềnh mượt mà, mái bay ôm mặt cực xinh',
-      makeup: 'trang điểm trong veo ngọt ngào kiểu Hàn, mắt long lanh, má ửng hồng, môi hồng đào căng bóng',
+      makeup: 'trang điểm trong veo tự nhiên kiểu Hàn, mắt sắc nét, má ửng hồng nhẹ, môi hồng đào căng bóng',
       fits: 'dã ngoại du lịch câu cá ngoài trời phụ kiện đời thường đồ bếp gia dụng',
     },
     'ao-sat-nach-den-quyen-ru': {
@@ -61,15 +63,15 @@ export default {
       fits: 'nước hoa công nghệ làm đẹp thời trang quà tặng sang trọng',
     },
     'ao-hai-day-co-sau-hong': {
-      outfit: 'áo hai dây lụa ôm dáng cổ chữ V sâu màu hồng phấn ngọt ngào gợi cảm, quần jeans trắng cạp cao',
+      outfit: 'áo hai dây lụa ôm dáng cổ chữ V sâu màu hồng phấn thanh lịch gợi cảm, quần jeans trắng cạp cao',
       hair: 'tóc rất dài màu nâu đen xoã gợn sóng bồng bềnh mềm mượt, mái bay nhẹ',
-      makeup: 'trang điểm ngọt ngào rạng rỡ, má hồng đào, môi hồng căng bóng',
+      makeup: 'trang điểm trong trẻo sắc nét, má hồng đào nhẹ, môi hồng căng bóng',
       fits: 'làm đẹp mỹ phẩm chăm sóc cá nhân trang trí nhà cửa',
     },
     'ao-tre-vai-kem': {
       outfit: 'áo trễ vai ôm dáng màu trắng kem khoe trọn bờ vai trần và phần ngực trên gợi cảm, chân váy chữ A cạp cao màu nâu nhạt',
       hair: 'tóc rất dài màu nâu đen xoã gợn sóng tự nhiên, mái thưa bay ôm hai bên má',
-      makeup: 'trang điểm trong veo ngọt ngào, má ửng hồng, môi hồng đào căng bóng',
+      makeup: 'trang điểm trong veo tự nhiên, má ửng hồng nhẹ, môi hồng đào căng bóng',
       fits: 'làm đẹp mỹ phẩm chăm sóc cá nhân nước hoa thời trang quà tặng',
     },
     'dam-sat-nach-om-body': {
@@ -81,13 +83,13 @@ export default {
     'crop-top-sat-nach-trang': {
       outfit: 'áo crop top sát nách ôm sát cổ chữ V sâu màu trắng lộ eo thon và bờ vai gợi cảm, quần ống suông cạp cao màu be',
       hair: 'tóc rất dài màu nâu đen xoã gợn sóng lơi mượt mà',
-      makeup: 'trang điểm tươi tắn ngọt ngào, son cam đào căng bóng',
+      makeup: 'trang điểm thanh tú tự nhiên, son cam đào căng bóng',
       fits: 'đồ gia dụng bếp sức khoẻ đồ dùng tiện ích làm đẹp tóc',
     },
     'ao-sat-nach-xanh-mint': {
       outfit: 'áo sát nách cổ đổ nhẹ màu xanh mint pastel ôm dáng khoe xương quai xanh và vòng một gợi cảm, chân váy xếp ly trắng',
       hair: 'tóc rất dài màu nâu đen xoã gợn sóng bồng bềnh, mái bay mềm mại',
-      makeup: 'trang điểm trong trẻo ngọt ngào, má hồng nhẹ, son hồng san hô',
+      makeup: 'trang điểm trong trẻo tự nhiên, má hồng nhẹ, son hồng san hô',
       fits: 'đồ dùng nhà cửa đèn trang trí sức khoẻ gia đình ngoài trời',
     },
   },
@@ -104,15 +106,16 @@ export default {
   },
 
   // Cách nói trong clip Muse / Flow (giọng nói do nền tảng tạo, khớp môi).
-  voiceStyle: 'giọng nữ trẻ ngọt ngào, trong trẻo, nhịp nói nhanh gọn dứt khoát, tươi tắn giàu năng lượng cuốn hút chuẩn reviewer TikTok',
+  voiceStyle: 'giọng nữ trẻ trong trẻo, vui vẻ thân thiện, rõ chữ, nhịp nói nhanh gọn hào hứng vừa phải và chân thật đáng tin như đang hào hứng mách nhỏ cho một người bạn',
   delivery:
-    'nhịp nhanh gọn dứt khoát ngay từ khung hình 0 giây, năng lượng tươi tắn cuốn hút không rề rà; ' +
-    '2 giây đầu đưa sát sản phẩm vào ống kính bật câu hook hấp dẫn, sau đó đôi tay liên tục thao tác mở/xoay/thử trực tiếp sản phẩm, ' +
-    'đổi góc máy linh hoạt mỗi 2.5 đến 3.5 giây (cận mặt hook cùng sản phẩm → cận cảnh macro đôi tay test chi tiết sản phẩm → trung cảnh rạng rỡ), tuyệt đối không đứng yên tạo dáng chậm chạp',
+    'nhịp nhanh gọn, vui vẻ thân thiện ngay từ khung hình 0 giây, cởi mở tự nhiên không rề rà; ' +
+    '2 giây đầu đưa sát sản phẩm vào ống kính bật câu hook sắc bén, sau đó đôi tay liên tục thao tác mở/xoay/thử trực tiếp sản phẩm, ' +
+    'đổi góc máy linh hoạt mỗi 2.5 đến 3.5 giây (cận mặt hook cùng sản phẩm → cận cảnh macro đôi tay test chi tiết sản phẩm → trung cảnh phản ứng hài lòng tươi cười nhẹ), ' +
+    'gương mặt tươi tắn tự nhiên vừa phải (không nghiêm nghị cứng nhắc, không làm mặt lố), dứt câu là khép môi mỉm cười nhẹ và gật đầu thân thiện, không cười khúc khích cuối clip',
 
   // Cách nói chuyện, đưa vào lời thoại.
   speakingStyle:
-    'nhanh gọn, lanh lợi, ngọt ngào cuốn hút, bật thẳng điểm ăn tiền ngay câu đầu tiên, nhấn giọng hào hứng vào trải nghiệm thật và chi tiết sản phẩm; ' +
+    'nhanh gọn, sắc sảo, gần gũi đáng tin, bật thẳng điểm ăn tiền ngay câu đầu tiên, nhấn giọng chắc chắn vào bằng chứng thật và cả điểm lưu ý của sản phẩm; ' +
     'nói thật, câu ngắn gãy gọn, không ngân nga chậm chạp',
   catchphrases: ['Bé Heo mách nhỏ nè', 'nghe Bé Heo nói này', 'tiện lắm luôn đó'],
 

@@ -10,17 +10,25 @@
 //   node scripts/publish.mjs plan [--channel <id>] [--days N]
 //       lịch N ngày tới: slot đã có bài, slot trống, video đề xuất cho từng slot (đúng luật sản
 //       phẩm), còn thiếu bao nhiêu video; viết lại lich-dang.md
+//   node scripts/publish.mjs json [--channel <id>] [--days N]
+//       xuất JSON sạch (lịch N ngày tới, các slot kèm đề xuất, bài đã đăng, vòng quay sản phẩm,
+//       video sẵn sàng) cho Dashboard UI hoặc công cụ khác
 //   node scripts/publish.mjs schedule <video>... --channel <id> [--at "YYYY-MM-DD HH:mm"] [--now]
-//                                     [--platforms tiktok,youtube] [--dry-run] [--allow-same-product]
-//                                     [--allow-dialogue-issues]  (video bị bước soát lời thoại báo lỗi
-//                                     thì không lên lịch, --auto cũng bỏ qua; cờ này cho đăng một video chỉ định)
-//   node scripts/publish.mjs schedule --auto --channel <id> [--days N] [--dry-run]
+//                                     [--max-days N] [--platforms tiktok,youtube] [--dry-run] [--json]
+//                                     [--allow-same-product] [--allow-dialogue-issues]
+//                                     (video bị bước soát lời thoại báo lỗi thì không lên lịch, --auto
+//                                     cũng bỏ qua; cờ này cho đăng một video chỉ định. Không truyền
+//                                     --at/--now/--days thì tự tràn ngày tìm slot trống tối đa 30 ngày
+//                                     hoặc theo --max-days)
+//   node scripts/publish.mjs schedule --auto --channel <id> [--days N] [--max-days N] [--dry-run] [--json]
 //       tải video lên Zernio và lên lịch vào slot trống kế tiếp hợp luật sản phẩm (lần lượt theo
 //       thứ tự video; --auto: đúng bảng đề xuất của plan), lên các nền tảng trong `platforms` của
 //       kênh (--platforms: chỉ lần này). Luật sản phẩm: một ngày không có 2 video cùng sản phẩm,
 //       sản phẩm đã đăng ngày D thì sớm nhất ngày D + productGapDays mới đăng lại
 //   node scripts/publish.mjs md
 //       viết lại lich-dang.md từ lich-dang.json
+//   node scripts/publish.mjs sync [--channel <id>]
+//       kéo toàn bộ bài đang lên lịch & đã đăng từ Zernio về đồng bộ vào lich-dang.json (tránh trùng slot với bài lên từ máy khác / Zernio Studio)
 //   node scripts/publish.mjs status [--channel <id>] [--days N]
 //       cập nhật trạng thái bài chưa xong từ Zernio; in bài N ngày qua (mặc định 7) và sắp tới;
 //       video đã lên Zernio thành công thì dọn file trong máy (cleanupAfterPublish);
@@ -30,8 +38,12 @@
 //       postTimes, productGapDays), giữ thứ tự và luật sản phẩm; --from: slot sớm nhất là ngày này
 //   node scripts/publish.mjs reschedule <video> --channel <id> --at "YYYY-MM-DD HH:mm" [--dry-run]
 //       dời một bài đang chờ đăng sang đúng giờ đó (vẫn giữ luật sản phẩm)
+//   node scripts/publish.mjs swap <videoA> <videoB> --channel <id> [--allow-same-product] [--dry-run]
+//       hoán đổi khung giờ đăng giữa hai bài đang chờ đăng trên cùng kênh (cập nhật trực tiếp trên Zernio)
 //   node scripts/publish.mjs sync-settings --channel <id> [--dry-run]
 //       áp cấu hình kênh hiện tại (tiktok.draft: đăng nháp, hashtags: hashtag cố định) cho các bài đang chờ đăng
+//   node scripts/publish.mjs cart <video> --channel <id> [--undo]
+//       đánh dấu bài TikTok đã đăng là đã gắn giỏ hàng (record.cartAttached = true; --undo để đặt lại false)
 //   node scripts/publish.mjs cancel <video> --channel <id>
 //       xóa bài đã lên lịch mà chưa đăng (slot được trả lại)
 //   node scripts/publish.mjs retry <video> --channel <id>
@@ -42,8 +54,10 @@
 import {randomUUID} from 'node:crypto';
 import {existsSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import config from '../channels.config.mjs';
 import rules from '../rules.config.mjs';
+import {hashtagsIn, postHashtags, tagKey} from './lib/hashtags.mjs';
 import {productFullName, readIndex} from './lib/products.mjs';
 import {ROOT} from './lib/util.mjs';
 import {fingerprint} from './lib/variety.mjs';
@@ -87,7 +101,7 @@ for (let i = 0; i < rest.length; i++) {
   const a = rest[i];
   if (!a.startsWith('--')) positional.push(a);
   else if (a.includes('=')) flags[a.slice(2, a.indexOf('='))] = a.slice(a.indexOf('=') + 1);
-  else if (['channel', 'at', 'days', 'platforms', 'from'].includes(a.slice(2))) flags[a.slice(2)] = rest[++i];
+  else if (['channel', 'at', 'days', 'max-days', 'platforms', 'from'].includes(a.slice(2))) flags[a.slice(2)] = rest[++i];
   else flags[a.slice(2)] = true;
 }
 
@@ -134,10 +148,12 @@ const shortDay = (day) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 function platformCell(record, platform) {
   const subs = record.posts.flatMap((s) => s.platforms ?? []).filter((p) => p.platform === platform);
   if (!subs.length) return '—';
+  const cartBadge = platform === 'tiktok' ? `<br>${record.cartAttached ? '🛒 đã gắn giỏ' : '🛒 chưa gắn giỏ'}` : '';
   return subs.map((p) => {
-    if (p.url) return `[✅ Xem bài](${p.url})${platform === 'tiktok' ? '<br>🛒 gắn giỏ' : ''}`;
+    if (p.url) return `[✅ Xem bài](${p.url})${cartBadge}`;
     if (p.error) return `❌ ${cell(p.error).slice(0, 60)}`;
     if (p.draft) return p.status === 'published' ? '📥 Trong nháp<br>mở app đăng' : '📥 Nháp';
+    if (p.status === 'published') return `${STATUS_VI[p.status] ?? p.status}${cartBadge}`;
     return STATUS_VI[p.status] ?? p.status;
   }).join('<br>');
 }
@@ -184,7 +200,7 @@ function ledgerMarkdown(data) {
     if (platforms.includes('tiktok')) {
       out.push(ch.tiktok?.draft
         ? '- TikTok **nháp**: đến giờ video vào hộp thư nháp app TikTok. Mở app, dán caption ở mục 📝 bên dưới, kiểm tra hashtag, **gắn giỏ hàng**, bật nhãn nội dung AI rồi bấm Đăng.'
-        : '- TikTok đăng công khai, caption chỉ có tên sản phẩm (không link): bài lên rồi thì **mở app gắn giỏ hàng** cho bài đó.');
+        : `- TikTok đăng công khai, caption chỉ có tên sản phẩm (không link): bài lên rồi thì **mở app gắn giỏ hàng**, sau đó đánh dấu bằng \`node scripts/publish.mjs cart <video> --channel ${ch.id}\`.`);
     }
     if (platforms.includes('youtube') && rules.captionLink?.youtube) out.push('- YouTube: mô tả có tên đầy đủ + link mua.');
 
@@ -200,7 +216,7 @@ function ledgerMarkdown(data) {
       out.push('', `#### ${day === today ? '👉 ' : ''}${dayLabel(day)} · ${active}/${ch.videosPerDay} video`, '', head, sep);
       const lines = [];
       for (const {slug, entry, record} of dayRows) {
-        const product = productName(index, productOf(slug, entry));
+        const product = productName(index, productOf(slug, entry), entry);
         lines.push([record.slot.slice(11), `| ${record.slot.slice(11)} | ${cell(product)} | **${cell(entry.title ?? slug)}**<br>\`${slug}\` | ${statusLabel(record)} | ${platforms.map((p) => platformCell(record, p)).join(' | ')} |`]);
       }
       const used = new Map();
@@ -253,7 +269,7 @@ function ledgerMarkdown(data) {
       for (const day of pastDays) {
         out.push('', `#### ${dayLabel(day)}`, '', head, sep);
         for (const {slug, entry, record} of mine.filter((r) => r.record.slot.startsWith(day)).sort((a, b) => a.record.slot.localeCompare(b.record.slot))) {
-          out.push(`| ${record.slot.slice(11)} | ${cell(productName(index, productOf(slug, entry)))} | **${cell(entry.title ?? slug)}**<br>\`${slug}\`${entry.cleaned ? ' · 🧹 đã dọn' : ''} | ${statusLabel(record)} | ${platforms.map((p) => platformCell(record, p)).join(' | ')} |`);
+          out.push(`| ${record.slot.slice(11)} | ${cell(productName(index, productOf(slug, entry), entry))} | **${cell(entry.title ?? slug)}**<br>\`${slug}\`${entry.cleaned ? ' · 🧹 đã dọn' : ''} | ${statusLabel(record)} | ${platforms.map((p) => platformCell(record, p)).join(' | ')} |`);
         }
       }
     }
@@ -262,32 +278,32 @@ function ledgerMarkdown(data) {
   return `${out.join('\n')}\n`;
 }
 
-const tagKey = (t) => t.replace(/^#/, '').toLowerCase();
-
-// hashtag-goi-y.md: every post with the hashtags it went out with (the channel's fixed list) and
-// the extra ones suggested by the script, to add by hand when editing the post in the TikTok app.
+// hashtag-goi-y.md: every post with the hashtags it went out with (brand hashtags of the channel
+// + the script's product hashtags when mergeScriptHashtags is on) and the script's hashtags that
+// did not fit, to add by hand when editing the post in the TikTok app.
 function hashtagMarkdown(data) {
   const now = wallClock(new Date());
   const out = [
     '# #️⃣ Hashtag gợi ý',
     '',
     `> Cập nhật **${now.slice(11)} ${dayLabel(now.slice(0, 10))}**. File do \`scripts/publish.mjs\` tự viết lại từ \`lich-dang.json\` (sửa tay sẽ bị ghi đè).`,
-    '> Bài chỉ đăng hashtag cố định của kênh (\`hashtags\` trong channels.config.mjs). Muốn thêm: mở bài trong app TikTok → sửa mô tả → dán cột **Thêm vào** vào cuối mô tả. Bài ⏳ chờ đăng thì đợi bài lên rồi mới sửa.',
+    '> Bài đăng hashtag thương hiệu của kênh (\`hashtags\` trong channels.config.mjs) rồi tới hashtag sản phẩm của kịch bản (\`mergeScriptHashtags\`), tối đa \`maxHashtags\`. Cột **Thêm vào** là hashtag kịch bản không vừa: muốn thêm thì mở bài trong app TikTok → sửa mô tả → dán vào cuối. Bài 📥 nháp: TikTok bỏ caption, dán cả cột **Đang có**.',
     '> Nên giữ 4–6 hashtag mỗi bài, đúng sản phẩm và người xem; tránh hashtag câu view chung chung (#fyp, #xuhuong, #viral) và đừng dán y hệt một bộ cho mọi bài.',
   ];
   for (const ch of config.channels ?? []) {
-    const fixed = ch.hashtags ?? [];
     const rows = Object.entries(data.videos)
       .flatMap(([slug, entry]) => entry.posts.filter((r) => r.channel === ch.id && !DONE.has(r.status)).map((record) => ({slug, entry, record})))
       .sort((a, b) => b.record.slot.localeCompare(a.record.slot));
     if (!rows.length) continue;
     out.push('', `## 📺 ${ch.name} \`${ch.id}\``, '', '| Giờ đăng | Video | Trạng thái | Đang có | Thêm vào (copy) |', '|:---:|---|---|---|---|');
     for (const {slug, entry, record} of rows) {
-      const has = new Set(fixed.map(tagKey));
+      // What the post went out with (its caption), else what the current settings would post.
+      const posted = record.caption ? hashtagsIn(record.caption) : postHashtags(ch, entry.hashtags ?? []);
+      const has = new Set(posted.map(tagKey));
       const extra = (entry.hashtags ?? []).filter((t) => !has.has(tagKey(t)));
       const url = record.posts.flatMap((s) => s.platforms ?? []).find((p) => p.platform === 'tiktok' && p.url)?.url;
       const status = url ? `[✅ Mở bài](${url})` : statusLabel(record);
-      out.push(`| ${shortDay(record.slot)} ${record.slot.slice(11)} | **${cell(entry.title ?? slug)}**<br>\`${slug}\` | ${status} | ${fixed.join(' ') || '—'} | ${extra.length ? `\`${extra.join(' ')}\`` : '—'} |`);
+      out.push(`| ${shortDay(record.slot)} ${record.slot.slice(11)} | **${cell(entry.title ?? slug)}**<br>\`${slug}\` | ${status} | ${posted.join(' ') || '—'} | ${extra.length ? `\`${extra.join(' ')}\`` : '—'} |`);
     }
   }
   return `${out.join('\n')}\n`;
@@ -310,7 +326,8 @@ function channelTimes(ch) {
   if (!Number.isInteger(n) || n < 1) fail(`${ch.id}: videosPerDay phải là số nguyên ≥ 1`);
   if (ch.postTimes?.length) {
     // Fewer times than videos: the videos share them (['07:30'] with 4/day = four posts at 07:30).
-    return Array.from({length: n}, (_, i) => ch.postTimes[i % ch.postTimes.length]).sort();
+    return Array.from({length: n}, (_, i) => fromMinutes(toMinutes(ch.postTimes[i % ch.postTimes.length])))
+      .sort((a, b) => toMinutes(a) - toMinutes(b));
   }
   const [from, to] = (ch.postWindow ?? ['08:00', '21:30']).map(toMinutes);
   const step = (to - from) / n;
@@ -363,8 +380,12 @@ function combine(statuses) {
 // ---------------------------------------------------------------------------
 
 const toMinutes = (hhmm) => {
-  const [h, m] = hhmm.split(':').map(Number);
-  return h * 60 + m;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm).trim());
+  if (!m) fail(`Giờ không hợp lệ "${hhmm}" (cần HH:mm)`);
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h < 0 || h > 23 || min < 0 || min > 59) fail(`Giờ không hợp lệ "${hhmm}" (00:00–23:59)`);
+  return h * 60 + min;
 };
 const fromMinutes = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`;
 
@@ -463,9 +484,8 @@ function takenSlots(ch, data = ledger) {
   return taken;
 }
 
-function freeSlots(ch, taken, fromDay, days) {
+function freeSlots(ch, taken, fromDay, days, after = earliestSlot()) {
   const times = channelTimes(ch);
-  const after = earliestSlot();
   const free = [];
   for (let i = 0; i < days; i++) {
     const day = addDays(fromDay, i);
@@ -493,13 +513,49 @@ function freeSlots(ch, taken, fromDay, days) {
 /** Product slug of a logged video: recorded since this rule, else read from the video slug. */
 const productOf = (slug, entry) => entry?.product ?? slug.replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-\d+$/, '');
 const videoProduct = (video) => video.spec.product ?? productOf(video.slug);
-const productName = (index, slug) => index[slug]?.shortName || productFullName(index[slug]) || slug;
+const productName = (index, slug, entry = null) =>
+  index[slug]?.shortName || productFullName(index[slug]) || entry?.productName || entry?.title || slug;
 const gapDays = (ch) => ch.productGapDays ?? config.productGapDays ?? 2;
 const dayDiff = (a, b) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000);
 
 /** The post that keeps `product` out of `slot`, or undefined. */
 const productConflict = (ch, taken, product, slot) =>
-  taken.find((t) => t.product === product && Math.abs(dayDiff(t.slot.slice(0, 10), slot.slice(0, 10))) < gapDays(ch));
+  product
+    ? taken.find((t) => t.product === product && Math.abs(dayDiff(t.slot.slice(0, 10), slot.slice(0, 10))) < gapDays(ch))
+    : undefined;
+
+/**
+ * Pure helper: finds the earliest free slot on channel `ch` within `maxDays` days from `from`
+ * that respects `ch.videosPerDay`, `ch.postTimes`, and `productGapDays` for `productSlug`.
+ * Returns `"YYYY-MM-DD HH:mm"`, or `null` if no valid slot exists in that window.
+ */
+function nextAvailableSlot(ch, taken, productSlug, {from, after, maxDays = 30, allowSameProduct = false} = {}) {
+  const days = parsePositiveInt(maxDays, 'maxDays');
+  let fromDay;
+  let effectiveAfter;
+  if (from instanceof Date) {
+    const wc = wallClock(from);
+    fromDay = wc.slice(0, 10);
+    effectiveAfter = after ?? wc;
+  } else if (typeof from === 'string' && from.trim()) {
+    const trimmed = from.trim();
+    if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(trimmed)) {
+      fromDay = trimmed.slice(0, 10);
+      effectiveAfter = after ?? trimmed;
+    } else if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      fromDay = trimmed;
+      effectiveAfter = after ?? `${trimmed} 00:00`;
+    } else {
+      throw new RangeError(`from không hợp lệ "${from}" (cần YYYY-MM-DD hoặc YYYY-MM-DD HH:mm)`);
+    }
+  } else {
+    fromDay = wallClock(new Date()).slice(0, 10);
+    effectiveAfter = after ?? earliestSlot();
+  }
+
+  const slots = freeSlots(ch, taken, fromDay, days, effectiveAfter);
+  return slots.find((slot) => allowSameProduct || !productConflict(ch, taken, productSlug, slot)) ?? null;
+}
 
 /** Ready videos for a channel that were never posted anywhere, oldest first. */
 function candidatesFor(ch, data = ledger) {
@@ -612,20 +668,20 @@ function affiliateUrl(spec) {
   return product?.affiliateUrl ?? product?.url ?? null;
 }
 
-// Caption hashtags: the channel's fixed list (channels.config.mjs → hashtags) when set, else the
-// ones the script was written with.
-const captionHashtags = (ch, spec) => (ch.hashtags ?? spec?.hashtags ?? []).join(' ');
+// Caption hashtags: the channel's brand hashtags (channels.config.mjs → hashtags), then the
+// script's product hashtags when mergeScriptHashtags is on (lib/hashtags.mjs).
+const captionHashtags = (ch, spec) => postHashtags(ch, spec?.hashtags ?? []).join(' ');
 
 /**
  * `content` brought to the current caption shape: its hashtag paragraph swapped for the channel's
- * fixed hashtags (none when the list is empty), and the post title dropped when it still opens the
- * caption (posts scheduled before 25/11/2026 started with it).
+ * hashtags (brand + the script's `scriptTags` when merged; none when that is empty), and the post
+ * title dropped when it still opens the caption (posts scheduled before 25/11/2026 started with it).
  */
-function channelCaption(content, ch, title) {
+function channelCaption(content, ch, title, scriptTags = []) {
   let parts = content.split('\n\n');
   if (title && parts.length > 1 && parts[0].trim() === title.trim()) parts = parts.slice(1);
   if (ch.hashtags) {
-    const tags = captionHashtags(ch);
+    const tags = postHashtags(ch, scriptTags).join(' ');
     const i = parts.findIndex((p) => /^#[\p{L}\p{N}_]+(\s+#[\p{L}\p{N}_]+)*$/u.test(p.trim()));
     if (i >= 0) parts[i] = tags;
     else if (tags) parts.push(tags);
@@ -676,7 +732,7 @@ function buildPost(video, ch, accounts, {slot, now, videoUrl, thumbUrl, thumbTal
     content,
     mediaItems: [{type: 'video', url: videoUrl, ...(thumbUrl ? {thumbnail: thumbUrl} : {})}],
     platforms,
-    tags: (spec.hashtags ?? []).map((h) => h.replace(/^#/, '')),
+    tags: postHashtags(ch, spec.hashtags ?? []).map((h) => h.slice(1)),
     metadata: {slug: video.slug, channel: ch.id},
   };
   // TikTok ignores mediaItems[].thumbnail; its cover comes from video_cover_image_url, which
@@ -703,6 +759,231 @@ function summarize(post) {
     // TikTok draft: "published" only means it reached the creator's inbox; the URL comes once they post it.
     ...(p.platformSpecificData?.tiktokSettings?.draft || p.platformSpecificData?.isDraft ? {draft: true} : {}),
   }));
+}
+
+function extractProductLabelFromContent(content, fallbackTitle = '') {
+  const m = String(content ?? '').match(/🛍️\s*Sản phẩm:\s*([^\n]+)/u);
+  if (m?.[1]?.trim()) return m[1].trim().slice(0, 140);
+  const firstLine = String(fallbackTitle || content || '').split(/\r?\n/)[0]?.trim() ?? '';
+  return firstLine.slice(0, 120);
+}
+
+/**
+ * Pure reconciler: merges Zernio remote posts into a ledger object (`{videos: {...}}`).
+ * - Updates status, slot (if rescheduled on Zernio), caption & platform URLs for posts already tracked by postId.
+ * - Imports external/remote Zernio posts belonging to configured channel accounts so local scheduling never overlaps.
+ */
+function mergeZernioPostsIntoLedger(
+  data,
+  remotePosts,
+  {channels, apiKeyEnv = 'ZERNIO_API_KEY', today = wallClock(new Date()).slice(0, 10), completeList = false} = {},
+) {
+  const fresh = data && typeof data === 'object' && data.videos ? data : {videos: {}};
+  const byPostId = new Map();
+  for (const [slug, entry] of Object.entries(fresh.videos)) {
+    for (const record of entry.posts ?? []) {
+      for (const sub of record.posts ?? []) {
+        if (sub.postId) byPostId.set(`${record.channel}:${sub.postId}`, {slug, entry, record, sub});
+      }
+    }
+  }
+
+  const seenRemoteIds = new Set();
+  let imported = 0;
+  let updated = 0;
+
+  for (const post of remotePosts ?? []) {
+    const postId = post?._id ?? post?.id;
+    if (!postId) continue;
+    seenRemoteIds.add(String(postId));
+    const remotePlatforms = Array.isArray(post.platforms) ? post.platforms : [];
+    const slotIso = post.scheduledFor || post.publishedAt || post.createdAt;
+    if (!slotIso) continue;
+    const slotDate = new Date(slotIso);
+    if (Number.isNaN(slotDate.getTime())) continue;
+    const slot = wallClock(slotDate);
+
+    for (const ch of channels ?? []) {
+      const chAccIds = new Set(
+        (ch.accounts ?? [])
+          .filter((a) => keyEnv(ch, a) === apiKeyEnv)
+          .map((a) => String(a.accountId)),
+      );
+      if (!chAccIds.size) continue;
+
+      const matchedPlatforms = remotePlatforms.filter((p) => {
+        const accId = String(p?.accountId?._id ?? p?.accountId ?? '');
+        return accId && chAccIds.has(accId);
+      });
+      if (!matchedPlatforms.length) continue;
+
+      const summarized = summarize({...post, platforms: matchedPlatforms});
+      const existing = byPostId.get(`${ch.id}:${postId}`);
+
+      if (existing) {
+        const {entry, record, sub} = existing;
+        const prevSnap = JSON.stringify({
+          status: record.status,
+          slot: record.slot,
+          caption: record.caption,
+          subStatus: sub.status,
+          scheduledFor: sub.scheduledFor,
+          platforms: sub.platforms,
+        });
+        sub.status = post.status ?? sub.status;
+        if (post.scheduledFor) sub.scheduledFor = post.scheduledFor;
+        sub.platforms = summarized;
+        // Reflect slot changes made directly in Zernio Studio
+        if (post.scheduledFor || !record.slot) record.slot = slot;
+        if (post.content) record.caption = post.content;
+        if (!entry.title && (post.title || post.content)) {
+          entry.title = String(post.title || post.content.split(/\r?\n/)[0] || existing.slug).trim().slice(0, 140);
+        }
+        if (!entry.productName) {
+          const prodLabel = extractProductLabelFromContent(post.content, entry.title);
+          if (prodLabel) entry.productName = prodLabel;
+        }
+        record.status = combine(record.posts.map((s) => s.status));
+        const nextSnap = JSON.stringify({
+          status: record.status,
+          slot: record.slot,
+          caption: record.caption,
+          subStatus: sub.status,
+          scheduledFor: sub.scheduledFor,
+          platforms: sub.platforms,
+        });
+        if (prevSnap !== nextSnap) updated++;
+        continue;
+      }
+
+      // Skip historical failed/cancelled external posts so they do not clutter the local ledger
+      if (DONE.has(post.status)) continue;
+
+      const rawSlug = typeof post.metadata?.slug === 'string' && post.metadata.slug.trim()
+        ? post.metadata.slug.trim()
+        : `zernio-${slot.slice(0, 10)}-${String(postId).slice(-8)}`;
+      let slug = rawSlug;
+      if (fresh.videos[slug]?.posts?.some((r) => r.channel === ch.id && r.posts?.some((s) => s.postId && s.postId !== postId))) {
+        slug = `${rawSlug}-${String(postId).slice(-6)}`;
+      }
+
+      const title = String(post.title || String(post.content ?? '').split(/\r?\n/)[0] || slug).trim().slice(0, 140);
+      const productLabel = extractProductLabelFromContent(post.content, title);
+      const inferredProduct = /^zernio-/.test(slug)
+        ? `zernio-${String(postId).slice(-8)}`
+        : slug.replace(/^\d{4}-\d{2}-\d{2}-/, '').replace(/-\d+$/, '');
+      const tags = Array.isArray(post.tags) && post.tags.length
+        ? post.tags.map((t) => (String(t).startsWith('#') ? String(t) : `#${t}`))
+        : hashtagsIn(post.content ?? '');
+
+      const entry = (fresh.videos[slug] ??= {
+        uploads: {},
+        posts: [],
+        title,
+        theme: 'affiliate',
+        product: inferredProduct,
+        productName: productLabel || title,
+        hashtags: tags,
+        source: 'zernio',
+        cleaned: {at: new Date().toISOString(), mode: 'zernio-sync'},
+      });
+
+      const sub = {
+        apiKeyEnv,
+        postId,
+        status: post.status ?? 'scheduled',
+        scheduledFor: post.scheduledFor ?? null,
+        platforms: summarized,
+      };
+      const record = {
+        channel: ch.id,
+        slot,
+        status: post.status ?? 'scheduled',
+        posts: [sub],
+        createdAt: post.createdAt ?? new Date().toISOString(),
+        caption: post.content ?? '',
+        external: true,
+        // Historical external posts published before today are marked cartAttached so old days don't flood needsCart
+        ...(post.status === 'published' && slot.slice(0, 10) < today ? {cartAttached: true} : {}),
+      };
+      entry.posts.push(record);
+      byPostId.set(`${ch.id}:${postId}`, {slug, entry, record, sub});
+      imported++;
+    }
+  }
+
+  // If we fetched the complete Zernio list for apiKeyEnv, mark any local scheduled post missing remotely as cancelled
+  if (completeList) {
+    const channelIdSet = new Set((channels ?? []).map((c) => c.id));
+    for (const entry of Object.values(fresh.videos)) {
+      for (const record of entry.posts ?? []) {
+        if (!channelIdSet.has(record.channel)) continue;
+        let recChanged = false;
+        for (const sub of record.posts ?? []) {
+          if (sub.apiKeyEnv === apiKeyEnv && sub.postId && sub.status === 'scheduled' && !seenRemoteIds.has(String(sub.postId))) {
+            sub.status = 'cancelled';
+            recChanged = true;
+          }
+        }
+        if (recChanged) {
+          record.status = combine(record.posts.map((s) => s.status));
+          updated++;
+        }
+      }
+    }
+  }
+
+  return {imported, updated, changed: imported > 0 || updated > 0};
+}
+
+async function fetchAllZernioPosts(key, {limit = 100, maxPages = 20} = {}) {
+  const all = [];
+  let completeList = true;
+  for (let page = 1; page <= maxPages; page++) {
+    const data = await zernio(key, 'GET', `/posts?limit=${limit}&page=${page}`);
+    const batch = Array.isArray(data.posts) ? data.posts : Array.isArray(data.data) ? data.data : [];
+    all.push(...batch);
+    const totalPages = Number(data.pagination?.pages ?? 1);
+    if (!batch.length || page >= totalPages) break;
+    if (page === maxPages && totalPages > maxPages) completeList = false;
+  }
+  return {posts: all, completeList};
+}
+
+async function syncFromZernio(channels, {quiet = false} = {}) {
+  const envs = new Set();
+  for (const ch of channels ?? []) {
+    for (const acc of ch.accounts ?? []) {
+      const env = keyEnv(ch, acc);
+      if (process.env[env]) envs.add(env);
+    }
+  }
+  if (!envs.size) return {imported: 0, updated: 0, changed: false, skipped: true};
+
+  const fresh = readLedger();
+  const today = wallClock(new Date()).slice(0, 10);
+  let totalImported = 0;
+  let totalUpdated = 0;
+
+  for (const env of envs) {
+    const {posts: remotePosts, completeList} = await fetchAllZernioPosts(process.env[env]);
+    const res = mergeZernioPostsIntoLedger(fresh, remotePosts, {channels, apiKeyEnv: env, today, completeList});
+    totalImported += res.imported;
+    totalUpdated += res.updated;
+  }
+
+  if (totalImported > 0 || totalUpdated > 0) {
+    writeAtomic(LEDGER, `${JSON.stringify(fresh, null, 2)}\n`);
+    writeLedgerFiles(fresh);
+    ledger = fresh;
+    if (!quiet) {
+      console.log(`🔄 Đồng bộ Zernio → lich-dang.json: +${totalImported} bài mới, cập nhật ${totalUpdated} bài.`);
+    }
+  } else if (!quiet) {
+    console.log('✔ lich-dang.json đã khớp hoàn toàn với Zernio.');
+  }
+
+  return {imported: totalImported, updated: totalUpdated, changed: totalImported > 0 || totalUpdated > 0, skipped: false};
 }
 
 // YouTube ignores the thumbnail sent with a new post more often than not, and Zernio does not
@@ -778,8 +1059,46 @@ async function cmdAccounts() {
   }
 }
 
+function parsePositiveInt(raw, flagName) {
+  if (raw === undefined || raw === null || raw === '' || typeof raw === 'boolean') {
+    throw new RangeError(`${flagName} phải là số nguyên ≥ 1`);
+  }
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) throw new RangeError(`${flagName} phải là số nguyên ≥ 1`);
+  return n;
+}
+
+function parseDays(raw, fallback = config.daysAhead ?? 3, flagName = '--days') {
+  if (raw === undefined) return fallback;
+  try {
+    return parsePositiveInt(raw, flagName);
+  } catch (err) {
+    fail(err.message);
+  }
+}
+
+function resolveScheduleDays({
+  days: rawDays,
+  maxDays: rawMaxDays,
+  hasDays = rawDays !== undefined,
+  hasMaxDays = rawMaxDays !== undefined,
+  auto = false,
+  defaultDays = config.daysAhead ?? 3,
+  defaultMaxDays = 30,
+} = {}) {
+  const days = hasDays ? parsePositiveInt(rawDays, '--days') : defaultDays;
+  const maxDays = hasMaxDays ? parsePositiveInt(rawMaxDays, '--max-days') : defaultMaxDays;
+  if (auto) {
+    if (hasMaxDays) return hasDays ? Math.max(days, maxDays) : maxDays;
+    return days;
+  }
+  if (hasDays && !hasMaxDays) return days;
+  if (hasMaxDays && !hasDays) return maxDays;
+  return Math.max(days, maxDays);
+}
+
 function cmdPlan() {
-  const days = Number(flags.days ?? config.daysAhead ?? 3);
+  const days = 'days' in flags ? parseDays(flags.days, config.daysAhead ?? 3, '--days') : (config.daysAhead ?? 3);
   const today = wallClock(new Date()).slice(0, 10);
   const index = readIndex().products;
   for (const ch of selectChannels()) {
@@ -817,25 +1136,49 @@ async function cmdSchedule() {
   if (!flags.channel) fail('schedule cần --channel <id>');
   if (!positional.length && !flags.auto) fail('schedule cần ít nhất một video (hoặc --auto)');
   if (flags.auto && positional.length) fail('--auto tự chọn video theo đề xuất của plan: không kèm danh sách video');
-  const [rawCh] = selectChannels();
-  const ch = flags.draft ? {...rawCh, tiktok: {...rawCh.tiktok, draft: true}} : rawCh;
-  const groups = targets(ch);
   const dryRun = Boolean(flags['dry-run']);
   const now = Boolean(flags.now);
   if (flags.at && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(flags.at)) fail('--at phải có dạng "YYYY-MM-DD HH:mm"');
   if ((flags.at || now) && positional.length > 1) fail('--at/--now chỉ dùng với một video');
+  let searchDays;
+  try {
+    searchDays = resolveScheduleDays({
+      days: flags.days,
+      maxDays: flags['max-days'],
+      hasDays: 'days' in flags,
+      hasMaxDays: 'max-days' in flags,
+      auto: Boolean(flags.auto),
+      defaultDays: config.daysAhead ?? 3,
+      defaultMaxDays: 30,
+    });
+  } catch (err) {
+    fail(err.message);
+  }
+  const [rawCh] = selectChannels();
+  const ch = flags.draft ? {...rawCh, tiktok: {...rawCh.tiktok, draft: true}} : rawCh;
+  const groups = targets(ch);
+
+  // Pull latest Zernio posts before selecting slots so posts scheduled externally are never overwritten
+  if (!flags['no-sync']) {
+    try {
+      await syncFromZernio([ch], {quiet: Boolean(flags.json)});
+    } catch (err) {
+      if (!flags.json) console.warn(`⚠ Không đồng bộ được lịch Zernio trước khi xếp slot (${err.message}), dùng lịch local.`);
+    }
+  }
 
   const taken = takenSlots(ch);
   const today = wallClock(new Date()).slice(0, 10);
-  const queue = flags.at || now ? [] : freeSlots(ch, taken, today, 60);
   const allowSame = Boolean(flags['allow-same-product']);
-  // --auto: exactly the slot → video table `plan` proposes for the next --days days.
+  // --auto: exactly the slot → video table `plan` proposes (defaults to config.daysAhead, or spills
+  // across up to --max-days days when requested).
   const auto = flags.auto
-    ? propose(ch, taken, freeSlots(ch, taken, today, Number(flags.days ?? config.daysAhead ?? 3)), candidatesFor(ch)).plan.filter((p) => p.video)
+    ? propose(ch, taken, freeSlots(ch, taken, today, searchDays), candidatesFor(ch)).plan.filter((p) => p.video)
     : null;
-  if (auto && !auto.length) fail('Không có video nào đề xuất được (hết slot trống, hết video sẵn sàng, hoặc vướng luật sản phẩm): chạy plan để xem');
+  if (auto && !auto.length) fail(`Không có video nào đề xuất được trong ${searchDays} ngày tới (hết slot trống, hết video sẵn sàng, hoặc vướng luật sản phẩm): chạy plan để xem`);
   if (!dryRun) for (const env of groups.keys()) apiKey(env);
   let failures = 0;
+  const results = [];
 
   for (const job of auto ?? positional.map((arg) => ({arg}))) {
     const video = job.video ?? loadVideo(resolveVideoDir(job.arg));
@@ -843,6 +1186,7 @@ async function cmdSchedule() {
     const existing = activePost(video.publish, ch);
     if (existing) {
       console.log(`• ${video.slug}: đã có bài trên ${ch.id} (${existing.status}, ${existing.slot}), bỏ qua`);
+      results.push({slug: video.slug, product, channel: ch.id, slot: existing.slot, status: 'skipped', existingStatus: existing.status});
       continue;
     }
     if (!video.ready) fail(`${video.slug} chưa render xong (thiếu video.mp4 hoặc render.json)`);
@@ -851,12 +1195,16 @@ async function cmdSchedule() {
     if (elsewhere.length) console.log(`⚠ ${video.slug}: đã đăng/lên lịch ở kênh ${elsewhere.join(', ')}, vẫn đăng thêm lên ${ch.id}`);
     if (!fitsChannel(video, ch)) console.log(`⚠ ${video.slug}: theme "${video.spec.theme}"/khung hình không khớp cấu hình kênh ${ch.id}`);
 
-    // Next free slot where the product rule allows this video's product.
+    // Next free slot where the product rule allows this video's product (auto-spills across days up to searchDays).
     let slot = job.slot ?? (now ? wallClock(new Date()) : flags.at);
     if (!slot) {
-      const i = queue.findIndex((sl) => allowSame || !productConflict(ch, taken, product, sl));
-      if (i < 0) fail(`Hết slot trống hợp luật sản phẩm cho ${video.slug} trong 60 ngày tới`);
-      [slot] = queue.splice(i, 1);
+      slot = nextAvailableSlot(ch, taken, product, {
+        from: today,
+        after: earliestSlot(),
+        maxDays: searchDays,
+        allowSameProduct: allowSame,
+      });
+      if (!slot) fail(`Hết slot trống hợp luật sản phẩm cho ${video.slug} trong ${searchDays} ngày tới`);
     }
     if (flags.at) {
       if (flags.at < earliestSlot()) fail(`--at ${flags.at} đã qua hoặc quá sát giờ (cần sau ${earliestSlot()})`);
@@ -872,9 +1220,10 @@ async function cmdSchedule() {
     if (dryRun) {
       for (const [env, accounts] of groups) {
         const body = buildPost(video, ch, accounts, {slot, now, videoUrl: '<video.mp4 sau khi tải lên>', thumbUrl: '<thumbnail.jpg>'});
-        console.log(`\n[dry-run] ${video.slug} → ${ch.id} lúc ${now ? 'ngay bây giờ' : slot} qua ${env}\n${JSON.stringify(body, null, 2)}`);
+        console.log(`\n[dry-run] ${video.slug} → ${ch.id} ${now ? 'ngay bây giờ' : slot} qua ${env}\n${JSON.stringify(body, null, 2)}`);
       }
       taken.push({slot, slug: video.slug, product, look: fingerprint(video.spec, video.render), record: {status: 'dry-run'}});
+      results.push({slug: video.slug, product, channel: ch.id, slot, status: 'dry-run', now});
       continue;
     }
 
@@ -910,9 +1259,21 @@ async function cmdSchedule() {
     video.publish.posts.push(record);
     save(video);
     if (!DONE.has(record.status)) taken.push({slot, slug: video.slug, product, look: fingerprint(video.spec, video.render), record});
-    console.log(`${DONE.has(record.status) ? '✖' : '✔'} ${video.slug} → ${ch.id} ${now ? 'đăng ngay' : `lúc ${slot}`} (${record.status})`);
+    console.log(`${DONE.has(record.status) ? '✖' : '✔'} ${video.slug} → ${ch.id} ${now ? 'đăng ngay' : slot} (${record.status})`);
     printPlatforms(record);
     cleanVideo(video.slug, video.publish);
+    results.push({
+      slug: video.slug,
+      product,
+      channel: ch.id,
+      slot,
+      status: record.status,
+      now,
+      platforms: record.posts.flatMap((s) => s.platforms ?? []),
+    });
+  }
+  if (flags.json) {
+    console.log(JSON.stringify({channel: ch.id, dryRun, maxDays: searchDays, scheduled: results, failures}));
   }
   if (failures) process.exit(1);
 }
@@ -922,6 +1283,13 @@ async function cmdSchedule() {
 async function cmdStatus() {
   const channels = selectChannels();
   const since = addDays(wallClock(new Date()).slice(0, 10), -Number(flags.days ?? 7));
+  if (!flags['no-sync']) {
+    try {
+      await syncFromZernio(channels, {quiet: false});
+    } catch (err) {
+      console.warn(`⚠ Chưa kéo được danh sách bài từ Zernio (${err.message}), tiếp tục kiểm tra từng bài đã lưu.`);
+    }
+  }
   for (const [slug, entry] of Object.entries(ledger.videos)) {
     let changed = false;
     for (const record of entry.posts) {
@@ -1029,6 +1397,88 @@ async function cmdReschedule() {
   }
 }
 
+/**
+ * Pure validator/planner for swapping the scheduled slots of two waiting posts on a channel.
+ * Returns `{ok: true, first, second, moves}` or `{ok: false, code, error}`.
+ */
+function planSwap(ch, taken, slugA, slugB, {after = earliestSlot(), allowSameProduct = false} = {}) {
+  const cleanA = path.basename(String(slugA ?? '').replace(/\/script\.json$/, '').replace(/\/+$/, ''));
+  const cleanB = path.basename(String(slugB ?? '').replace(/\/script\.json$/, '').replace(/\/+$/, ''));
+  if (!cleanA || !cleanB || cleanA === cleanB) {
+    return {ok: false, code: 'INVALID_ARGS', error: 'swap cần hai video khác nhau'};
+  }
+  const movable = taken.filter(
+    ({record}) => record.status === 'scheduled' && record.slot >= after && record.posts.every((s) => s.postId && s.status === 'scheduled'),
+  );
+  const first = movable.find((m) => m.slug === cleanA);
+  if (!first) return {ok: false, code: 'NOT_MOVABLE', error: `${cleanA} không có bài đang chờ đăng trên ${ch.id} để hoán đổi (hoặc đã quá sát giờ)`};
+  const second = movable.find((m) => m.slug === cleanB);
+  if (!second) return {ok: false, code: 'NOT_MOVABLE', error: `${cleanB} không có bài đang chờ đăng trên ${ch.id} để hoán đổi (hoặc đã quá sát giờ)`};
+  if (first.slot === second.slot) {
+    return {ok: false, code: 'SAME_SLOT', error: 'Hai bài đang nằm cùng khung giờ, không cần hoán đổi'};
+  }
+
+  const others = taken.filter((x) => x !== first && x !== second);
+  if (!allowSameProduct) {
+    const clashA = productConflict(ch, [...others, {...second, slot: first.slot}], first.product, second.slot);
+    if (clashA) {
+      return {
+        ok: false,
+        code: 'PRODUCT_CONFLICT',
+        error: `${first.slug}: sản phẩm ${first.product} trùng gần ${clashA.slug} (${clashA.slot}); cùng sản phẩm phải cách ≥ ${gapDays(ch)} ngày (thêm --allow-same-product nếu vẫn muốn hoán đổi)`,
+      };
+    }
+    const clashB = productConflict(ch, [...others, {...first, slot: second.slot}], second.product, first.slot);
+    if (clashB) {
+      return {
+        ok: false,
+        code: 'PRODUCT_CONFLICT',
+        error: `${second.slug}: sản phẩm ${second.product} trùng gần ${clashB.slug} (${clashB.slot}); cùng sản phẩm phải cách ≥ ${gapDays(ch)} ngày (thêm --allow-same-product nếu vẫn muốn hoán đổi)`,
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    first,
+    second,
+    moves: [
+      {...first, from: first.slot, to: second.slot},
+      {...second, from: second.slot, to: first.slot},
+    ],
+  };
+}
+
+async function cmdSwap() {
+  if (!flags.channel) fail('swap cần --channel <id>');
+  if (positional.length !== 2) fail('swap cần đúng hai video: swap <videoA> <videoB> --channel <id>');
+  const [ch] = selectChannels();
+  const dryRun = Boolean(flags['dry-run']);
+  const videos = ledger.videos;
+  const plan = planSwap(ch, takenSlots(ch), positional[0], positional[1], {
+    after: earliestSlot(),
+    allowSameProduct: Boolean(flags['allow-same-product']),
+  });
+  if (!plan.ok) fail(plan.error);
+
+  for (const m of plan.moves) console.log(`${m.from} → ${m.to}  ${m.slug}`);
+  if (dryRun) return console.log('\n[dry-run] chưa hoán đổi bài nào');
+
+  for (const m of plan.moves) {
+    for (const sub of m.record.posts) {
+      const data = await zernio(apiKey(sub.apiKeyEnv), 'PUT', `/posts/${sub.postId}`, {
+        scheduledFor: `${m.to.replace(' ', 'T')}:00`,
+        timezone: config.timezone,
+      });
+      const post = data.post ?? data;
+      Object.assign(sub, {status: post.status ?? sub.status, scheduledFor: post.scheduledFor ?? sub.scheduledFor});
+    }
+    m.record.slot = m.to;
+    saveEntry(m.slug, videos[m.slug]);
+  }
+  console.log(`✔ Đã hoán đổi: ${plan.first.slug} (${plan.first.slot}) ⇄ ${plan.second.slug} (${plan.second.slot})`);
+}
+
 // Re-applies the channel's current settings (channels.config.mjs → tiktok, e.g. draft, and the
 // fixed caption hashtags) and the current caption shape (no title) to its posts still waiting on
 // Zernio, and keeps each caption in the log.
@@ -1055,7 +1505,7 @@ async function cmdSyncSettings() {
           ? {...p.platformSpecificData, tiktokSettings: {...p.platformSpecificData?.tiktokSettings, ...tiktok}}
           : p.platformSpecificData,
       }));
-      const content = channelCaption(post.content, ch, videos[slug]?.title);
+      const content = channelCaption(post.content, ch, videos[slug]?.title, videos[slug]?.hashtags ?? []);
       if (dryRun) {
         if (content !== post.content) console.log(`    caption mới:\n${content.replace(/^/gm, '      ')}`);
         continue;
@@ -1120,19 +1570,263 @@ async function cmdRetry() {
   cleanVideo(slug, entry);
 }
 
+function buildScheduleJson({days = config.daysAhead ?? 3, channels = selectChannels(), data = readLedger()} = {}) {
+  const generatedAt = new Date().toISOString();
+  const now = wallClock(new Date());
+  const today = now.slice(0, 10);
+  const index = readIndex().products;
+  const rows = Object.entries(data.videos).flatMap(([slug, entry]) => entry.posts.map((record) => ({slug, entry, record})));
+  const diskVideos = allVideos();
+  const isPostedActive = (v) => (data.videos[v.slug]?.posts ?? []).some((p) => !DONE.has(p.status));
+
+  const channelList = channels.map((ch) => {
+    const gap = gapDays(ch);
+    const times = channelTimes(ch);
+    const taken = takenSlots(ch, data);
+    const free = freeSlots(ch, taken, today, days);
+    const candidates = diskVideos
+      .filter((v) => v.ready && !v.dialogueIssues && fitsChannel(v, ch) && !isPostedActive(v))
+      .sort((a, b) => a.slug.localeCompare(b.slug, 'en', {numeric: true}));
+    const {plan} = propose(ch, taken, free, candidates);
+    const proposed = new Map();
+    for (const p of plan) proposed.set(p.slot, [...(proposed.get(p.slot) ?? []), p]);
+
+    const mine = rows.filter((r) => r.record.channel === ch.id);
+    const slots = [];
+    for (let i = 0; i < days; i++) {
+      const day = addDays(today, i);
+      const dayRows = mine
+        .filter((r) => r.record.slot.startsWith(day) && !DONE.has(r.record.status))
+        .sort((a, b) => a.record.slot.localeCompare(b.record.slot));
+      const dayFree = free.filter((sl) => sl.startsWith(day));
+      const daySlots = [];
+
+      for (const {slug, entry, record} of dayRows) {
+        const product = productOf(slug, entry);
+        const tiktokPlatform = record.posts.flatMap((s) => s.platforms ?? []).find((p) => p.platform === 'tiktok');
+        daySlots.push({
+          slot: record.slot,
+          day,
+          time: record.slot.slice(11),
+          state: 'occupied',
+          status: record.status,
+          slug,
+          title: entry.title ?? slug,
+          product,
+          productName: productName(index, product, entry),
+          cartAttached: Boolean(record.cartAttached),
+          url: tiktokPlatform?.url ?? null,
+          draft: awaitingDraft(record),
+          proposed: null,
+        });
+      }
+
+      const used = new Map();
+      for (const slot of dayFree) {
+        const k = used.get(slot) ?? 0;
+        used.set(slot, k + 1);
+        const p = proposed.get(slot)?.[k];
+        const v = p?.video ?? null;
+        const prod = v ? videoProduct(v) : null;
+        daySlots.push({
+          slot,
+          day,
+          time: slot.slice(11),
+          state: v ? 'proposed' : 'empty',
+          status: v ? 'proposed' : 'empty',
+          slug: v?.slug ?? null,
+          title: v ? (v.spec.title ?? v.slug) : null,
+          product: prod,
+          productName: prod ? productName(index, prod) : null,
+          cartAttached: false,
+          url: null,
+          draft: false,
+          proposed: v ? {
+            slug: v.slug,
+            title: v.spec.title ?? v.slug,
+            product: prod,
+            productName: productName(index, prod),
+            style: v.spec.style ?? null,
+            provider: v.spec.provider ?? null,
+            seconds: v.seconds,
+          } : null,
+        });
+      }
+
+      daySlots.sort((a, b) => a.time.localeCompare(b.time));
+      slots.push(...daySlots);
+    }
+
+    const posts = mine
+      .slice()
+      .sort((a, b) => b.record.slot.localeCompare(a.record.slot))
+      .map(({slug, entry, record}) => {
+        const product = productOf(slug, entry);
+        return {
+          slug,
+          title: entry.title ?? slug,
+          product,
+          productName: productName(index, product, entry),
+          channel: record.channel,
+          slot: record.slot,
+          day: record.slot.slice(0, 10),
+          time: record.slot.slice(11),
+          status: record.status,
+          awaitingDraft: awaitingDraft(record),
+          cartAttached: Boolean(record.cartAttached),
+          cartAttachedAt: record.cartAttachedAt ?? null,
+          caption: record.caption ?? null,
+          hashtags: record.caption ? hashtagsIn(record.caption) : postHashtags(ch, entry.hashtags ?? []),
+          cleaned: Boolean(entry.cleaned),
+          createdAt: record.createdAt ?? null,
+          platforms: record.posts.flatMap((s) => (s.platforms ?? []).map((p) => ({
+            platform: p.platform,
+            status: p.status,
+            url: p.url ?? null,
+            error: p.error ?? null,
+            draft: Boolean(p.draft),
+            postId: s.postId ?? null,
+          }))),
+        };
+      });
+
+    const products = [...new Set([
+      ...mine.map((r) => productOf(r.slug, r.entry)),
+      ...Object.values(index).filter((p) => p.status === 'researched').map((p) => p.slug),
+    ])];
+    const rotation = products.map((slug) => {
+      const productSlots = mine
+        .filter((r) => productOf(r.slug, r.entry) === slug && !DONE.has(r.record.status))
+        .map((r) => r.record.slot)
+        .sort();
+      const past = productSlots.filter((x) => x < now);
+      const next = productSlots.find((x) => x >= now) ?? null;
+      const lastAny = productSlots.at(-1) ?? null;
+      const allowedFrom = lastAny ? addDays(lastAny.slice(0, 10), gap) : today;
+      const link = index[slug]?.affiliateUrl ?? index[slug]?.url ?? null;
+      return {
+        product: slug,
+        productName: productName(index, slug),
+        postedCount: past.length,
+        lastPostedSlot: past.at(-1) ?? null,
+        nextScheduledSlot: next,
+        allowedFrom,
+        eligibleToday: allowedFrom <= today,
+        readyVideoCount: candidates.filter((v) => videoProduct(v) === slug).length,
+        affiliateUrl: link,
+      };
+    });
+
+    return {
+      id: ch.id,
+      name: ch.name,
+      enabled: ch.enabled !== false,
+      platforms: ch.platforms ?? [],
+      videosPerDay: ch.videosPerDay,
+      postTimes: times,
+      draft: Boolean(ch.tiktok?.draft),
+      productGapDays: gap,
+      hashtags: ch.hashtags ?? [],
+      mergeScriptHashtags: Boolean(ch.mergeScriptHashtags),
+      maxHashtags: ch.maxHashtags ?? null,
+      accountsConfigured: Boolean(ch.accounts?.length),
+      slots,
+      posts,
+      rotation,
+    };
+  });
+
+  const readyVideos = diskVideos
+    .filter((v) => v.ready && !isPostedActive(v))
+    .sort((a, b) => a.slug.localeCompare(b.slug, 'en', {numeric: true}))
+    .map((v) => {
+      const product = videoProduct(v);
+      return {
+        slug: v.slug,
+        title: v.spec.title ?? v.slug,
+        product,
+        productName: productName(index, product),
+        theme: v.spec.theme ?? null,
+        style: v.spec.style ?? null,
+        provider: v.spec.provider ?? null,
+        seconds: v.seconds,
+        vertical: v.vertical,
+        hasThumbnail: ['thumbnail.jpg', 'thumbnail.png'].some((n) => existsSync(path.join(v.dir, n))),
+        dialogueOk: !v.dialogueIssues,
+        dialogueIssues: v.dialogueIssues ?? [],
+        eligibleChannels: channels.filter((ch) => !v.dialogueIssues && fitsChannel(v, ch)).map((ch) => ch.id),
+      };
+    });
+
+  return {
+    generatedAt,
+    timezone: config.timezone,
+    daysAhead: days,
+    channels: channelList,
+    readyVideos,
+  };
+}
+
+async function cmdJson() {
+  const days = 'days' in flags ? parseDays(flags.days, config.daysAhead ?? 3, '--days') : (config.daysAhead ?? 3);
+  const channels = selectChannels();
+  if (flags.sync) {
+    try {
+      await syncFromZernio(channels, {quiet: true});
+    } catch {
+      // Fall back to local ledger if Zernio is temporarily unreachable
+    }
+  }
+  const data = buildScheduleJson({days, channels, data: readLedger()});
+  console.log(JSON.stringify(data, null, 2));
+}
+
+function cmdCart() {
+  if (!flags.channel || positional.length !== 1) fail('cart cần đúng một video và --channel <id>');
+  const [ch] = selectChannels();
+  const slug = path.basename(positional[0].replace(/\/script\.json$/, '').replace(/\/+$/, ''));
+  const entry = ledger.videos[slug];
+  const record = entry?.posts.findLast((p) => p.channel === ch.id && p.status !== 'cancelled');
+  if (!record) fail(`${slug} chưa có bài nào trên ${ch.id}`);
+  const tiktokSubs = record.posts.flatMap((s) => s.platforms ?? []).filter((p) => p.platform === 'tiktok');
+  if (!tiktokSubs.length) fail(`${slug} trên ${ch.id} không có bài TikTok`);
+  const undo = Boolean(flags.undo);
+  if (!undo && !tiktokSubs.some((p) => p.status === 'published')) {
+    fail(`${slug} trên ${ch.id} chưa đăng lên TikTok (${record.status}): chỉ đánh dấu gắn giỏ sau khi bài đã lên`);
+  }
+  record.cartAttached = !undo;
+  if (undo) delete record.cartAttachedAt;
+  else record.cartAttachedAt = new Date().toISOString();
+  saveEntry(slug, entry);
+  console.log(undo
+    ? `✔ ${slug} (${ch.id}): đã bỏ đánh dấu gắn giỏ (🛒 chưa gắn giỏ)`
+    : `✔ ${slug} (${ch.id}): đã đánh dấu 🛒 đã gắn giỏ`);
+}
+
 function cmdMd() {
   writeLedgerFiles(readLedger());
   console.log(`✔ Đã viết lại ${LEDGER_MD}, ${HASHTAG_MD}`);
 }
 
-const commands = {accounts: cmdAccounts, plan: cmdPlan, schedule: cmdSchedule, status: cmdStatus, reschedule: cmdReschedule, 'sync-settings': cmdSyncSettings, cancel: cmdCancel, retry: cmdRetry, md: cmdMd};
-if (!commands[command]) {
-  const header = readFileSync(new URL(import.meta.url), 'utf8').split('\n');
-  console.log(header.slice(4, header.findIndex((l) => !l.startsWith('//'))).map((l) => l.slice(3)).join('\n'));
-  process.exit(command ? 1 : 0);
+async function cmdSync() {
+  const channels = selectChannels();
+  await syncFromZernio(channels, {quiet: false});
 }
-try {
-  await commands[command]();
-} catch (err) {
-  fail(err.message);
+
+const commands = {accounts: cmdAccounts, plan: cmdPlan, json: cmdJson, schedule: cmdSchedule, status: cmdStatus, sync: cmdSync, reschedule: cmdReschedule, swap: cmdSwap, 'sync-settings': cmdSyncSettings, cart: cmdCart, cancel: cmdCancel, retry: cmdRetry, md: cmdMd};
+
+export {buildScheduleJson, channelTimes, freeSlots, mergeZernioPostsIntoLedger, nextAvailableSlot, planSwap, platformCell, productConflict, propose, resolveScheduleDays};
+
+const isMain = process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href;
+if (isMain) {
+  if (!commands[command]) {
+    const header = readFileSync(new URL(import.meta.url), 'utf8').split('\n');
+    console.log(header.slice(4, header.findIndex((l) => !l.startsWith('//'))).map((l) => l.slice(3)).join('\n'));
+    process.exit(command ? 1 : 0);
+  }
+  try {
+    await commands[command]();
+  } catch (err) {
+    fail(err.message);
+  }
 }
