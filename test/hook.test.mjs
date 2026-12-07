@@ -172,3 +172,48 @@ test('hook banner renders to a png', async () => {
     rmSync(dir, {recursive: true, force: true});
   }
 });
+
+test('hook v2: flags flat Shopee-label hookText, flat thumbnail.headline, brochure openings, and looking-down Frame 0', () => {
+  const bat = {shortName: 'Bát tụ bảo mini 150 thỏi vàng', title: 'Bát Tụ Bảo Thần Tài Phong Thủy Kèm 150 Thỏi Vàng Mini'};
+
+  // Exact weak Job #5 pattern MUST be flagged now:
+  const weakJob5 = hookIssues(
+    {
+      hookText: 'Bát tụ bảo mini *150 thỏi vàng* gọn kệ',
+      thumbnail: {headline: '*Bát tụ bảo mini* khắc chữ Việt'},
+      clips: [{hook: 'Nhân vật cúi mặt nhìn xuống kệ gỗ đặt chiếc bát nhỏ.'}],
+    },
+    ['Thay vì bày tượng lớn chật kệ, thử bát tụ bảo mini này coi gọn không?'],
+    bat,
+  );
+  assert.ok(weakJob5.some((w) => /Hook nhạt kiểu quảng cáo/.test(w)), weakJob5.join('; '));
+  assert.ok(weakJob5.some((w) => /hookText nhạt kiểu mô tả sản phẩm/.test(w)), weakJob5.join('; '));
+  assert.ok(weakJob5.some((w) => /thumbnail\.headline nhạt kiểu nhãn hàng/.test(w)), weakJob5.join('; '));
+  assert.ok(weakJob5.some((w) => /Hình mở đầu yếu/.test(w)), weakJob5.join('; '));
+
+  // Upgraded sharp, scroll-stopping hooks pass with ZERO warnings:
+  assert.deepEqual(
+    hookIssues(
+      {
+        hookText: 'Mua *bát tụ bảo* coi chừng thiếu thỏi vàng!',
+        thumbnail: {headline: 'Đếm thật *150 thỏi vàng* bát tụ bảo?'},
+        clips: [{hook: 'Nhân vật nhìn thẳng ống kính, nâng rõ chiếc bát tụ bảo mini ngang ngực.'}],
+      },
+      ['Đặt bát tụ bảo mini nhớ coi kỹ phân loại kẻo về mỗi bát trơn thiếu thỏi vàng!'],
+      bat,
+    ),
+    [],
+  );
+  assert.deepEqual(
+    hookIssues(
+      {
+        hookText: '*Bát tụ bảo mini* cầm thật có nhẹ nhựa?',
+        thumbnail: {headline: '*Bát tụ bảo mini* có như hình?'},
+        clips: [{hook: 'Cận cảnh nhân vật nhìn thẳng ống kính đưa bát tụ bảo sát máy.'}],
+      },
+      ['Đặt bát tụ bảo mini trên mạng sợ nhựa rỗng nhẹ tênh, cầm tận tay mới hết hồn!'],
+      bat,
+    ),
+    [],
+  );
+});

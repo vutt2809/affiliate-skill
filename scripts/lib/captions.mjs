@@ -108,41 +108,59 @@ export async function renderCaptionImages(captions, dir) {
   }
 }
 
+function pickHookKicker(text, explicit) {
+  if (explicit) return String(explicit).trim().toUpperCase();
+  const low = String(text ?? '').toLowerCase();
+  if (/(đừng|coi chừng|kẻo|cẩn thận|nhớ soi|nhớ coi|sai lầm|mất tiền|tiền oan|bị hớ|bẫy|khoan|tránh|thiếu)/.test(low)) {
+    return 'LƯU Ý TRƯỚC KHI MUA';
+  }
+  if (/(test|thử|kỳ|đếm|bóc|đổ|cân|đo|lắc|bẻ|soi)/.test(low)) {
+    return 'TEST THỰC TẾ';
+  }
+  if (/\?/.test(low)) {
+    return 'KIỂM CHỨNG NGAY';
+  }
+  return 'SOI KỸ SẢN PHẨM';
+}
+
 /**
  * The hook line shown big at the top for the first seconds (script.json `hookText`): most people scroll with
  * the sound off, so the first line must be readable at a glance. `*…*` marks the words painted yellow.
  * Returns {file, width, height}.
  */
-export async function renderHookBanner(text, dir) {
+export async function renderHookBanner(text, dir, opts = {}) {
   const width = Math.round(config.output.width * 0.96);
+  const kicker = pickHookKicker(text, opts.kicker);
   const browser = await chromium.launch({executablePath: findChrome(), headless: true});
   try {
     const page = await browser.newPage({viewport: {width, height: 780}, deviceScaleFactor: 1});
     await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><style>
       html,body{margin:0;background:transparent}
-      #w{width:${width}px;text-align:center;padding:12px 0}
-      #pad{display:inline-block;padding:34px 36px}
-      .wrap{position:relative;display:inline-block;transform:rotate(-1.2deg)}
+      #w{width:${width}px;text-align:center;padding:8px 0}
+      #pad{display:inline-block;padding:28px 28px 20px}
+      .wrap{position:relative;display:inline-flex;flex-direction:column;align-items:center}
       .kicker{
-        position:absolute;top:-24px;left:50%;transform:translateX(-50%);
-        padding:5px 20px;border-radius:999px;
-        background:linear-gradient(90deg,#ff512f 0%,#ee1d52 100%);
-        border:3px solid #ffe14d;color:#fff;
+        position:relative;z-index:2;margin-bottom:-16px;
+        padding:6px 22px;border-radius:999px;
+        background:linear-gradient(90deg,#ff2d55 0%,#ff6a00 100%);
+        border:3px solid #ffe657;color:#fff;
         font:900 22px/1.1 '${config.assemble.subtitleFont}','Arial Black',sans-serif;
-        letter-spacing:.06em;white-space:nowrap;
-        box-shadow:0 6px 16px rgba(0,0,0,.5);
+        letter-spacing:.07em;white-space:nowrap;
+        box-shadow:0 6px 18px rgba(0,0,0,.55);
       }
       #c{
-        display:inline-block;max-width:${width - 96}px;padding:24px 36px 20px;text-align:center;
-        background:linear-gradient(135deg,rgba(14,16,26,.94) 0%,rgba(36,20,44,.92) 100%) padding-box,
-                   linear-gradient(135deg,#ffe14d 0%,#ff7a18 52%,#ff2d55 100%) border-box;
-        border:5px solid transparent;border-radius:30px;
-        box-shadow:0 16px 38px rgba(0,0,0,.68),0 0 30px rgba(255,122,24,.38);
-        font:900 72px/1.12 '${config.assemble.subtitleFont}', 'Arial Black', sans-serif;color:#fff;text-transform:uppercase;
-        text-shadow:${outline(6)}
+        display:inline-block;max-width:${width - 64}px;padding:24px 30px 16px;text-align:center;
+        text-wrap:balance;
+        background:linear-gradient(180deg,rgba(12,14,22,.92) 0%,rgba(20,22,34,.90) 100%) padding-box,
+                   linear-gradient(120deg,#ffe657 0%,#ff8c1a 55%,#ff2d55 100%) border-box;
+        border:4px solid transparent;border-radius:24px;
+        box-shadow:0 14px 34px rgba(0,0,0,.62),0 0 24px rgba(255,140,26,.28);
+        font:900 62px/1.12 '${config.assemble.subtitleFont}', 'Arial Black', sans-serif;color:#fff;text-transform:uppercase;
+        letter-spacing:-.01em;
+        text-shadow:${outline(5)}
       }
-      #c b{color:#ffe14d;text-shadow:${outline(6)},0 0 20px rgba(255,225,77,.72)}
-    </style></head><body><div id="w"><div id="pad"><div class="wrap"><div class="kicker"><svg viewBox="0 0 16 18" width="15" height="17" fill="#ffe14d" style="vertical-align:-2px;margin-right:5px"><path d="M8.8 1C9.5 4.2 7.2 5.8 7.6 8c.3 1.4 1.8 2 2.4.7.8 1.6 1 3.7-.3 5.2-1.6 1.9-4.7 1.8-6.1-.2-1.3-1.9-.9-4.7.9-6.6.2 1.2.9 1.9 1.6 2C5.7 6.3 6.8 3.2 8.8 1z"/></svg>REVIEW THẬT</div><div id="c"></div></div></div></div></body></html>`);
+      #c b{color:#ffe657;text-shadow:${outline(5)},0 0 18px rgba(255,230,87,.70)}
+    </style></head><body><div id="w"><div id="pad"><div class="wrap"><div class="kicker">${esc(kicker)}</div><div id="c"></div></div></div></div></body></html>`);
     const html = esc(text).replace(/\*([^*]+)\*/g, '<b>$1</b>');
     await page.evaluate((h) => (document.getElementById('c').innerHTML = h), html);
     const box = await page.locator('#pad').boundingBox();

@@ -193,17 +193,17 @@ export const LAYOUTS = {
   'san-pham-lon': {
     auto: false,
     css: (px) => `${common(px)}
-  .bg{bottom:${px(860)}}
-  .shade{position:absolute;left:0;right:0;top:0;height:${px(1060)};background:
-     linear-gradient(180deg,rgba(0,0,0,.2) 0%,rgba(0,0,0,0) 25%,rgba(0,0,0,.35) 55%,rgba(0,0,0,.8) 100%)}
-  .panel{position:absolute;left:0;right:0;top:${px(1000)};bottom:0;background:var(--soft);
+  .bg{bottom:${px(820)};background-position:center 10%}
+  .shade{position:absolute;left:0;right:0;top:0;height:${px(1100)};background:
+     linear-gradient(180deg,rgba(0,0,0,.15) 0%,rgba(0,0,0,0) 24%,rgba(0,0,0,.22) 52%,rgba(0,0,0,.84) 100%)}
+  .panel{position:absolute;left:0;right:0;top:${px(1040)};bottom:0;background:var(--soft);
      border-top:${px(10)} solid var(--panel);border-radius:${px(60)} ${px(60)} 0 0}
-  .head{position:absolute;left:${px(44)};right:${px(44)};top:${px(300)};height:${px(560)};
-     display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:${px(18)}}
-  .pic{position:absolute;left:${px(70)};top:${px(900)};width:${px(560)};height:${px(560)};border-radius:${px(40)};
+  .head{position:absolute;left:${px(44)};right:${px(44)};top:${px(460)};height:${px(440)};
+     display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:${px(14)}}
+  .pic{position:absolute;left:${px(70)};top:${px(940)};width:${px(540)};height:${px(540)};border-radius:${px(40)};
      background:#fff center/cover no-repeat;transform:rotate(-4deg);
      box-shadow:0 ${px(24)} ${px(50)} rgba(0,0,0,.35);border:${px(10)} solid #fff}
-  .side{position:absolute;left:${px(660)};right:${px(44)};top:${px(1060)};height:${px(560)};
+  .side{position:absolute;left:${px(644)};right:${px(44)};top:${px(1080)};height:${px(520)};
      display:flex;flex-direction:column;gap:${px(18)};justify-content:center}
   .name{color:#111;font-weight:900;font-size:${px(50)};line-height:1.12;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
   .pts li{white-space:normal;font-size:${px(30)}}

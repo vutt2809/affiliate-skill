@@ -488,7 +488,7 @@ export async function assemble(arg) {
         price: displayPrice,
         badge: 'SOI CẬN CẢNH',
       });
-      if (card) spotlight = {...card, start: spotStart, end: spotEnd, x: W - card.width - 18, y: 760};
+      if (card) spotlight = {...card, start: spotStart, end: spotEnd, x: W - card.width - 20, y: 260};
     }
   }
 
@@ -570,7 +570,12 @@ export async function assemble(arg) {
     flashTerms.push(`0.20*between(t,${js},${je})*max(0,1-abs(t-${jc})/0.11)`);
   }
   const flashExpr = flashTerms.join('+');
-  f.push(`[cv]trim=0:${total},setpts=PTS-STARTPTS,eq=brightness='${flashExpr}':contrast='1+0.10*min(1,(${flashExpr})*3)':eval=frame[v0]`);
+  // Remove Veo's small bottom-right "Veo" watermark cleanly on Flow clips (sits right below the channel logo).
+  const veoClean =
+    providerOf(spec) === 'flow'
+      ? `,delogo=x=${Math.round(W * 0.878)}:y=${Math.round(H * 0.962)}:w=${Math.round(W * 0.118)}:h=${Math.round(H * 0.035)}`
+      : '';
+  f.push(`[cv]trim=0:${total},setpts=PTS-STARTPTS,eq=brightness='${flashExpr}':contrast='1+0.10*min(1,(${flashExpr})*3)':eval=frame${veoClean}[v0]`);
   const flowVol = voiceJson ? config.assemble.flowAudioUnderVoice : 1;
   f.push(`[ca]atrim=0:${total},asetpts=PTS-STARTPTS,volume=${flowVol}[fa]`);
   const mix = ['[fa]'];

@@ -59,10 +59,10 @@ function lintTvcSource(video) {
 const PRODUCT_NOISE_WORDS = new Set([
   'uu', 'dai', 'co', 'han', 'combo', 'live', 'doc', 'quyen', 'chinh', 'hang', 'sieu', 'hot', 'sale', 'moi',
   'nhat', 'cao', 'cap', 'tien', 'loi', 'thong', 'minh', 'da', 'nang', 'mini', 'gia', 're', 'free', 'ship',
-  'freeship', 'tang', 'kem', 'cho', 'cua', 'va', 'voi', 'tu', 'tai', 'nha', 'ngay', 'luon', 'date', 'drink',
+  'freeship', 'tang', 'kem', 'cho', 'cua', 'va', 'voi', 'tai', 'nha', 'ngay', 'luon', 'date', 'drink',
   'bich', 'goi', 'ong', 'chai', 'tui', 'bo', 'set', 'cai', 'chiec', 'loai', 'mau', 'size', 'dung', 'lam',
-  'sach', 'huong', 'vi', 'hoa', 'tan', 'kieu', 'de', 'ban', 'phong', 'khach', 'ngu', 'an', 'dinh', 'bao',
-  've', 'tiet', 'kiem', 'nang', 'luong', 'x', 'in', 'new', 'pro', 'plus', 'max', 'vip',
+  'sach', 'huong', 'vi', 'hoa', 'tan', 'kieu', 'de', 'ban', 'phong', 'khach', 'ngu', 'an', 'dinh',
+  'tiet', 'kiem', 'nang', 'luong', 'x', 'in', 'new', 'pro', 'plus', 'max', 'vip',
 ]);
 
 /**
@@ -156,11 +156,22 @@ export function hookIssues(spec, spoken, product = null) {
     if (praise) {
       out.push(`Hook sáo rỗng: câu đầu khen chung chung "${praise}"; thay bằng bằng chứng trực quan, tình huống đời thật hoặc bài test cụ thể`);
     }
+    const brochure = (cfg.brochurePhrases ?? []).find((w) => normAccented.includes(` ${w.toLowerCase()} `));
+    if (brochure) {
+      out.push(`Hook nhạt kiểu quảng cáo: câu đầu dùng cụm rỗng "${brochure}"; hãy đánh thẳng vào nỗi nghi ngờ thật khi mua online, bài test kiểm chứng bằng mắt hoặc cảnh báo dễ mua nhầm`);
+    }
     if (!opener && !pull) out.push('Hook thiếu lực kéo: câu đầu chưa có câu hỏi, tình huống đời thật, con số, lời cảnh báo hay mâu thuẫn; hãy gắn tên sản phẩm với nỗi đau hoặc bài test gây tò mò');
   }
+
+  const hasPunch = (cleanText) => {
+    if (/[?!]/.test(cleanText)) return true;
+    const norm = ` ${cleanText.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+    return (cfg.hookTextPull ?? []).some((t) => norm.includes(` ${t.toLowerCase()} `));
+  };
+
   const text = (spec.hookText ?? '').trim();
   const maxHookWords = cfg.maxHookTextWords ?? 9;
-  if (!text || /^TODO/i.test(text)) out.push(`Thiếu hookText: dòng chữ to hiện 2–3 giây đầu (≤ ${maxHookWords} từ, *…* tô vàng, rõ tên sản phẩm), người lướt tắt tiếng sẽ đọc nó trước`);
+  if (!text || /^TODO/i.test(text)) out.push(`Thiếu hookText: dòng chữ to hiện 2–3 giây đầu (≤ ${maxHookWords} từ, *…* tô vàng, rõ tên sản phẩm + câu tò mò/cảnh báo), người lướt tắt tiếng sẽ đọc nó trước`);
   else {
     const cleanHookText = text.replace(/\*/g, '');
     const foldedHookText = fold(cleanHookText);
@@ -174,6 +185,28 @@ export function hookIssues(spec, spoken, product = null) {
     }
     if (needProductMatches > 0 && countProductMatches(cleanHookText) < needProductMatches) {
       out.push(`hookText chưa rõ sản phẩm gì: dòng chữ to đầu video chưa nhắc tên/loại sản phẩm ("${productHint}"); người lướt tắt tiếng sẽ không biết món gì, hãy đưa từ khóa tên sản phẩm vào hookText`);
+    }
+    if (!hasPunch(cleanHookText)) {
+      out.push(`hookText nhạt kiểu mô tả sản phẩm: "${cleanHookText}" chỉ đọc như tên/thông số hàng chứ chưa có lực kéo (?, !, kiểm chứng thật, cảnh báo mua nhầm hay nghi vấn gây tò mò)`);
+    }
+  }
+
+  const thumbHeadline = (spec.thumbnail?.headline ?? '').trim();
+  if (thumbHeadline && !/^TODO/i.test(thumbHeadline)) {
+    const cleanThumb = thumbHeadline.replace(/\*/g, '');
+    if (!hasPunch(cleanThumb)) {
+      out.push(`thumbnail.headline nhạt kiểu nhãn hàng: "${cleanThumb}" chưa có câu hỏi, cảnh báo hay điểm kiểm chứng gây tò mò bấm xem (tránh lặp lại tên sản phẩm khô khan như Shopee)`);
+    }
+    if (needProductMatches > 0 && countProductMatches(cleanThumb) < needProductMatches) {
+      out.push(`thumbnail.headline chưa rõ sản phẩm gì: ảnh bìa nên có từ khóa tên sản phẩm ("${productHint}") gắn với điểm tò mò`);
+    }
+  }
+
+  const visualHook = (spec.clips?.[0]?.hook ?? '').trim();
+  if (visualHook && !/^TODO/i.test(visualHook)) {
+    const lowVisual = visualHook.toLowerCase();
+    if (/(nhìn xuống|cúi mặt|cúi đầu|đứng xa|quay lưng)/.test(lowVisual) && !/(nhìn thẳng|cận cảnh|đưa sát)/.test(lowVisual)) {
+      out.push('Hình mở đầu yếu (0–2.5s): tránh để nhân vật cúi mặt/nhìn xuống ở giây 0; khung hình đầu nên nhìn thẳng ống kính và giơ rõ sản phẩm sát ngực/camera để giữ mắt ngay lập tức');
     }
   }
   return out;

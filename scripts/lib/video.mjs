@@ -337,13 +337,14 @@ export function buildStartFramePrompt(video) {
     ? `mặc đúng bộ trang phục trong ảnh tham chiếu bộ đồ kèm theo (${look.outfit})`
     : look.outfit;
   return [
-    'Ảnh khung hình mở đầu video review dọc 9:16, chụp thật tự nhiên sắc nét 4K, ánh sáng điện ảnh trong trẻo.',
+    'Ảnh khung hình mở đầu (Scroll-Stopping Opening Frame) cho video review dọc 9:16, chụp thật tự nhiên sắc nét 4K, ánh sáng điện ảnh trong trẻo.',
     `Nhân vật (giữ khuôn mặt, độ tuổi, kiểu tóc và phụ kiện kính giống hệt 100% ảnh chân dung tham chiếu): ${characterLine(character)} ${character?.faceLock ?? ''}`.trim(),
     outfitLine ? `Trang phục: ${outfitLine}.` : '',
     look.hair ? `Kiểu tóc: ${look.hair}.` : '',
-    `Sản phẩm nhân vật đang cầm rõ nét trước ngực hoặc đưa gần máy quay (giữ giống hệt 100% ảnh sản phẩm tham chiếu về hình dáng, màu sắc, tỉ lệ, chi tiết, tay cầm tự nhiên đủ 5 ngón): ${productVisual}.`,
+    'Bố cục khung hình mở đầu BẮT BUỘC: khung trung cận (medium close-up) từ ngang eo/ngực trên đến đỉnh đầu, chừa thoáng khoảng không phía trên đỉnh đầu (~16% khung) để không bao giờ bị cắt trán; nhân vật NHÌN THẲNG TRỰC TIẾP VÀO ỐNG KÍNH (direct eye contact, TUYỆT ĐỐI không cúi mặt hay nhìn xuống kệ/bàn), gương mặt tươi tắn tự nhiên đầy tò mò, môi mỉm cười nhẹ vừa phải (không há miệng to, không trợn mắt).',
+    `Sản phẩm là tâm điểm ngay giây đầu: nhân vật nâng rõ sản phẩm ở vùng ngang ngực đưa hơi tiến gần ống kính cho thấy to rõ chi tiết, ánh sáng bắt đẹp vào bề mặt sản phẩm (giữ giống hệt 100% ảnh sản phẩm tham chiếu về hình dáng, màu sắc, tỉ lệ, chi tiết; tay cầm tự nhiên đủ 5 ngón, không để sản phẩm bé tẹo ở góc thấp): ${productVisual}.`,
     `Bối cảnh: ${[SALES_AXES.pose[spec.pose] ?? '', clip1.setting ?? ''].filter(Boolean).join(' ')}.`,
-    `Tư thế & biểu cảm mở đầu: ${clip1.hook || clip1.scene || 'nhân vật nhìn thẳng ống kính mỉm cười thân thiện, cầm rõ sản phẩm'}.`,
+    `Khoảnh khắc mở đầu: ${clip1.hook || clip1.scene || 'nhân vật nhìn thẳng ống kính mỉm cười tươi tắn, giơ rõ sản phẩm trước ngực sẵn sàng kiểm chứng'}.`,
     'TUYỆT ĐỐI không có chữ, không có phụ đề, không có giá tiền, không có nhãn giá, không có icon giỏ hàng, không có logo hay watermark trên ảnh.',
   ].filter(Boolean).join(' ');
 }
@@ -370,13 +371,13 @@ function buildFlowPrompts(video) {
           ? // Without the closing instruction Flow keeps the mouth busy once the lines run out: it
             // repeats earlier words as garbled speech until the clip ends.
             fastTalk
-            ? `Nhân vật nói bằng tiếng Việt, giọng chốt đơn livestream: nhanh, vui vẻ hào hứng, rõ chữ, đáng tin: "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên, nói liền mạch không ngập ngừng, chỉ nói đúng lời thoại này một lần; không lặp lại, không nói thêm câu nào khác; nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt giữ vững nhìn máy, gật đầu nhẹ, không phát ra tiếng cười thừa.`
-            : `Nhân vật nói bằng tiếng Việt (${character?.speakingStyle ?? 'nhanh gọn, vui vẻ, chân thật'}): "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên với nhịp nhanh gọn, năng lượng vui vẻ thân thiện chuẩn reviewer thực tế, nhấn nhá rõ ràng vào bằng chứng và chi tiết thật của sản phẩm; chỉ nói đúng lời thoại này một lần, không ngân nga rề rà, không lặp lại, không nói thêm câu nào khác; nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt nhìn thẳng máy, gật đầu nhẹ, không phát ra tiếng cười thừa.`
+            ? `Nhân vật nói bằng tiếng Việt, giọng chốt đơn livestream: nhanh, vui vẻ hào hứng, rõ chữ, đáng tin: "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên, nói liền mạch không ngập ngừng, khẩu hình nói tự nhiên vừa tầm (TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi lố), chỉ nói đúng lời thoại này một lần; không lặp lại, không nói thêm câu nào khác; nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt giữ vững nhìn máy, gật đầu nhẹ, không phát ra tiếng cười thừa.`
+            : `Nhân vật nói bằng tiếng Việt (${character?.speakingStyle ?? 'nhanh gọn, vui vẻ, chân thật'}): "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên với nhịp nhanh gọn, tự nhiên như đang trò chuyện gần gũi với bạn thân, khẩu hình nói vừa tầm mềm mại (TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi hay biểu cảm cường điệu lố), nhấn nhá rõ ràng vào bằng chứng và chi tiết thật của sản phẩm; chỉ nói đúng lời thoại này một lần, không ngân nga rề rà, không lặp lại, không nói thêm câu nào khác; nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt nhìn thẳng máy, gật đầu nhẹ, không phát ra tiếng cười thừa.`
           : 'Không có lời thoại. Chỉ có âm thanh môi trường tự nhiên.';
     const frameContinuity = framesMode
       ? i === 0
-        ? 'Chuyển động liền mạch ngay từ khung hình đầu (Start Frame) kèm theo: giữ nguyên 100% khuôn mặt, trang phục, sản phẩm và bối cảnh từ khung hình đầu.'
-        : `Đây là clip ${i + 1}/${total}, chuyển động nối tiếp liền mạch ngay từ khung hình cuối của clip trước (Start Frame kèm theo): ${sameAsBefore}.`
+        ? 'Chuyển động sống động ngay từ 0.0 giây từ khung hình đầu (Start Frame) kèm theo: giữ nguyên 100% khuôn mặt, trang phục, sản phẩm và bối cảnh; mở màn nhìn thẳng ống kính rồi chuyển mượt sang góc cận tay thao tác kiểm chứng trực tiếp sản phẩm sau 2.5–3 giây (không đứng im một tư thế).'
+        : `Đây là clip ${i + 1}/${total}, chuyển động nối tiếp liền mạch ngay từ khung hình cuối của clip trước (Start Frame kèm theo): ${sameAsBefore}. Chủ động đổi nhịp máy và hành động tay thật lên sản phẩm (đưa sát kiểm chứng/xoay cận chi tiết rồi lùi trung cảnh chốt gọn), KHÔNG đứng im một góc máy suốt clip.`
       : total > 1 && i > 0
         ? `Đây là clip ${i + 1}/${total}, nối tiếp liền mạch clip trước: ${sameAsBefore}.`
         : '';

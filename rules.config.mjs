@@ -91,7 +91,21 @@ export default {
     // Cụm khen chung chung / sáo rỗng không nên dùng ở câu mở đầu (thay bằng bằng chứng trực quan, con số hoặc so sánh thật).
     genericPraise: ['rất tốt', 'tiện lợi', 'đáng mua', 'chất lượng cao', 'rất đẹp', 'siêu đẹp', 'xịn lắm', 'ngon lắm', 'ổn áp lắm', 'tuyệt vời', 'cực kỳ tốt'],
     // Câu đầu cần ít nhất một "lực kéo": câu hỏi, con số, lời cảnh báo/phủ định, mâu thuẫn, đối lập, tò mò, cảm giác đời thật.
-    triggers: ['đừng', 'sai lầm', 'thay vì', 'chưa tới', 'bí mật', 'không ngờ', 'ai cũng', 'tại sao', 'vì sao', 'bao giờ', 'có bao giờ', 'thử', 'quên', 'cẩn thận', 'ngừng', 'dừng lại', 'khoan', 'tưởng', 'nhưng', 'mà lại', 'mất tiền', 'tiền oan', 'điểm trừ', 'nhược điểm', 'đo thử', 'cân thử', 'so với', 'khác hẳn', 'bỏ ngay', 'hối hận', 'thèm', 'ngại', 'lười', 'sợ', 'bực', 'khó chịu', 'đau', 'mỏi', 'tối om', 'bỏ qua', 'xem', 'coi', 'soi'],
+    triggers: ['đừng', 'sai lầm', 'thay vì', 'chưa tới', 'bí mật', 'không ngờ', 'ai cũng', 'tại sao', 'vì sao', 'bao giờ', 'có bao giờ', 'thử', 'quên', 'cẩn thận', 'ngừng', 'dừng lại', 'khoan', 'tưởng', 'nhưng', 'mà lại', 'mất tiền', 'tiền oan', 'điểm trừ', 'nhược điểm', 'đo thử', 'cân thử', 'so với', 'khác hẳn', 'bỏ ngay', 'hối hận', 'thèm', 'ngại', 'lười', 'sợ', 'bực', 'khó chịu', 'đau', 'mỏi', 'tối om', 'bỏ qua', 'xem', 'coi', 'soi', 'coi chừng', 'kẻo', 'hết hồn', 'giật mình', 'đếm thử', 'bóc thật', 'tận tay', 'như hình', 'bị hớ'],
+    // Từ/cụm tạo "lực móc" thật cho hookText & thumbnail.headline (tránh kiểu tên sản phẩm mô tả khô khan như "Bát tụ bảo mini 150 thỏi vàng gọn kệ").
+    hookTextPull: [
+      'đừng', 'coi chừng', 'kẻo', 'khoan', 'cẩn thận', 'sai lầm', 'nhớ soi', 'nhớ coi', 'bỏ ngay', 'bỏ', 'tránh', 'trước khi mua',
+      'thật', 'test', 'thử', 'soi', 'bóc', 'đếm', 'cân', 'đo', 'kỳ', 'đập', 'đổ', 'lắc', 'bẻ', 'cầm', 'mở hộp',
+      'có đáng', 'có bền', 'có sáng', 'có đủ', 'có như hình', 'như hình', 'có thật', 'sợ', 'tưởng', 'hết hồn', 'bất ngờ', 'ngỡ ngàng',
+      'lộ', 'mất tiền', 'tiền oan', 'bị hớ', 'bị lừa', 'thiếu', 'không lem', 'không rát', 'không nhấc', 'không đổ', 'không thấm', 'không gãy',
+      'không tan', 'khỏi lem', 'khác hẳn', 'bí mật', 'vì sao', 'tại sao', 'lên tay', 'tận tay', 'nhẹ tênh', 'nhựa rỗng',
+    ],
+    // Câu kiểu văn quảng cáo / tờ rơi hoặc câu hỏi rỗng quá nhạt không tạo xung đột/tò mò thật.
+    brochurePhrases: [
+      'gọn sáng hơn hẳn', 'nổi bật hơn hẳn', 'giúp bạn dễ dàng', 'mang lại cảm giác', 'giải pháp hoàn hảo',
+      'lựa chọn hoàn hảo', 'điểm nhấn cho', 'nâng tầm không gian', 'tô điểm cho', 'sang trọng hơn hẳn',
+      'coi gọn không', 'xem gọn không', 'có gọn không', 'có đẹp không', 'có xinh không', 'xem đẹp không',
+    ],
   },
 
   // Chính sách giá (chống gậy TikTok Shop "Vi phạm về giá gây hiểu lầm"):

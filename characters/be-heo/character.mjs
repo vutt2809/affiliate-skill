@@ -32,7 +32,7 @@ export default {
   presence:
     'Thần thái reviewer vui vẻ, tươi tắn, duyên dáng và gần gũi đáng tin: gương mặt sáng cởi mở, ánh mắt có hồn nhìn thẳng ống kính như đang hào hứng mách món đồ hay cho một người bạn thân, ' +
     'mỉm cười nhẹ tự nhiên đúng lúc khi khoe điểm ăn tiền hoặc thấy kết quả test ưng ý; biểu cảm sinh động vừa phải theo đúng nội dung ' +
-    '(nhíu mày nhẹ đồng cảm khi nêu nỗi khó chịu hoặc điểm trừ, mắt sáng tươi cười nhẹ khi thấy kết quả test tốt, khép môi mỉm cười thân thiện và gật đầu khi chốt — tuyệt đối không làm mặt lố, không cười khặt khặt hay khúc khích cuối clip), cử chỉ nhanh nhẹn dứt khoát tập trung cầm và thử trực tiếp sản phẩm trên tay; ' +
+    '(nhíu mày nhẹ đồng cảm khi nêu nỗi khó chịu hoặc điểm trừ, mắt sáng tươi cười nhẹ khi thấy kết quả test tốt, khép môi mỉm cười thân thiện và gật đầu khi chốt — khẩu hình nói tự nhiên vừa tầm, TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi, không làm mặt lố, không cười khặt khặt hay khúc khích cuối clip), cử chỉ nhanh nhẹn dứt khoát tập trung cầm và thử trực tiếp sản phẩm trên tay; ' +
     'ánh sáng studio trong trẻo tôn làn da trắng mịn và làm nổi bật sắc nét từng chi tiết sản phẩm ở tiền cảnh.',
 
   personality: ['vui vẻ', 'tươi tắn', 'chân thật', 'gần gũi'],

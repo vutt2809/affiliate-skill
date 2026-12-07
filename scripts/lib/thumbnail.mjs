@@ -68,7 +68,7 @@ export async function renderThumbnail(opts) {
   :root{--accent:${colors.accent};--chip:${colors.chip};--panel:${colors.panel};--price:${colors.price};--soft:${colors.soft}}
   html,body{width:${W}px;height:${H}px;overflow:hidden;background:#111}
   body{position:relative;font-family:'${font}','Helvetica Neue',sans-serif;-webkit-font-smoothing:antialiased}
-  .bg{position:absolute;inset:0;background:${url(opts.frame)} center/cover no-repeat}
+  .bg{position:absolute;inset:0;background:${url(opts.frame)} center 18%/cover no-repeat}
   ${layout.css(px)}
   /* Images as plain rules after the layout: multi-MB data URIs do not work inside CSS variables. */
   .pic{background-image:${url(opts.productImage)}}

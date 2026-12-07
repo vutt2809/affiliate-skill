@@ -79,35 +79,48 @@ Người xem quyết định dừng hay lướt trong **2–3 giây đầu**, th
    - Hãy ghép **`[Tên sản phẩm đời thường]`** + **`[Nỗi đau / cảm giác thèm / tình huống quen thuộc ai cũng từng gặp]`** + **`[Bài test hoặc câu hỏi gây tò mò muốn thấy kết quả ngay]`**.
    - **Độ dài tự nhiên, rõ nghĩa — không cụt lủn:** câu nói đầu **12–18 từ** (tối đa `rules.hook.maxWords = 20`, nói ~3–3.5 giây vừa đủ cả tên sản phẩm lẫn tình huống cuốn hút). Không chào (`"anh em ơi"`, `"xin chào"`, `"hôm nay mình review…"`), không khen sáo rỗng (`"rất tốt"`, `"tiện lợi"`, `"đáng mua"`).
    - **`hookText` ≤ 9 từ** (`*…*` tô vàng cụm quan trọng nhất), **bắt buộc có tên/loại sản phẩm**, đọc riêng 1 mình lúc tắt tiếng là hiểu ngay sản phẩm gì + muốn ở lại xem.
-3. **KHUNG HÌNH ĐẦU RÕ SẢN PHẨM TRONG BỐI CẢNH DÙNG THẬT:**
-   - Nhân vật cầm/giơ rõ sản phẩm ở tầm ngang ngực trong đúng bối cảnh dùng thực tế (gói bột mãng cầu cạnh ly nước mát, chai gel gần mu bàn tay, bóng LED gần đui đèn, đèn dầu trên bàn gỗ) và bắt đầu thao tác test ngay — không cảnh tĩnh, không cười gượng.
+3. **KHUNG HÌNH ĐẦU RÕ SẢN PHẨM + ÁNH MẮT NHÌN THẲNG (Scroll-Stopping Frame 0.0s):**
+   - **BẮT BUỘC nhìn thẳng ống kính (direct eye contact) ở 0–2.5 giây đầu** (TUYỆT ĐỐI không cúi mặt nhìn xuống bàn/kệ hay đứng xa im lìm!).
+   - Tay nâng cao đưa rõ sản phẩm lên vùng ngang ngực gần ống kính (to rõ, bắt sáng đẹp, chiếm điểm nhìn ngay giây đầu) và bắt đầu thao tác kiểm chứng ngay — không cảnh tĩnh, không há miệng quá to, không trợn mắt hay cười gượng.
+4. **QUY TRÌNH TỰ PHẢN BIỆN 3 PHƯƠNG ÁN HOOK TRƯỚC KHI CHỐT (CHỐNG BỆNH "VIẾT NHẠT CHO QUA LINT"):**
+   - Tuyệt đối không lấy ngay câu mở đầu đầu tiên vừa nghĩ ra kiểu văn quảng cáo/nhãn hàng!
+   - Trước khi điền `script.json`, **tự phác thảo 3 phương án** từ 3 đòn tâm lý người mua TikTok thực sự quan tâm:
+     1. **Nghi ngờ khi mua online (Expectation vs Reality):** *sợ hàng thật bé xíu, nhựa rỗng nhẹ tênh, mỏng dính, không như ảnh shop?*
+     2. **Kiểm chứng bằng mắt ngay trước ống kính (Live Proof Challenge):** *đổ ra đếm thật, bẻ thật, soi cận thật, test thật trong 5 giây xem có đúng quảng cáo không?*
+     3. **Cảnh báo dễ mua nhầm / mất tiền oan (Buyer Warning):** *coi chừng chọn nhầm phân loại, soi kỹ chi tiết dễ hỏng trước khi bấm đặt!*
+   - **3 KHÔNG cho Mở đầu, `hookText` & `thumbnail.headline`:**
+     - ❌ **KHÔNG bịa nỗi đau giả tạo** (vd: *"Thay vì bày tượng lớn chật kệ, thử bát tụ bảo mini này coi gọn không?"* — ngoài đời không ai than phiền chuyện này, và hỏi *"coi gọn không?"* quá nhạt không có xung đột!).
+     - ❌ **KHÔNG viết `hookText` và `thumbnail.headline` kiểu nhãn hàng Shopee** (vd: `Bát tụ bảo mini *150 thỏi vàng* gọn kệ` hay `*Bát tụ bảo mini* khắc chữ Việt` — đây chỉ là tên hàng khô khan, thiếu hẳn `?` / `!` / cảnh báo / kiểm chứng thật!).
+     - ❌ **KHÔNG lặp y nguyên tên sản phẩm 2 lần trên ảnh bìa** (`headline` phải là câu Hook gợi tò mò/kiểm chứng/cảnh báo, còn tên sản phẩm gọn nằm ở `thumbnail.name`).
 
-**8 công thức Hook RÕ SẢN PHẨM & LÔI CUỐN** (chọn 1, mỗi biến thể của cùng sản phẩm dùng công thức khác nhau — **MỌI công thức đều bắt buộc gọi rõ tên sản phẩm đời thường ngay câu đầu & `hookText`**):
+**8 công thức Hook RÕ SẢN PHẨM & LÔI CUỐN** (chọn 1, mỗi biến thể của cùng sản phẩm dùng công thức khác nhau — **MỌI công thức đều bắt buộc gọi rõ tên sản phẩm đời thường ngay câu đầu, `hookText` & `thumbnail.headline`, và ĐỀU phải có lực kéo thật**):
 
-| # | Công thức | Cấu trúc dễ nhớ | Câu nói đầu mẫu (rõ sản phẩm + lôi cuốn) | `hookText` (≤ 9 từ, rõ món) |
+| # | Công thức | Cấu trúc dễ nhớ | Câu nói đầu mẫu (rõ sản phẩm + lôi cuốn) | `hookText` (≤ 9 từ, rõ món + có lực móc) |
 |---|---|---|---|---|
 | 1 | **Tình huống đời thật + Test ngay** | `[Nỗi thèm / việc hằng ngày] + thử [Tên SP] xem [kết quả]?` | "Thèm nước mãng cầu mà lười gọt, pha thử **bột mãng cầu** nước nguội năm giây coi tan không?" | `Pha *bột mãng cầu* nước nguội 5 giây?` |
 | 2 | **Nỗi đau cụ thể → Giải pháp trực diện** | `[Nỗi bực ai cũng gặp] + đổi sang [Tên SP] xem hết không?` | "Rút sạc mà nhấc bổng cả ổ, đổi sang **ổ cắm điện** công tắc riêng này xem hết không?" | `*Ổ cắm điện* rút không bị nhấc?` |
 | 3 | **Thử kiểm chứng trực tiếp lên tay/thật** | `[Vấn đề thực tế] + thử [Tên SP] coi [bằng chứng bằng mắt]?` | "Khuỷu tay sần mà sợ rát, kỳ thử **gel tẩy da chết** này coi ra cặn thật không?" | `Kỳ *gel tẩy da chết* lên tay thật` |
-| 4 | **Cảnh báo hữu ích trước khi mua** | `Mua [Tên SP] mà bỏ qua [chi tiết này] là dễ mất tiền oan!` | "Đốt **đèn dầu pha lê** hay lem dầu ra tay, nhớ soi kỹ cái núm chỉnh bấc này nhé!" | `Mua *đèn dầu pha lê* nhớ soi chỗ này` |
-| 5 | **So sánh Cũ vs Mới rõ rệt** | `Bỏ [cách cũ bất tiện], dùng [Tên SP] gọn hơn hẳn!` | "Bỏ ba cục nối rối rắm đi, góc bàn giờ chỉ cần đúng **ổ cắm đa năng** này thôi." | `Bỏ 3 ổ cũ dùng *ổ cắm đa năng*` |
-| 6 | **Phá bỏ nghi ngờ thường gặp** | `Trước tưởng [Tên SP] [nghi ngờ quen], test thật mới bất ngờ!` | "Trước cứ tưởng **bóng đèn LED đĩa bay** nhỏ vầy tối hù, vặn năm giây mới bất ngờ nè!" | `Test *bóng LED đĩa bay* sáng tới đâu?` |
+| 4 | **Cảnh báo hữu ích / tránh mua nhầm** | `Mua [Tên SP] nhớ coi kỹ [chi tiết/phân loại] kẻo [mất tiền oan]!` | "Đặt **bát tụ bảo mini** nhớ coi kỹ phân loại kẻo về mỗi bát trơn thiếu thỏi vàng!" | `Mua *bát tụ bảo* coi chừng thiếu thỏi vàng!` |
+| 5 | **Bóc trần nghi ngờ mua hàng online** | `Đặt [Tên SP] trên mạng sợ [nghi ngờ thật], cầm tận tay mới bất ngờ!` | "Đặt **bát tụ bảo mini** trên mạng sợ nhựa rỗng nhẹ tênh, cầm tận tay mới hết hồn cái độ sắc nét!" | `*Bát tụ bảo mini* cầm thật có nhẹ nhựa?` |
+| 6 | **Kiểm chứng con số ngay trước ống kính** | `[Tên SP] quảng cáo [con số], mở ra test thật xem có đúng không?` | "**Bát tụ bảo mini** nhét tận trăm rưỡi thỏi vàng, mở ra soi thật xem có đủ hay chỉ lót đáy?" | `*Bát tụ bảo* 150 thỏi vàng có như hình?` |
 | 7 | **Kết quả nhanh thấy ngay bằng mắt** | `Chỉ [vài giây] với [Tên SP] xem có [kết quả thấy ngay]?` | "Cắm **máy uốn duỗi tóc** đúng ba mươi giây, kẹp thử lọn tóc vểnh coi vào nếp liền không?" | `*Máy uốn duỗi tóc* 30 giây vào nếp?` |
 | 8 | **Gọi đúng người đang cần + Điểm ăn tiền** | `Ai hay [vấn đề quen] thì soi ngay [Tên SP] này nhé!` | "Ai hay đau lưng vì cúi gom rác thì xem **chổi hót rác** tự gạt tóc này cực đã!" | `*Chổi hót rác* tự gạt sạch tóc?` |
 
-**So sánh nhanh: Mở đầu khó hiểu / nhạt (TRÁNH) vs Rõ sản phẩm & Lôi cuốn (DÙNG)**
+**So sánh nhanh: Mở đầu khó hiểu / nhạt kiểu quảng cáo (TRÁNH) vs Rõ sản phẩm & Hút người xem (DÙNG)**
 
-| Mở đầu khó hiểu / nhạt (TRÁNH) | Vì sao người xem lướt qua | Mở đầu rõ sản phẩm & lôi cuốn (DÙNG) |
+| Mở đầu khó hiểu / nhạt (TRÁNH) | Vì sao người xem lướt qua | Mở đầu rõ sản phẩm & hút mắt (DÙNG) |
 |---|---|---|
+| *"Thay vì bày tượng lớn chật kệ, thử bát tụ bảo mini này coi gọn không?"* / `Bát tụ bảo mini *150 thỏi vàng* gọn kệ` | Bịa nỗi đau giả ("tượng lớn chật kệ"), câu hỏi rỗng ("coi gọn không?"), `hookText` & `headline` khô khan như tên sản phẩm Shopee | *"Đặt **bát tụ bảo mini** nhớ coi kỹ phân loại kẻo về mỗi bát trơn thiếu thỏi vàng!"* / `Mua *bát tụ bảo* coi chừng thiếu thỏi vàng!` |
 | *"Điểm trừ là bám lông, nhưng kỳ khuỷu tay thì siêu êm..."* / `Điểm trừ *bám lông*, kỳ da siêu êm` | Ném điểm trừ lên giây 0, không nói sản phẩm gì — người xem tưởng kem tẩy lông / sáp wax! | *"Khuỷu tay sần mà sợ rát, kỳ thử **gel tẩy da chết** này coi ra cặn thật không?"* / `Kỳ *gel tẩy da chết* lên tay thật` |
 | *"Pha nước nguội năm giây bột có tan sạch không?"* / `Pha nước nguội *5 giây* tan sạch?` | Không nói bột gì (bột giặt? bột năng? collagen?), câu hỏi khô khan thiếu cảm giác muốn uống | *"Thèm nước mãng cầu mà lười gọt, pha thử **bột mãng cầu** nước nguội năm giây coi tan không?"* / `Pha *bột mãng cầu* nước nguội 5 giây?` |
 | *"Khoan đặt mua nếu chưa soi kỹ chỗ này."* / `Chỉnh núm xoay bấc khỏi lem dầu` | Dùng đại từ mơ hồ `"chỗ này"`, không nói là đèn dầu pha lê | *"Đốt **đèn dầu pha lê** hay lem dầu ra tay, nhớ soi kỹ cái núm chỉnh bấc này nhé!"* / `*Đèn dầu pha lê* chỉnh bấc không lem` |
 | *"Hôm nay mình review hộp đồ nghề rất tiện lợi."* | Mào đầu chậm, lời chào + khen chung chung `"tiện lợi"` | *"Mua **hộp đựng đồ nghề** mà không soi bản lề này là dễ gãy lắm, mình bẻ thử luôn nè!"* / `Soi bản lề *hộp đồ nghề* trước khi mua` |
 
 **Bài tự kiểm tra 2 giây trước khi chốt (BẮT BUỘC):**
-1. Che hình, chỉ đọc `hookText`: người lạ đọc trong 1 giây có biết NGAY là sản phẩm gì và tò mò muốn xem không?
-2. Che hình, chỉ đọc câu nói đầu tiên: có gọi rõ tên sản phẩm đời thường chưa? Có bị cụt ý, mơ hồ (`loại này / chỗ này`), hay mở thẳng bằng `"điểm trừ"` không?
-3. Nếu còn mơ hồ dù chỉ 1 giây → **viết lại** trước khi chạy `lint.mjs` (và sửa sạch mọi cảnh báo `Mở đầu chưa rõ sản phẩm gì` / `Mở đầu khó hiểu` / `Mở đầu mơ hồ`).
+1. Che hình, chỉ đọc `hookText` và `thumbnail.headline`: người lạ đọc trong 1 giây có biết NGAY là sản phẩm gì **VÀ** có cảm giác tò mò/cảnh giác muốn dừng tay bấm xem không (hay nghe chỉ như tên sản phẩm Shopee)?
+2. Che hình, chỉ đọc câu nói đầu tiên: có gọi rõ tên sản phẩm đời thường chưa? Nỗi đau/nghi ngờ có **THẬT** ngoài đời không? Có bị câu quảng cáo rỗng (*"coi gọn không"*, *"gọn sáng hơn hẳn"*) hay đại từ mơ hồ (`loại này / chỗ này`) không?
+3. Kiểm tra `clips[0].hook`: nhân vật có **nhìn thẳng ống kính** và **nâng rõ sản phẩm ngang ngực/gần camera** ngay 0.0s không (không cúi mặt nhìn xuống bàn/kệ)?
+4. Nếu bất kỳ mục nào chưa sắc → **viết lại** trước khi chạy `lint.mjs` (sạch 100% cảnh báo hook, `hookText`, `thumbnail.headline`, hình mở đầu).
 
 ## 2c. Giữ chân người xem: cấu trúc đánh thẳng 1 trọng tâm (20–30 giây)
 
