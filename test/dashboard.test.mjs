@@ -309,12 +309,24 @@ test('HTTP server: serves UI, /api/state, /api/skills and blocks media traversal
     // UI static files
     const htmlRes = await fetch(`${base}/`);
     assert.equal(htmlRes.status, 200);
-    assert.match(await htmlRes.text(), /Affiliate Skill Dashboard/);
+    const html = await htmlRes.text();
+    assert.match(html, /Affiliate Skill Dashboard/);
+    assert.match(html, /id="global-product-search"/);
+    assert.match(html, /id="global-search-dropdown"/);
+    assert.match(html, /id="overview-search-banner"/);
+    assert.match(html, /id="schedule-search-banner"/);
 
     const cssRes = await fetch(`${base}/styles.css`);
     assert.equal(cssRes.status, 200);
+    const css = await cssRes.text();
+    assert.match(css, /\.global-search-wrap\b/);
+    assert.match(css, /\.global-search-dropdown\b/);
+
     const jsRes = await fetch(`${base}/app.js`);
     assert.equal(jsRes.status, 200);
+    const js = await jsRes.text();
+    assert.match(js, /function normalizeSearchText\b/);
+    assert.match(js, /function collectGlobalSearchResults\b/);
 
     // State snapshot
     const stateRes = await fetch(`${base}/api/state?days=7`);

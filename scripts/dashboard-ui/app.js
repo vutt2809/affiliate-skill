@@ -50,9 +50,14 @@
     dragPayload: null,
     dragJustEndedAt: 0,
     scheduleBusy: false,
+    cartHelperCollapsed: true,
+    overviewCartShowAll: false,
     selectedChannelId: null,
     productFilter: 'all',
     productSearch: '',
+    globalSearch: '',
+    globalSearchOpen: false,
+    globalSearchActiveIdx: -1,
     videoFilter: 'all',
     videoSearch: '',
     skillSearch: '',
@@ -75,6 +80,21 @@
   // Utilities
   // ---------------------------------------------------------------------------
 
+  const ICONS = {
+    box: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>',
+    calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
+    film: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M7 3v18M17 3v18M3 7.5h4M3 12h18M3 16.5h4M17 7.5h4M17 16.5h4"/></svg>',
+    cart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="21" r="1"/><circle cx="19" cy="21" r="1"/><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>',
+  };
+
+  function channelInitials(name) {
+    const words = String(name || 'AS').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return 'AS';
+    if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+    return (words[0][0] + words[1][0]).toUpperCase();
+  }
+
   function esc(str) {
     return String(str ?? '')
       .replace(/&/g, '&amp;')
@@ -82,6 +102,67 @@
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;')
       .replace(/'/g, '&#39;');
+  }
+
+  function normalizeSearchText(str) {
+    return String(str ?? '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[đĐ]/g, 'd')
+      .toLowerCase()
+      .replace(/\s+/g, ' ')
+      .trim();
+  }
+
+  function matchesSearch(fields, query) {
+    const q = normalizeSearchText(query);
+    if (!q) return true;
+    const tokens = q.split(' ').filter(Boolean);
+    const hay = normalizeSearchText(Array.isArray(fields) ? fields.join(' ') : fields);
+    return tokens.every((t) => hay.includes(t));
+  }
+
+  function highlightMatch(text, query) {
+    const raw = String(text ?? '').normalize('NFC');
+    const q = normalizeSearchText(query);
+    if (!q || !raw) return esc(raw);
+    const tokens = [...new Set(q.split(' ').filter(Boolean))].sort((a, b) => b.length - a.length);
+    const chars = Array.from(raw);
+    let norm = '';
+    const idxMap = [];
+    for (let i = 0; i < chars.length; i++) {
+      const piece = chars[i]
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[đĐ]/g, 'd')
+        .toLowerCase();
+      for (let k = 0; k < piece.length; k++) {
+        norm += piece[k];
+        idxMap.push(i);
+      }
+    }
+    const marks = new Uint8Array(chars.length);
+    for (const tok of tokens) {
+      let from = 0;
+      while (from < norm.length) {
+        const pos = norm.indexOf(tok, from);
+        if (pos === -1) break;
+        const end = pos + tok.length;
+        for (let j = pos; j < end; j++) {
+          marks[idxMap[j]] = 1;
+        }
+        from = end;
+      }
+    }
+    let out = '';
+    let open = false;
+    for (let i = 0; i < chars.length; i++) {
+      if (marks[i] && !open) { out += '<mark class="search-hl">'; open = true; }
+      else if (!marks[i] && open) { out += '</mark>'; open = false; }
+      out += esc(chars[i]);
+    }
+    if (open) out += '</mark>';
+    return out;
   }
 
   function formatHookText(text) {
@@ -240,7 +321,7 @@
     app.consoleExpanded = expand;
     const drawer = $('#console-drawer');
     drawer.classList.toggle('collapsed', !expand);
-    $('#console-toggle-btn').textContent = expand ? '▼ Thu gọn' : '▲ Mở rộng';
+    $('#console-toggle-btn').textContent = expand ? 'Thu gọn' : 'Mở rộng';
   }
 
   function renderConsoleJobsStrip() {
@@ -251,9 +332,9 @@
       return;
     }
     strip.innerHTML = jobs.slice(0, 12).map((j) => {
-      const icon = j.status === 'running' ? '🔵' : j.status === 'done' ? '🟢' : j.status === 'stopped' ? '🟡' : '🔴';
+      const dotCls = j.status === 'running' ? 'dot-scheduled' : j.status === 'done' ? 'dot-published' : j.status === 'stopped' ? 'dot-draft' : 'dot-failed';
       const active = j.id === app.activeJobId ? 'active' : '';
-      return `<button type="button" class="console-job-tab ${active}" data-job-id="${esc(j.id)}" title="${esc(j.displayCommand)}">${icon} /${esc(j.skill)}</button>`;
+      return `<button type="button" class="console-job-tab ${active}" data-job-id="${esc(j.id)}" title="${esc(j.displayCommand)}"><span class="dot-indicator ${dotCls}"></span>/${esc(j.skill)}</button>`;
     }).join('');
   }
 
@@ -265,7 +346,7 @@
 
     if (!job) {
       dot.className = 'console-dot';
-      cmdEl.textContent = 'Sẵn sàng chạy skill…';
+      cmdEl.textContent = 'Sẵn sàng';
       stopBtn.classList.add('hidden');
       timerEl.textContent = '';
       return;
@@ -394,6 +475,7 @@
       renderSkillsDirectory({keepSkillEditor});
       renderJobsHistory();
       renderConsoleJobsStrip();
+      if (app.globalSearchOpen) renderGlobalSearchDropdown();
 
       // Auto-select latest job in console if none chosen yet
       if (!app.activeJobId && data.jobs?.length) {
@@ -418,8 +500,9 @@
       (app.activeJobMeta?.status === 'running' ? 1 : 0);
     const btn = $('#jobs-status-btn');
     const txt = $('#jobs-status-text');
+    if (!btn || !txt) return;
     btn.classList.toggle('running', running > 0);
-    txt.textContent = running > 0 ? `${running} skill đang chạy` : `Console (${jobs.length})`;
+    txt.textContent = running > 0 ? `Đang chạy (${running})` : 'Console';
   }
 
   const TG_STATUS_LABELS = {
@@ -436,11 +519,11 @@
   };
 
   const TG_TYPE_LABELS = {
-    create_video: '🎬 Tạo video',
-    cancel_schedule: '🚫 Hủy lịch',
-    approve_schedule: '✅ Duyệt lịch',
-    mark_cart: '🛒 Gắn giỏ',
-    sync_status: '🔄 Đồng bộ',
+    create_video: 'Tạo video',
+    cancel_schedule: 'Hủy lịch',
+    approve_schedule: 'Duyệt lịch',
+    mark_cart: 'Gắn giỏ',
+    sync_status: 'Đồng bộ',
   };
 
   function getTelegramCounts(tg) {
@@ -469,60 +552,26 @@
     return {queued, running, done, failed, jobs, vpsWorkerOnline};
   }
 
-  function renderTelegramHeader() {
-    const pill = $('#tg-worker-pill');
-    const txt = $('#tg-worker-text');
-    if (!pill || !txt) return;
-
-    const tg = app.state?.telegram;
-    const worker = tg?.worker ?? {};
-    const queue = tg?.queue ?? null;
-    const {queued, running, vpsWorkerOnline} = getTelegramCounts(tg);
-    const online = Boolean(worker.online || vpsWorkerOnline);
-    const paused = Boolean(worker.paused || queue?.paused);
-    const hasActive = Boolean(worker.activeJob || running > 0);
-
-    if (online && hasActive) {
-      pill.className = 'pill pill-tg running';
-      txt.textContent = queued > 0 ? `🤖 TG Worker: Online (${queued} chờ)` : '🤖 TG Worker: Online · Đang chạy';
-      pill.title = `Local Worker đang xử lý job Telegram (PID ${worker.pid || '—'})`;
-    } else if (online && paused) {
-      pill.className = 'pill pill-tg paused';
-      txt.textContent = `🤖 TG Worker: Tạm dừng (${queued} chờ)`;
-      pill.title = 'Telegram Worker đang tạm dừng nhận job mới';
-    } else if (online) {
-      pill.className = 'pill pill-tg online';
-      txt.textContent = `🤖 TG Worker: Online (${queued} chờ)`;
-      pill.title = `Local Worker đang online (${worker.mode || 'direct'} · PID ${worker.pid || '—'})`;
-    } else {
-      pill.className = 'pill pill-tg offline';
-      txt.textContent = queued > 0 ? `🤖 TG Worker: Offline (${queued} chờ)` : '🤖 TG Worker: Offline';
-      pill.title = 'Local Worker chưa chạy — chạy `npm run worker` trong WSL';
-    }
-  }
-
   function renderHeader() {
     const ov = app.state.overview;
-    $('#header-channel-name').textContent = ov.channelName || 'Affiliate Skill';
-    document.title = `${ov.channelName || 'Affiliate Skill'} — Dashboard`;
+    const name = ov.channelName || 'Affiliate Skill';
+    $('#header-channel-name').textContent = name;
+    const mark = $('#brand-mark');
+    if (mark) mark.textContent = channelInitials(name);
+    document.title = `${name} — Dashboard`;
 
-    const cliPill = $('#cli-status-pill');
-    const cliText = $('#cli-status-text');
-    if (ov.cli?.found) {
-      cliPill.className = 'pill pill-cli ok';
-      const label = ov.cli.kind === 'claude'
-        ? 'Claude Code ready'
-        : ov.cli.kind === 'agy'
-          ? 'Antigravity (agy) ready'
-          : `${ov.cli.bin} ready`;
-      cliText.textContent = label;
-      cliPill.title = `Agent CLI: ${ov.cli.path}`;
-    } else {
-      cliPill.className = 'pill pill-cli warn';
-      cliText.textContent = 'Chưa thấy CLI Skill';
-      cliPill.title = 'Cài Claude Code, Antigravity CLI (agy) hoặc đặt biến môi trường SKILL_CLI';
+    // Show quiet inline CLI warning inside Skills tab only if CLI is missing
+    const cliWarn = $('#skills-cli-warning');
+    if (cliWarn) {
+      if (ov.cli?.found) {
+        cliWarn.classList.add('hidden');
+        cliWarn.textContent = '';
+      } else {
+        cliWarn.classList.remove('hidden');
+        cliWarn.textContent = 'Chưa tìm thấy Agent CLI để chạy skill tự động. Cài Claude Code, Antigravity CLI (agy) hoặc cấu hình biến môi trường SKILL_CLI.';
+      }
     }
-    renderTelegramHeader();
+
     updateJobBadgeFromState();
   }
 
@@ -536,6 +585,433 @@
   }
 
   // ---------------------------------------------------------------------------
+  // GLOBAL PRODUCT SEARCH (Header / Tabbar Instant Search + Live Filtering)
+  // ---------------------------------------------------------------------------
+
+  function collectGlobalSearchResults(query) {
+    const state = app.state;
+    if (!state) return {products: [], scheduleCells: [], videos: [], needsCart: [], tgJobs: []};
+    const q = String(query ?? '').trim();
+
+    const products = (state.products ?? []).filter((p) =>
+      matchesSearch([p.shortName, p.fullName, p.title, p.slug, p.productId, p.category, p.shopName, p.statusLabel], q),
+    );
+
+    const scheduleCells = [];
+    const grid = activeChannelGrid();
+    if (grid) {
+      const seen = new Set();
+      const chId = grid.channel.id;
+      for (const row of grid.rows ?? []) {
+        for (const cell of row.cells ?? []) {
+          if (cell.state === 'empty' || cell.state === 'past_empty') continue;
+          if (!matchesSearch([cell.productName, cell.productFullName, cell.title, cell.videoSlug, cell.productId, cell.product], q)) continue;
+          const key = `slot:${cell.slot}:${cell.videoSlug || ''}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          scheduleCells.push({kind: 'slot', channelId: chId, cell});
+        }
+      }
+      for (const col of grid.offSlotDays ?? []) {
+        (col.items ?? []).forEach((item, idx) => {
+          if (!matchesSearch([item.productName, item.productFullName, item.title, item.videoSlug, item.productId, item.product], q)) return;
+          const key = `off:${col.day}:${idx}:${item.videoSlug || ''}`;
+          if (seen.has(key)) return;
+          seen.add(key);
+          scheduleCells.push({kind: 'offslot', channelId: chId, day: col.day, idx, cell: item});
+        });
+      }
+      scheduleCells.sort((a, b) => String(b.cell.slot ?? '').localeCompare(String(a.cell.slot ?? '')));
+    }
+
+    const videos = (state.videos ?? []).filter((v) =>
+      matchesSearch([v.productName, v.title, v.slug, v.product, v.hookText, v.character, v.style], q),
+    );
+
+    const needsCart = [...(state.scheduleGrid?.needsCart ?? [])]
+      .filter((item) => matchesSearch([item.productName, item.productFullName, item.title, item.productId, item.videoSlug, item.slot], q))
+      .sort((a, b) => String(b.slot ?? '').localeCompare(String(a.slot ?? '')));
+
+    const {jobs} = getTelegramCounts(state.telegram);
+    const tgJobs = jobs.filter((j) =>
+      matchesSearch([j.title_hint, j.resolved_url, j.raw_url, j.character_hint, j.id], q),
+    );
+
+    return {products, scheduleCells, videos, needsCart, tgJobs};
+  }
+
+  function syncGlobalSearchChrome() {
+    const wrap = $('#global-search-wrap');
+    const input = $('#global-product-search');
+    const clearBtn = $('#global-search-clear');
+    const kbd = $('#global-search-kbd');
+    const hasQuery = Boolean(app.globalSearch.trim());
+    if (wrap) wrap.classList.toggle('has-query', hasQuery);
+    if (clearBtn) clearBtn.classList.toggle('hidden', !hasQuery);
+    if (kbd) kbd.classList.toggle('hidden', hasQuery || document.activeElement === input);
+    if (input) input.setAttribute('aria-expanded', app.globalSearchOpen ? 'true' : 'false');
+  }
+
+  function openGlobalSearchDropdown() {
+    app.globalSearchOpen = true;
+    app.globalSearchActiveIdx = -1;
+    renderGlobalSearchDropdown();
+    $('#global-search-dropdown')?.classList.remove('hidden');
+    syncGlobalSearchChrome();
+  }
+
+  function closeGlobalSearchDropdown() {
+    app.globalSearchOpen = false;
+    app.globalSearchActiveIdx = -1;
+    $('#global-search-dropdown')?.classList.add('hidden');
+    syncGlobalSearchChrome();
+  }
+
+  function setGlobalSearch(value, {openDropdown = true, syncCurrentTab = true} = {}) {
+    const prev = app.globalSearch;
+    app.globalSearch = String(value ?? '');
+    const input = $('#global-product-search');
+    if (input && input.value !== app.globalSearch) input.value = app.globalSearch;
+
+    if (syncCurrentTab) {
+      if (app.activeTab === 'products' || (!app.globalSearch.trim() && app.productSearch === prev)) {
+        app.productSearch = app.globalSearch;
+        const ps = $('#product-search');
+        if (ps && ps.value !== app.productSearch) ps.value = app.productSearch;
+      }
+      if (app.activeTab === 'videos' || (!app.globalSearch.trim() && app.videoSearch === prev)) {
+        app.videoSearch = app.globalSearch;
+        const vs = $('#video-search');
+        if (vs && vs.value !== app.videoSearch) vs.value = app.videoSearch;
+      }
+    }
+
+    syncGlobalSearchChrome();
+    if (app.state) {
+      renderOverview();
+      renderSchedule();
+      renderProducts();
+      renderVideos();
+    }
+    if (openDropdown) {
+      openGlobalSearchDropdown();
+    } else if (app.globalSearchOpen) {
+      renderGlobalSearchDropdown();
+    }
+  }
+
+  function clearGlobalSearch({focus = false} = {}) {
+    setGlobalSearch('', {openDropdown: false, syncCurrentTab: true});
+    closeGlobalSearchDropdown();
+    if (focus) $('#global-product-search')?.focus();
+  }
+
+  function jumpToProductCard(slug, queryText = '') {
+    closeGlobalSearchDropdown();
+    app.productFilter = 'all';
+    $$('#product-status-filters .filter-pill').forEach((b) => b.classList.toggle('active', b.dataset.filter === 'all'));
+    if (queryText) {
+      app.productSearch = queryText;
+      const ps = $('#product-search');
+      if (ps) ps.value = queryText;
+    }
+    switchTab('products');
+    renderProducts();
+    requestAnimationFrame(() => {
+      const card = slug ? $(`#products-grid [data-product-slug="${CSS.escape(slug)}"]`) : $('#products-grid .product-card');
+      if (card) {
+        card.scrollIntoView({behavior: 'smooth', block: 'center'});
+        card.classList.remove('search-focus');
+        void card.offsetWidth;
+        card.classList.add('search-focus');
+      }
+    });
+  }
+
+  function renderGlobalSearchDropdown() {
+    const dropdown = $('#global-search-dropdown');
+    if (!dropdown) return;
+    if (!app.state) {
+      dropdown.innerHTML = '<div class="gs-empty">Đang tải dữ liệu sản phẩm…</div>';
+      return;
+    }
+
+    const q = app.globalSearch.trim();
+    const {products, scheduleCells, videos, needsCart} = collectGlobalSearchResults(q);
+    const sections = [];
+
+    if (!q) {
+      const recent = products.slice(0, 6);
+      if (!recent.length) {
+        sections.push(`
+          <div class="gs-empty">
+            <div>Chưa có sản phẩm nào trong kho.</div>
+            <button type="button" class="btn btn-primary btn-xs" data-gs-add-link="1">Thêm link sản phẩm</button>
+          </div>
+        `);
+      } else {
+        sections.push(`
+          <div class="gs-group-head">
+            <span>Sản phẩm (${products.length})</span>
+            <span>Chọn để mở hoặc tạo nhanh</span>
+          </div>
+          <div class="gs-list">
+            ${recent.map((p) => renderGlobalProductRowHtml(p, '')).join('')}
+          </div>
+        `);
+      }
+      dropdown.innerHTML = `
+        <div class="gs-body">${sections.join('')}</div>
+        <div class="gs-footer">
+          <span>Gõ tên sản phẩm (có hoặc không dấu), ID hoặc slug</span>
+          <div class="gs-footer-actions">
+            <button type="button" class="btn btn-ghost btn-xs" data-gs-open-tab="products">Xem tất cả (${products.length}) →</button>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const totalHits = products.length + scheduleCells.length + videos.length + needsCart.length;
+    if (!totalHits) {
+      dropdown.innerHTML = `
+        <div class="gs-body">
+          <div class="gs-empty">
+            <div>Không tìm thấy kết quả khớp <strong>"${esc(q)}"</strong>.</div>
+            <div class="action-row">
+              <button type="button" class="btn btn-secondary btn-xs" data-clear-global-search="1">Xóa từ khóa</button>
+              <button type="button" class="btn btn-primary btn-xs" data-gs-add-link="1">Thêm link mới</button>
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    if (products.length) {
+      sections.push(`
+        <div class="gs-group-head">
+          <span>Sản phẩm (${products.length})</span>
+          ${products.length > 6 ? `<button type="button" class="btn btn-ghost btn-xs" data-gs-open-tab="products">Xem đủ ${products.length} →</button>` : ''}
+        </div>
+        <div class="gs-list">
+          ${products.slice(0, 6).map((p) => renderGlobalProductRowHtml(p, q)).join('')}
+        </div>
+      `);
+    }
+
+    if (scheduleCells.length) {
+      sections.push(`
+        <div class="gs-group-head">
+          <span>Lịch đăng (${scheduleCells.length})</span>
+          <button type="button" class="btn btn-ghost btn-xs" data-gs-open-tab="schedule">Xem trên Lịch →</button>
+        </div>
+        <div class="gs-list">
+          ${scheduleCells.slice(0, 5).map((entry) => {
+            const c = entry.cell;
+            const stLabel = STATE_LABELS[c.state] || c.state;
+            const badgeCls = {
+              published: 'badge-green',
+              scheduled: 'badge-blue',
+              draft: 'badge-amber',
+              publishing: 'badge-amber',
+              proposed: 'badge-purple',
+              failed: 'badge-red',
+            }[c.state] || 'badge-gray';
+            const attr = entry.kind === 'offslot'
+              ? `data-gs-offslot="${esc(entry.day)}:${entry.idx}" data-gs-channel="${esc(entry.channelId)}"`
+              : `data-gs-slot="${esc(c.slot)}" data-gs-channel="${esc(entry.channelId)}"`;
+            return `
+              <div class="gs-item" role="option" tabindex="-1" ${attr}>
+                <div class="gs-item-left">
+                  <div class="gs-thumb-ph">${ICONS.calendar}</div>
+                  <div class="gs-info">
+                    <div class="gs-title">${highlightMatch(c.productName || c.title || '—', q)}</div>
+                    <div class="gs-sub">
+                      <span class="mono">${esc(c.slot)}</span>
+                      <span class="badge ${badgeCls}">${esc(stLabel)}</span>
+                      ${c.state === 'published' && !c.cartAttached ? '<span class="badge badge-amber">Chưa gắn giỏ</span>' : ''}
+                      ${c.title && c.title !== c.productName ? `<span>${highlightMatch(c.title, q)}</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+                <div class="gs-actions">
+                  ${c.productLink ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(c.productLink)}" data-copy-label="link sản phẩm" title="Copy link sản phẩm">Link</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `);
+    }
+
+    if (videos.length) {
+      sections.push(`
+        <div class="gs-group-head">
+          <span>Video trong máy (${videos.length})</span>
+          ${videos.length > 4 ? `<button type="button" class="btn btn-ghost btn-xs" data-gs-open-tab="videos">Xem đủ ${videos.length} →</button>` : ''}
+        </div>
+        <div class="gs-list">
+          ${videos.slice(0, 4).map((v) => {
+            const stText = v.publishedStatus ? (STATE_LABELS[v.publishedStatus] || v.publishedStatus) : (v.ready ? 'Sẵn sàng' : 'Chưa ghép');
+            const stCls = v.publishedStatus ? 'badge-green' : v.ready ? 'badge-blue' : 'badge-amber';
+            const thumb = v.thumbnailUrl
+              ? `<img class="gs-thumb" src="${esc(v.thumbnailUrl)}" alt="${esc(v.title)}" loading="lazy" />`
+              : `<div class="gs-thumb-ph">${ICONS.film}</div>`;
+            return `
+              <div class="gs-item" role="option" tabindex="-1" data-gs-video="${esc(v.slug)}">
+                <div class="gs-item-left">
+                  ${thumb}
+                  <div class="gs-info">
+                    <div class="gs-title">${highlightMatch(v.productName || v.title, q)}</div>
+                    <div class="gs-sub">
+                      <span class="badge ${stCls}">${esc(stText)}</span>
+                      ${v.character ? `<span>${esc(v.character)}</span>` : ''}
+                      ${v.style ? `<span>${esc(v.style)}</span>` : ''}
+                      ${v.seconds ? `<span>${esc(v.seconds)}s</span>` : ''}
+                    </div>
+                  </div>
+                </div>
+                <div class="gs-actions">
+                  <span class="btn btn-secondary btn-xs">Xem</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `);
+    }
+
+    if (needsCart.length) {
+      sections.push(`
+        <div class="gs-group-head">
+          <span>Chưa gắn giỏ hàng (${needsCart.length})</span>
+        </div>
+        <div class="gs-list">
+          ${needsCart.slice(0, 4).map((item) => `
+            <div class="gs-item" role="option" tabindex="-1" data-gs-cart="${esc(item.videoSlug)}">
+              <div class="gs-item-left">
+                ${item.productRefImage ? `<img class="gs-thumb" src="${esc(item.productRefImage)}" alt="${esc(item.productName)}" loading="lazy" />` : `<div class="gs-thumb-ph">${ICONS.cart}</div>`}
+                <div class="gs-info">
+                  <div class="gs-title">${highlightMatch(item.productName || item.title, q)}</div>
+                  <div class="gs-sub">
+                    <span class="mono">${esc(item.slot)}</span>
+                    ${item.productId ? `<code>#${esc(item.productId)}</code>` : ''}
+                  </div>
+                </div>
+              </div>
+              <div class="gs-actions">
+                ${item.tiktokUrl && item.productLink ? `<button type="button" class="btn btn-primary btn-xs" data-copy-and-open-url="${esc(item.tiktokUrl)}" data-copy-and-open-text="${esc(item.productLink)}" title="Copy link SP & mở TikTok">Mở TikTok</button>` : ''}
+                <button type="button" class="btn btn-success btn-xs" data-quick-cart-slug="${esc(item.videoSlug)}" data-quick-cart-channel="${esc(item.channel)}" title="Đánh dấu đã gắn giỏ">Đã gắn</button>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+      `);
+    }
+
+    dropdown.innerHTML = `
+      <div class="gs-body">${sections.join('')}</div>
+      <div class="gs-footer">
+        <span>${products.length} SP · ${scheduleCells.length} lịch · ${videos.length} video</span>
+        <div class="gs-footer-actions">
+          <button type="button" class="btn btn-secondary btn-xs" data-gs-open-tab="products">Tab Sản phẩm</button>
+          <button type="button" class="btn btn-secondary btn-xs" data-gs-open-tab="schedule">Tab Lịch đăng</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderGlobalProductRowHtml(p, q) {
+    const stBadge = {
+      researched: 'badge-green',
+      rejected: 'badge-red',
+      fetched: 'badge-blue',
+      new: 'badge-gray',
+      captcha: 'badge-amber',
+      error: 'badge-red',
+    }[p.status] || 'badge-gray';
+    const thumb = p.thumbUrl
+      ? `<img class="gs-thumb" src="${esc(p.thumbUrl)}" alt="${esc(p.shortName)}" loading="lazy" />`
+      : `<div class="gs-thumb-ph">${ICONS.box}</div>`;
+    return `
+      <div class="gs-item" role="option" tabindex="-1" data-gs-product="${esc(p.slug)}" data-gs-product-name="${esc(p.shortName)}">
+        <div class="gs-item-left">
+          ${thumb}
+          <div class="gs-info">
+            <div class="gs-title" title="${esc(p.title)}">${highlightMatch(p.shortName, q)}</div>
+            <div class="gs-sub">
+              <span class="badge ${stBadge}">${esc(p.statusLabel)}</span>
+              ${p.rating != null ? `<span>★ ${esc(p.rating)}</span>` : ''}
+              <span>${p.videoCount} video</span>
+              ${p.productId ? `<code>#${esc(p.productId)}</code>` : ''}
+            </div>
+          </div>
+        </div>
+        <div class="gs-actions">
+          <button type="button" class="btn btn-primary btn-xs" data-open-create-video="${esc(p.slug)}" title="Tạo video cho sản phẩm này">Tạo video</button>
+          <button type="button" class="btn btn-secondary btn-xs" data-open-research="${esc(p.slug)}" title="Xem research.md">Research</button>
+          ${p.affiliateUrl ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(p.affiliateUrl)}" data-copy-label="link sản phẩm" title="Copy link affiliate">Link</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function moveGlobalSearchHighlight(delta) {
+    const items = $$('#global-search-dropdown .gs-item');
+    if (!items.length) return;
+    if (app.globalSearchActiveIdx < 0) {
+      app.globalSearchActiveIdx = delta > 0 ? 0 : items.length - 1;
+    } else {
+      app.globalSearchActiveIdx = (app.globalSearchActiveIdx + delta + items.length) % items.length;
+    }
+    items.forEach((el, i) => {
+      const on = i === app.globalSearchActiveIdx;
+      el.classList.toggle('is-active', on);
+      if (on) el.scrollIntoView({block: 'nearest'});
+    });
+  }
+
+  function activateGlobalSearchItem(el) {
+    if (!el) return;
+    if (el.dataset.gsProduct) {
+      jumpToProductCard(el.dataset.gsProduct, app.globalSearch.trim() || el.dataset.gsProductName || '');
+      return;
+    }
+    if (el.dataset.gsSlot) {
+      const chId = el.dataset.gsChannel;
+      const slot = el.dataset.gsSlot;
+      const grid = (app.state?.scheduleGrid?.channels ?? []).find((g) => g.channel.id === chId) ?? activeChannelGrid();
+      closeGlobalSearchDropdown();
+      if (!grid) return;
+      for (const row of grid.rows) {
+        const found = row.cells.find((c) => c.slot === slot);
+        if (found) { openSlotDrawer(found, chId); return; }
+      }
+      return;
+    }
+    if (el.dataset.gsOffslot) {
+      const chId = el.dataset.gsChannel;
+      const [day, idxStr] = el.dataset.gsOffslot.split(':');
+      const grid = (app.state?.scheduleGrid?.channels ?? []).find((g) => g.channel.id === chId) ?? activeChannelGrid();
+      const item = grid?.offSlotDays?.find((d) => d.day === day)?.items?.[Number(idxStr)];
+      closeGlobalSearchDropdown();
+      if (item) openSlotDrawer(item, chId);
+      return;
+    }
+    if (el.dataset.gsVideo) {
+      closeGlobalSearchDropdown();
+      openVideoModal(el.dataset.gsVideo);
+      return;
+    }
+    if (el.dataset.gsCart) {
+      closeGlobalSearchDropdown();
+      switchTab('overview');
+      $('#needs-cart-list')?.scrollIntoView({behavior: 'smooth', block: 'center'});
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // TAB 1: OVERVIEW
   // ---------------------------------------------------------------------------
 
@@ -545,40 +1021,87 @@
     const filled = today.published + today.scheduled + today.draft;
     const totalSlots = today.totalSlots || today.videosPerDay || 1;
     const pct = Math.min(100, Math.round((filled / totalSlots) * 100));
+    const q = app.globalSearch.trim();
 
+    const searchBanner = $('#overview-search-banner');
+    if (searchBanner) {
+      if (!q) {
+        searchBanner.classList.add('hidden');
+        searchBanner.innerHTML = '';
+      } else {
+        const hits = collectGlobalSearchResults(q);
+        searchBanner.classList.remove('hidden');
+        searchBanner.innerHTML = `
+          <div class="search-filter-banner-left">
+            <span>Đang lọc theo <strong>"${esc(q)}"</strong></span>
+            <span class="badge badge-gray">${hits.products.length} sản phẩm</span>
+            <span class="badge badge-gray">${hits.scheduleCells.length} lịch đăng</span>
+            <span class="badge badge-gray">${hits.videos.length} video</span>
+            ${hits.needsCart.length ? `<span class="badge badge-amber">${hits.needsCart.length} chưa gắn giỏ</span>` : ''}
+          </div>
+          <div class="toolbar-group">
+            <button type="button" class="btn btn-secondary btn-xs" data-gs-open-tab="products">Xem ở Sản phẩm</button>
+            <button type="button" class="btn btn-secondary btn-xs" data-gs-open-tab="schedule">Xem trên Lịch</button>
+            <button type="button" class="btn btn-ghost btn-xs" data-clear-global-search="1">Xóa lọc</button>
+          </div>
+        `;
+      }
+    }
+
+    const pendingOrErr = (ov.products.pending || 0) + (ov.products.error || 0);
     $('#overview-kpis').innerHTML = `
-      <div class="kpi-card">
-        <div class="kpi-top"><span>🛍️ Sản phẩm</span><span class="badge badge-gray">${ov.products.total} tổng</span></div>
-        <div class="kpi-value">${ov.products.researched} <span style="font-size:14px;font-weight:600;color:var(--green)">đạt chuẩn</span></div>
-        <div class="kpi-sub">
-          <span class="badge badge-red">${ov.products.rejected} từ chối</span>
-          <span class="badge badge-amber">${ov.products.pending + ov.products.error} chờ / lỗi</span>
+      <button type="button" class="metric-cell is-clickable" data-goto-tab="products">
+        <div class="metric-head"><span>Sản phẩm</span><span class="tabular">${ov.products.total} tổng</span></div>
+        <div class="metric-value-row">
+          <span class="metric-value">${ov.products.researched}</span>
+          <span class="metric-unit">đạt chuẩn</span>
         </div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-top"><span>🎬 Video chờ đăng</span><span class="badge badge-gray">${ov.videos.total} trong máy</span></div>
-        <div class="kpi-value">${ov.videos.unscheduled} <span style="font-size:14px;font-weight:600;color:var(--primary)">sẵn sàng</span></div>
-        <div class="kpi-sub">
-          <span class="badge badge-green">${ov.totals.published} đã đăng</span>
-          ${ov.videos.withIssues > 0 ? `<span class="badge badge-red">${ov.videos.withIssues} lỗi thoại</span>` : '<span class="badge badge-blue">Thoại ổn định</span>'}
+        <div class="metric-foot">
+          <span class="${ov.products.rejected > 0 ? 'txt-err' : ''}">${ov.products.rejected} từ chối</span>
+          <span>·</span>
+          <span class="${pendingOrErr > 0 ? 'txt-warn' : ''}">${pendingOrErr} chờ xử lý</span>
         </div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-top"><span>📅 Lịch hôm nay</span><span class="badge badge-blue">${filled}/${today.totalSlots} slot</span></div>
-        <div class="kpi-value">${pct}% <span style="font-size:14px;font-weight:600;color:var(--text-muted)">lấp đầy</span></div>
-        <div class="kpi-progress"><div class="kpi-progress-bar" style="width:${pct}%"></div></div>
-        <div class="kpi-sub">
-          <span>🟢 ${today.published} đăng</span>
-          <span>🔵 ${today.scheduled} hẹn</span>
-          <span>⬜ ${today.empty} trống</span>
+      </button>
+
+      <button type="button" class="metric-cell is-clickable" data-goto-tab="videos">
+        <div class="metric-head"><span>Video chờ đăng</span><span class="tabular">${ov.videos.total} trong máy</span></div>
+        <div class="metric-value-row">
+          <span class="metric-value">${ov.videos.unscheduled}</span>
+          <span class="metric-unit">sẵn sàng</span>
         </div>
-      </div>
-      <div class="kpi-card">
-        <div class="kpi-top"><span>⚙️ Nguồn clip (Muse &amp; Flow)</span><span class="badge badge-purple">${esc(ov.flow.defaultProvider.toUpperCase())}</span></div>
-        <div class="kpi-value">${formatNumber(ov.flow.totalCredits)} <span style="font-size:14px;font-weight:600;color:var(--text-muted)">credit Flow</span></div>
-        <div class="kpi-sub">
-          <span class="badge badge-green">${ov.flow.activeAccounts}/${ov.flow.totalAccounts} TK Flow bật</span>
-          <span>≈ ${ov.flow.estimatedClips} clip</span>
+        <div class="metric-foot">
+          <span>${ov.totals.published} đã đăng</span>
+          <span>·</span>
+          ${ov.videos.withIssues > 0
+            ? `<span class="txt-err">${ov.videos.withIssues} cảnh báo thoại</span>`
+            : '<span class="txt-ok">Thoại ổn định</span>'}
+        </div>
+      </button>
+
+      <button type="button" class="metric-cell is-clickable" data-goto-tab="schedule">
+        <div class="metric-head"><span>Lịch hôm nay</span><span class="tabular">${pct}%</span></div>
+        <div class="metric-value-row">
+          <span class="metric-value">${filled}</span>
+          <span class="metric-unit">/ ${today.totalSlots} khung giờ</span>
+        </div>
+        <div class="metric-bar"><div class="metric-bar-fill" style="width:${pct}%"></div></div>
+        <div class="metric-foot">
+          <span>${today.published} đăng</span>
+          <span>·</span>
+          <span>${today.scheduled} hẹn</span>
+          <span>·</span>
+          <span>${today.empty} trống</span>
+        </div>
+      </button>
+
+      <div class="metric-cell">
+        <div class="metric-head"><span>Tín dụng Flow</span><span class="metric-tag">${esc(ov.flow.defaultProvider.toUpperCase())}</span></div>
+        <div class="metric-value-row">
+          <span class="metric-value">${formatNumber(ov.flow.totalCredits)}</span>
+          <span class="metric-unit">≈ ${ov.flow.estimatedClips} clip</span>
+        </div>
+        <div class="metric-foot">
+          <span>${ov.flow.activeAccounts}/${ov.flow.totalAccounts} tài khoản đang bật</span>
         </div>
       </div>
     `;
@@ -590,41 +1113,69 @@
       stripEl.innerHTML = '<div class="empty-box">Chưa có cấu hình khung giờ kênh.</div>';
     } else {
       const todayDay = grid.days.find((d) => d.isToday);
-      $('#today-strip-subtitle').textContent = todayDay
-        ? `${todayDay.fullLabel} · ${grid.times.length} khung giờ (${grid.channel.name})`
-        : `${grid.times.length} khung giờ`;
-      stripEl.innerHTML = grid.rows.map((row) => {
+      let todayMatchCount = 0;
+      const stripHtml = grid.rows.map((row) => {
         const cell = row.cells.find((c) => c.day === grid.todaySummary.date);
         if (!cell) return '';
         const label = STATE_LABELS[cell.state] || cell.state;
-        const name = cell.productName || cell.title || (cell.state === 'empty' ? 'Chưa có video' : '—');
+        const name = cell.productName || cell.title || (cell.state === 'empty' ? 'Slot trống' : '—');
+        const hasItem = cell.state !== 'empty' && cell.state !== 'past_empty';
+        const isMatch = q && hasItem && matchesSearch([cell.productName, cell.productFullName, cell.title, cell.videoSlug, cell.productId, cell.product], q);
+        if (isMatch) todayMatchCount++;
+        const searchCls = q ? (isMatch ? 'search-match' : 'search-dim') : '';
         return `
-          <button type="button" class="today-slot-item st-${esc(cell.state)}" data-open-slot="${esc(cell.slot)}" data-channel="${esc(grid.channel.id)}">
+          <button type="button" class="today-slot-item st-${esc(cell.state)} ${searchCls}" data-open-slot="${esc(cell.slot)}" data-channel="${esc(grid.channel.id)}">
             <span class="today-slot-time">${esc(row.time)}</span>
             <span class="today-slot-info">
-              <div class="today-slot-name">${esc(name)}</div>
+              <div class="today-slot-name">${isMatch ? highlightMatch(name, q) : esc(name)}</div>
               <div class="today-slot-state">${esc(label)}${cell.draft ? ' · Nháp' : ''}</div>
             </span>
           </button>
         `;
       }).join('');
+      const baseSub = todayDay
+        ? `${todayDay.fullLabel} · ${grid.times.length} khung giờ`
+        : `${grid.times.length} khung giờ`;
+      $('#today-strip-subtitle').textContent = q
+        ? `${baseSub} · Khớp ${todayMatchCount} khung giờ`
+        : baseSub;
+      stripEl.innerHTML = stripHtml;
     }
 
     // Telegram Worker & Queue card
     renderTelegramCard();
 
     // Needs Cart list (sorted newest first so today's freshly published posts are right on top)
-    const needsCart = [...(app.state.scheduleGrid.needsCart ?? [])].sort((a, b) => String(b.slot ?? '').localeCompare(String(a.slot ?? '')));
-    $('#needs-cart-count').textContent = `${needsCart.length} bài`;
+    const allNeedsCart = [...(app.state.scheduleGrid.needsCart ?? [])].sort((a, b) => String(b.slot ?? '').localeCompare(String(a.slot ?? '')));
+    const needsCart = q
+      ? allNeedsCart.filter((item) => matchesSearch([item.productName, item.productFullName, item.title, item.productId, item.videoSlug, item.slot], q))
+      : allNeedsCart;
+    const cartCountEl = $('#needs-cart-count');
+    if (cartCountEl) {
+      cartCountEl.textContent = q ? `${needsCart.length}/${allNeedsCart.length} bài` : `${needsCart.length} bài`;
+      cartCountEl.classList.toggle('has-items', needsCart.length > 0);
+    }
     const batchBtn = $('#btn-copy-cart-batch');
     if (batchBtn) batchBtn.disabled = needsCart.length === 0;
     const cartEl = $('#needs-cart-list');
-    cartEl.innerHTML = renderCartRowsHtml(needsCart, {emptyText: 'Tuyệt vời! Không có bài TikTok nào đang chờ gắn giỏ hàng.'});
+    const showAllOvCart = Boolean(app.overviewCartShowAll || q);
+    const ovLimit = showAllOvCart ? null : 5;
+    const ovHidden = !showAllOvCart && needsCart.length > 5 ? needsCart.length - 5 : 0;
+    cartEl.innerHTML = renderCartRowsHtml(needsCart, {
+      maxItems: ovLimit,
+      emptyText: q
+        ? `Không có bài chờ gắn giỏ nào khớp "${q}".`
+        : 'Không có bài TikTok nào đang chờ gắn giỏ hàng.',
+    }) + (ovHidden > 0
+      ? `<div class="cart-helper-more"><button type="button" class="btn btn-ghost btn-xs" data-expand-overview-cart="1">Xem thêm ${ovHidden} bài…</button></div>`
+      : (!q && needsCart.length > 5
+        ? '<div class="cart-helper-more"><button type="button" class="btn btn-ghost btn-xs" data-expand-overview-cart="0">Thu gọn</button></div>'
+        : ''));
   }
 
   function buildCartBatchText(items) {
     if (!items.length) return '';
-    const lines = [`🛒 DANH SÁCH BÀI CHƯA GẮN GIỎ (${items.length} bài)`, ''];
+    const lines = [`DANH SÁCH BÀI CHƯA GẮN GIỎ (${items.length} bài)`, ''];
     items.forEach((item, i) => {
       lines.push(`${i + 1}. [${item.slot}] ${item.productFullName || item.productName}`);
       if (item.productId) lines.push(`   • ID SP: ${item.productId}`);
@@ -638,32 +1189,33 @@
 
   function renderCartRowsHtml(items, {emptyText = 'Không có bài nào chờ gắn giỏ.', maxItems = null} = {}) {
     if (!items.length) return `<div class="empty-box">${esc(emptyText)}</div>`;
+    const q = app.globalSearch.trim();
     const visible = maxItems ? items.slice(0, maxItems) : items;
     return `<div class="cart-list">${visible.map((item) => {
       const link = item.productLink || '';
       const prodName = item.productFullName || item.productName || item.title;
       const thumb = item.productRefImage
         ? `<img class="cart-row-thumb" src="${esc(item.productRefImage)}" alt="${esc(item.productName)}" loading="lazy" />`
-        : '<div class="cart-row-thumb cart-row-thumb-ph">🛍️</div>';
+        : `<div class="cart-row-thumb cart-row-thumb-ph">${ICONS.box}</div>`;
       return `
         <div class="cart-row">
           ${thumb}
           <div class="cart-row-main">
-            <div class="cart-row-title">${esc(item.productName)} — <span class="muted">${esc(item.title)}</span></div>
+            <div class="cart-row-title">${q ? highlightMatch(item.productName, q) : esc(item.productName)} — <span class="muted">${q ? highlightMatch(item.title, q) : esc(item.title)}</span></div>
             <div class="cart-row-meta">
-              <span>🕒 ${esc(item.slot)}</span>
-              <span>📺 ${esc(item.channel)}</span>
-              ${item.productId ? `<code title="Product ID để tìm nhanh trong TikTok Shop">#${esc(item.productId)}</code>` : ''}
-              ${item.draft ? '<span class="badge badge-amber">📥 Nháp TikTok</span>' : '<span class="badge badge-green">✅ Công khai</span>'}
+              <span class="mono">${esc(item.slot)}</span>
+              <span>${esc(item.channel)}</span>
+              ${item.productId ? `<code title="Product ID để tìm trong TikTok Shop">#${esc(item.productId)}</code>` : ''}
+              ${item.draft ? '<span class="badge badge-amber">Nháp TikTok</span>' : '<span class="badge badge-green">Công khai</span>'}
             </div>
           </div>
           <div class="cart-row-actions">
-            ${item.tiktokUrl && link ? `<button type="button" class="btn btn-primary btn-xs" data-copy-and-open-url="${esc(item.tiktokUrl)}" data-copy-and-open-text="${esc(link)}" title="Copy link sản phẩm vào clipboard và mở thẳng bài TikTok trong tab mới">🚀 Copy link + Mở TikTok</button>` : (item.tiktokUrl ? `<a class="btn btn-primary btn-xs" href="${esc(item.tiktokUrl)}" target="_blank" rel="noopener">🔗 Mở TikTok</a>` : '')}
-            ${link ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(link)}" data-copy-label="link sản phẩm">📋 Link SP</button>` : ''}
-            ${item.productId ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(item.productId)}" data-copy-label="ID sản phẩm" title="Dán mã này vào ô tìm sản phẩm TikTok Shop để ra đúng 1 sản phẩm">🆔 Copy ID</button>` : ''}
-            <button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(prodName)}" data-copy-label="tên sản phẩm">📝 Tên SP</button>
-            ${item.caption ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(item.caption)}" data-copy-label="caption">📋 Caption</button>` : ''}
-            <button type="button" class="btn btn-success btn-xs" data-quick-cart-slug="${esc(item.videoSlug)}" data-quick-cart-channel="${esc(item.channel)}" title="Đánh dấu đã gắn giỏ hàng ngay lập tức (~0.3s)">✅ Đã gắn giỏ</button>
+            ${item.tiktokUrl && link ? `<button type="button" class="btn btn-primary btn-xs" data-copy-and-open-url="${esc(item.tiktokUrl)}" data-copy-and-open-text="${esc(link)}" title="Copy link sản phẩm và mở thẳng bài TikTok">Mở TikTok</button>` : (item.tiktokUrl ? `<a class="btn btn-primary btn-xs" href="${esc(item.tiktokUrl)}" target="_blank" rel="noopener">Mở TikTok</a>` : '')}
+            ${link ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(link)}" data-copy-label="link sản phẩm">Link SP</button>` : ''}
+            ${item.productId ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(item.productId)}" data-copy-label="ID sản phẩm">Copy ID</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(prodName)}" data-copy-label="tên sản phẩm">Tên SP</button>
+            ${item.caption ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(item.caption)}" data-copy-label="caption">Caption</button>` : ''}
+            <button type="button" class="btn btn-success btn-xs" data-quick-cart-slug="${esc(item.videoSlug)}" data-quick-cart-channel="${esc(item.channel)}">Đã gắn giỏ</button>
           </div>
         </div>
       `;
@@ -673,8 +1225,10 @@
   function renderScheduleCartHelper(ch) {
     const el = $('#schedule-cart-helper');
     if (!el) return;
+    const q = app.globalSearch.trim();
     const allNeeds = [...(app.state?.scheduleGrid?.needsCart ?? [])]
       .filter((it) => !ch?.id || it.channel === ch.id)
+      .filter((it) => !q || matchesSearch([it.productName, it.productFullName, it.title, it.productId, it.videoSlug, it.slot], q))
       .sort((a, b) => String(b.slot ?? '').localeCompare(String(a.slot ?? '')));
     if (!allNeeds.length) {
       el.classList.add('hidden');
@@ -689,19 +1243,18 @@
     el.innerHTML = `
       <div class="cart-helper-head">
         <div class="cart-helper-title-wrap">
-          <span class="cart-helper-title">🛒 Gắn giỏ hàng nhanh</span>
-          <span class="badge badge-amber">${allNeeds.length} bài chưa gắn</span>
-          <span class="muted-xs">Bấm <strong>🚀 Copy link + Mở TikTok</strong> (hoặc copy <strong>🆔 ID</strong>) → gắn xong bấm <strong>✅ Đã gắn giỏ</strong></span>
+          <span class="cart-helper-title">Chờ gắn giỏ hàng</span>
+          <span class="badge badge-amber">${allNeeds.length} bài</span>
         </div>
         <div class="toolbar-group">
-          <button type="button" class="btn btn-secondary btn-xs" data-copy-cart-channel="${esc(ch?.id || '')}" title="Copy toàn bộ danh sách bài chưa gắn giỏ (giờ, tên SP, ID, link SP, link TikTok) để gửi sang điện thoại">📋 Copy gửi ĐT (${allNeeds.length})</button>
-          <button type="button" class="btn btn-ghost btn-xs" data-toggle-cart-helper="1">${collapsed ? '▼ Mở rộng' : '▲ Thu gọn'}</button>
+          <button type="button" class="btn btn-secondary btn-xs" data-copy-cart-channel="${esc(ch?.id || '')}">Copy danh sách (${allNeeds.length})</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-toggle-cart-helper="1">${collapsed ? 'Mở rộng' : 'Thu gọn'}</button>
         </div>
       </div>
       ${collapsed ? '' : `
         <div class="cart-helper-body">
           ${renderCartRowsHtml(allNeeds, {maxItems: limit})}
-          ${hiddenCount > 0 ? `<div class="cart-helper-more"><button type="button" class="btn btn-ghost btn-xs" data-expand-cart-all="1">Xem thêm ${hiddenCount} bài chưa gắn giỏ…</button></div>` : (allNeeds.length > 5 ? `<div class="cart-helper-more"><button type="button" class="btn btn-ghost btn-xs" data-expand-cart-all="0">Thu gọn còn 5 bài mới nhất</button></div>` : '')}
+          ${hiddenCount > 0 ? `<div class="cart-helper-more"><button type="button" class="btn btn-ghost btn-xs" data-expand-cart-all="1">Xem thêm ${hiddenCount} bài…</button></div>` : (allNeeds.length > 5 ? `<div class="cart-helper-more"><button type="button" class="btn btn-ghost btn-xs" data-expand-cart-all="0">Thu gọn</button></div>` : '')}
         </div>
       `}
     `;
@@ -723,89 +1276,73 @@
     if (subEl) {
       if (online) {
         const modeLabel = worker.mode === 'ssh-tunnel' || worker.mode === 'ssh-tunnel-fallback' ? 'SSH tunnel' : 'HTTPS';
-        subEl.textContent = `Worker đang kết nối (${modeLabel})${worker.lastPollAt ? ` · Poll gần nhất ${formatDateTime(worker.lastPollAt)}` : ''}`;
+        subEl.textContent = `Worker trực tuyến (${modeLabel})${worker.lastPollAt ? ` · ${formatDateTime(worker.lastPollAt)}` : ''}`;
       } else if (queue) {
-        subEl.textContent = 'Đã kết nối VPS Bot nhưng Local Worker trên máy đang tắt';
+        subEl.textContent = `${done} hoàn tất${failed > 0 ? ` · ${failed} lỗi` : ''}${queued > 0 ? ` · ${queued} chờ` : ''}`;
       } else {
-        subEl.textContent = 'Chạy Local Worker trên máy để tự động nhận link & xử lý lệnh từ Telegram Bot';
+        subEl.textContent = 'Nhận link tự động qua @vukayaffbot';
       }
     }
 
     const badgeParts = [];
     if (online) {
       badgeParts.push(paused
-        ? '<span class="badge badge-amber">⏸ Tạm dừng</span>'
-        : '<span class="badge badge-green">● Worker Online</span>');
+        ? '<span class="badge badge-amber">Tạm dừng</span>'
+        : '<span class="badge badge-green">Online</span>');
     } else {
-      badgeParts.push('<span class="badge badge-gray">○ Worker Offline</span>');
+      badgeParts.push('<span class="badge badge-gray">Offline</span>');
     }
-    if (queue) {
-      badgeParts.push(`<span class="badge badge-amber">${queued} chờ</span>`);
-      if (running > 0) badgeParts.push(`<span class="badge badge-blue">${running} đang chạy</span>`);
-      badgeParts.push(`<span class="badge badge-green">${done} xong</span>`);
-      if (failed > 0) badgeParts.push(`<span class="badge badge-red">${failed} lỗi</span>`);
-    }
+    if (running > 0) badgeParts.push(`<span class="badge badge-blue">${running} đang chạy</span>`);
+    if (queued > 0) badgeParts.push(`<span class="badge badge-amber">${queued} chờ</span>`);
     badgesEl.innerHTML = badgeParts.join('');
 
     const sections = [];
 
-    // Worker offline hint
     if (!worker.online) {
       sections.push(`
-        <div class="tg-hint-box" style="margin-bottom:${jobs.length ? '12px' : '0'}">
-          <div>
-            <strong>Local Worker chưa chạy.</strong> Khởi động trên máy để nhận link sản phẩm từ <code>@vukayaffbot</code>:
-            <code>npm run worker</code>
-          </div>
-          <button type="button" class="btn btn-secondary btn-xs" data-copy-text="npm run worker" data-copy-label="lệnh chạy worker">📋 Copy lệnh</button>
+        <div class="tg-offline-note">
+          <span>Chạy <code>npm run worker</code> để nhận link tự động</span>
+          <button type="button" class="btn btn-secondary btn-xs" data-copy-text="npm run worker" data-copy-label="lệnh chạy worker">Copy</button>
         </div>
       `);
-    } else {
-      sections.push(`
-        <div class="tg-meta-bar">
-          ${worker.pid ? `<span>PID: <code>${esc(worker.pid)}</code></span>` : ''}
-          ${worker.effectiveUrl ? `<span>VPS: <code>${esc(worker.effectiveUrl)}</code></span>` : ''}
-          ${worker.startedAt ? `<span>Chạy từ: ${esc(formatDateTime(worker.startedAt))}</span>` : ''}
-          ${worker.lastError ? `<span class="badge badge-red">⚠ ${esc(worker.lastError)}</span>` : ''}
-        </div>
-      `);
+    } else if (worker.lastError) {
+      sections.push(`<div class="quality-banner err" style="margin-bottom:10px">${esc(worker.lastError)}</div>`);
     }
 
-    // Active job highlight
     if (worker.activeJob) {
       const aj = worker.activeJob;
       const lastLine = Array.isArray(aj.recentLogs) && aj.recentLogs.length ? aj.recentLogs[aj.recentLogs.length - 1] : '';
       sections.push(`
         <div class="tg-active-box">
           <div class="tg-active-head">
-            <span>🔵 Đang xử lý Job #${esc(aj.id)} · ${esc(TG_TYPE_LABELS[aj.type] || aj.type)}</span>
+            <span>Đang xử lý Job #${esc(aj.id)} · ${esc(TG_TYPE_LABELS[aj.type] || aj.type)}</span>
             <span class="badge badge-blue">${esc(aj.stage || 'running')}</span>
           </div>
-          ${aj.url ? `<div class="muted-xs">🔗 ${esc(aj.url)}</div>` : ''}
-          ${aj.message ? `<div style="font-size:12.5px">${esc(aj.message)}</div>` : ''}
+          ${aj.message ? `<div style="font-size:12px">${esc(aj.message)}</div>` : ''}
           ${lastLine ? `<div class="tg-active-log" title="${esc(lastLine)}">${esc(lastLine)}</div>` : ''}
         </div>
       `);
     }
 
-    // Queue jobs from VPS
-    if (jobs.length) {
+    const q = app.globalSearch.trim();
+    const filteredJobs = q
+      ? jobs.filter((j) => matchesSearch([j.title_hint, j.resolved_url, j.raw_url, j.character_hint, j.id], q))
+      : jobs;
+    if (filteredJobs.length) {
       sections.push(`
         <div class="tg-job-list">
-          ${jobs.slice(0, 8).map((j) => {
+          ${filteredJobs.slice(0, 5).map((j) => {
             const st = TG_STATUS_LABELS[j.status] || {label: j.status || 'unknown', cls: 'badge-gray'};
             const typeLabel = TG_TYPE_LABELS[j.type] || j.type || 'job';
             const title = j.title_hint || j.resolved_url || j.raw_url || `Job #${j.id}`;
             return `
               <div class="tg-job-row">
                 <div class="tg-job-main">
-                  <div class="tg-job-title">${esc(title)}</div>
+                  <div class="tg-job-title" title="${esc(title)}">${q ? highlightMatch(title, q) : esc(title)}</div>
                   <div class="tg-job-meta">
-                    <span>#${esc(j.id)}</span>
+                    <span class="mono">#${esc(j.id)}</span>
                     <span>${esc(typeLabel)}</span>
-                    ${j.stage ? `<span class="badge badge-gray">${esc(j.stage)}</span>` : ''}
-                    ${j.character_hint ? `<span>👤 ${esc(j.character_hint)}</span>` : ''}
-                    ${j.created_at ? `<span>🕒 ${esc(formatDateTime(j.created_at))}</span>` : ''}
+                    ${j.created_at ? `<span>${esc(formatDateTime(j.created_at))}</span>` : ''}
                   </div>
                 </div>
                 <span class="badge ${st.cls}">${esc(st.label)}</span>
@@ -814,8 +1351,10 @@
           }).join('')}
         </div>
       `);
+    } else if (q && jobs.length) {
+      sections.push(`<div class="empty-box" style="padding:14px">Không có job khớp "${esc(q)}".</div>`);
     } else if (worker.online && !worker.activeJob) {
-      sections.push('<div class="empty-box" style="padding:18px">Hàng đợi Telegram đang trống — gửi link TikTok Shop cho <code>@vukayaffbot</code> để bắt đầu.</div>');
+      sections.push('<div class="empty-box" style="padding:14px">Hàng đợi đang trống.</div>');
     }
 
     bodyEl.innerHTML = sections.join('');
@@ -842,20 +1381,25 @@
       return;
     }
     tray.classList.remove('hidden');
+    const q = app.globalSearch.trim();
     tray.innerHTML = `
-      <span class="ready-tray-label">🎬 Video sẵn sàng (${readyVideos.length}) — kéo vào ô trống để lên lịch:</span>
+      <span class="ready-tray-label">Video sẵn sàng (${readyVideos.length}) — kéo vào ô trống để lên lịch:</span>
       <div class="ready-tray-list">
-        ${readyVideos.map((v) => `
-          <div class="ready-chip" draggable="true"
-            data-drag-kind="ready"
-            data-drag-slug="${esc(v.slug)}"
-            data-drag-label="${esc(v.productName || v.title || v.slug)}"
-            data-drag-channel="${esc(ch.id)}"
-            title="Kéo thả vào bất kỳ ô Slot trống nào để lên lịch (${esc(v.slug)})">
-            <span class="drag-grip" aria-hidden="true">⋮⋮</span>
-            <span class="ready-chip-text">${esc(v.productName || v.title)}</span>
-          </div>
-        `).join('')}
+        ${readyVideos.map((v) => {
+          const isMatch = q && matchesSearch([v.productName, v.title, v.slug, v.product], q);
+          const searchCls = q ? (isMatch ? 'search-match' : 'search-dim') : '';
+          return `
+            <div class="ready-chip ${searchCls}" draggable="true"
+              data-drag-kind="ready"
+              data-drag-slug="${esc(v.slug)}"
+              data-drag-label="${esc(v.productName || v.title || v.slug)}"
+              data-drag-channel="${esc(ch.id)}"
+              title="Kéo thả vào bất kỳ ô Slot trống nào để lên lịch (${esc(v.slug)})">
+              <span class="drag-grip" aria-hidden="true">⋮⋮</span>
+              <span class="ready-chip-text">${isMatch ? highlightMatch(v.productName || v.title, q) : esc(v.productName || v.title)}</span>
+            </div>
+          `;
+        }).join('')}
       </div>
     `;
   }
@@ -879,9 +1423,11 @@
 
     const ch = grid.channel;
     metaEl.innerHTML = `
-      <span class="badge badge-blue">${ch.videosPerDay} video/ngày · ${grid.times.length} khung giờ</span>
-      <span class="badge badge-gray">Cách nhau ${ch.productGapDays} ngày/SP</span>
-      <span class="badge ${ch.tiktokDraft ? 'badge-amber' : 'badge-green'}">${ch.tiktokDraft ? '📥 TikTok nháp' : '🚀 TikTok đăng thẳng'}</span>
+      <span>${ch.videosPerDay} bài/ngày · ${grid.times.length} khung giờ</span>
+      <span>·</span>
+      <span>Cách ${ch.productGapDays} ngày/SP</span>
+      <span>·</span>
+      <span>${ch.tiktokDraft ? 'Đăng nháp' : 'Đăng thẳng'}</span>
     `;
 
     renderScheduleReadyTray(ch);
@@ -902,6 +1448,9 @@
       </thead>
     `;
 
+    const q = app.globalSearch.trim();
+    let scheduleMatchCount = 0;
+
     const tbodyRows = grid.rows.map((row) => `
       <tr>
         <td class="col-time">${esc(row.time)}</td>
@@ -910,9 +1459,13 @@
           const stLabel = STATE_LABELS[cell.state] || cell.state;
           const title = cell.productName || cell.title || (cell.state === 'empty' ? '+ Slot trống' : '—');
           const badges = [];
-          if (cell.state === 'published' && !cell.cartAttached) badges.push('🛒?');
-          if (cell.draft) badges.push('📥');
+          if (cell.state === 'published' && !cell.cartAttached) badges.push('Chưa giỏ');
+          if (cell.draft) badges.push('Nháp');
           if (cell.count > 1) badges.push(`×${cell.count}`);
+
+          const hasItem = cell.state !== 'empty' && cell.state !== 'past_empty';
+          const isMatch = q && hasItem && matchesSearch([cell.productName, cell.productFullName, cell.title, cell.videoSlug, cell.productId, cell.product], q);
+          if (isMatch) scheduleMatchCount++;
 
           const movableScheduled = isMovableScheduledCell(cell);
           const draggableProposed = cell.state === 'proposed' && Boolean(cell.videoSlug);
@@ -925,6 +1478,7 @@
             canDrag ? 'is-draggable' : '',
             canDropEmpty ? 'is-drop-candidate-empty' : '',
             canDropSwap ? 'is-drop-candidate-swap' : '',
+            q ? (isMatch ? 'search-match' : 'search-dim') : '',
           ].filter(Boolean).join(' ');
 
           const dragAttrs = canDrag
@@ -942,11 +1496,11 @@
                 <span class="slot-cell-top">
                   <span>${canDrag ? '<span class="drag-grip" aria-hidden="true">⋮⋮</span>' : ''}${esc(stLabel)}</span>
                   <span class="slot-cell-top-right">
-                    <span>${esc(badges.join(' '))}</span>
-                    ${cell.productLink ? `<span class="slot-copy-mini" role="button" tabindex="0" data-copy-text="${esc(cell.productLink)}" data-copy-label="link sản phẩm" title="Copy nhanh link sản phẩm">📋</span>` : ''}
+                    <span>${esc(badges.join(' · '))}</span>
+                    ${cell.productLink ? `<span class="slot-copy-mini" role="button" tabindex="0" data-copy-text="${esc(cell.productLink)}" data-copy-label="link sản phẩm" title="Copy nhanh link sản phẩm">${ICONS.copy}</span>` : ''}
                   </span>
                 </span>
-                <span class="slot-cell-title">${esc(title)}</span>
+                <span class="slot-cell-title">${isMatch ? highlightMatch(title, q) : esc(title)}</span>
               </button>
             </td>
           `;
@@ -966,16 +1520,19 @@
                 ${col.items.map((item, idx) => {
                   const movable = isMovableScheduledCell(item);
                   const label = item.productName || item.title;
+                  const isMatch = q && matchesSearch([item.productName, item.productFullName, item.title, item.videoSlug, item.productId, item.product], q);
+                  if (isMatch) scheduleMatchCount++;
+                  const searchCls = q ? (isMatch ? 'search-match' : 'search-dim') : '';
                   const dragAttrs = movable
                     ? `draggable="true" data-drag-kind="scheduled" data-drag-slug="${esc(item.videoSlug)}" data-drag-slot="${esc(item.slot)}" data-drag-label="${esc(label)}" data-drag-channel="${esc(ch.id)}" data-drop-slot="${esc(item.slot)}" data-drop-state="scheduled" data-drop-channel="${esc(ch.id)}" data-drop-slug="${esc(item.videoSlug)}" data-drop-label="${esc(label)}" title="Kéo lên một ô khung giờ cố định để dời lịch, hoặc thả lên bài khác để hoán đổi"`
                     : '';
                   return `
-                    <button type="button" class="slot-cell-btn st-${esc(item.state)} ${movable ? 'is-draggable is-drop-candidate-swap' : ''}" data-open-offslot="${esc(col.day)}:${idx}" data-channel="${esc(ch.id)}" ${dragAttrs}>
+                    <button type="button" class="slot-cell-btn st-${esc(item.state)} ${movable ? 'is-draggable is-drop-candidate-swap' : ''} ${searchCls}" data-open-offslot="${esc(col.day)}:${idx}" data-channel="${esc(ch.id)}" ${dragAttrs}>
                       <span class="slot-cell-top">
                         <span class="offslot-time-tag">${movable ? '<span class="drag-grip" aria-hidden="true">⋮⋮</span>' : ''}${esc(item.time)}</span>
-                        <span>${item.state === 'published' && !item.cartAttached ? '🛒?' : ''} ${item.draft ? '📥' : ''}</span>
+                        <span>${[item.state === 'published' && !item.cartAttached ? 'Chưa giỏ' : '', item.draft ? 'Nháp' : ''].filter(Boolean).join(' · ')}</span>
                       </span>
-                      <span class="slot-cell-title">${esc(label)}</span>
+                      <span class="slot-cell-title">${isMatch ? highlightMatch(label, q) : esc(label)}</span>
                     </button>
                   `;
                 }).join('')}
@@ -985,6 +1542,23 @@
         }).join('')}
       </tr>
     ` : '';
+
+    const schedBanner = $('#schedule-search-banner');
+    if (schedBanner) {
+      if (!q) {
+        schedBanner.classList.add('hidden');
+        schedBanner.innerHTML = '';
+      } else {
+        schedBanner.classList.remove('hidden');
+        schedBanner.innerHTML = `
+          <div class="search-filter-banner-left">
+            <span>Lọc lịch theo sản phẩm <strong>"${esc(q)}"</strong></span>
+            <span class="badge ${scheduleMatchCount ? 'badge-blue' : 'badge-gray'}">${scheduleMatchCount} ô khớp</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" data-clear-global-search="1">Xóa lọc</button>
+        `;
+      }
+    }
 
     container.innerHTML = `<table class="schedule-table">${thead}<tbody>${tbodyRows}${offSlotRow}</tbody></table>`;
   }
@@ -1059,9 +1633,9 @@
     busyEls.forEach((el) => el.classList.add('is-moving'));
 
     const actionText = move.action === 'swap'
-      ? `Đang hoán đổi ${move.fromSlot?.slice(11) || ''} ⇄ ${move.targetSlot.slice(11)} lên Zernio…`
+      ? `Đang hoán đổi ${move.fromSlot?.slice(11) || ''} ↔ ${move.targetSlot.slice(11)} lên Zernio…`
       : `Đang dời lịch sang ${move.targetSlot} trên Zernio…`;
-    toast(`⏳ ${actionText}`, 'info');
+    toast(actionText, 'info');
 
     try {
       const res = await fetch('/api/schedule/move', {
@@ -1079,7 +1653,7 @@
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (res.status === 409 && data.canForce) {
-          openModal('⚠️ Xung đột luật cách ngày sản phẩm', `
+          openModal('Xung đột luật cách ngày sản phẩm', `
             <div class="quality-banner warn" style="margin-bottom:12px">${esc(data.error)}</div>
             <p class="muted">Luật mặc định giữ cùng một sản phẩm cách nhau tối thiểu <strong>${esc(app.state?.config?.productGapDays ?? 7)} ngày</strong> để tránh TikTok đánh trùng nội dung. Bạn vẫn muốn thực hiện thay đổi này chứ?</p>
             <div class="action-row" style="justify-content:flex-end;margin-top:14px">
@@ -1141,14 +1715,14 @@
     bodyHtml.push(`
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
         <span class="badge ${statusBadgeClass}">${esc(stLabel)}</span>
-        ${cell.draft ? '<span class="badge badge-amber">📥 Chế độ nháp TikTok</span>' : ''}
-        ${cell.state === 'published' ? (cell.cartAttached ? '<span class="badge badge-green">🛒 Đã gắn giỏ</span>' : '<span class="badge badge-amber">🛒 Chưa gắn giỏ</span>') : ''}
+        ${cell.draft ? '<span class="badge badge-amber">Nháp TikTok</span>' : ''}
+        ${cell.state === 'published' ? (cell.cartAttached ? '<span class="badge badge-green">Đã gắn giỏ</span>' : '<span class="badge badge-amber">Chưa gắn giỏ</span>') : ''}
         ${cell.videoSlug ? `<code title="Video slug">${esc(cell.videoSlug)}</code>` : ''}
       </div>
     `);
 
     if (cell.error) {
-      bodyHtml.push(`<div class="quality-banner err">✖ Lỗi nền tảng: ${esc(cell.error)}</div>`);
+      bodyHtml.push(`<div class="quality-banner err">Lỗi nền tảng: ${esc(cell.error)}</div>`);
     }
 
     if (hasPost || isProposed) {
@@ -1158,11 +1732,11 @@
           <div><strong>Tiêu đề video:</strong> ${esc(cell.title || '—')}</div>
           <div><strong>Sản phẩm:</strong> ${esc(cell.productFullName || cell.productName || '—')}</div>
           <div class="action-row" style="margin-top:4px">
-            ${cell.tiktokUrl && cell.productLink ? `<button type="button" class="btn btn-primary btn-xs" data-copy-and-open-url="${esc(cell.tiktokUrl)}" data-copy-and-open-text="${esc(cell.productLink)}">🚀 Copy link + Mở TikTok</button>` : (cell.tiktokUrl ? `<a class="btn btn-secondary btn-xs" href="${esc(cell.tiktokUrl)}" target="_blank" rel="noopener">🔗 Mở bài TikTok</a>` : '')}
-            ${cell.productLink ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(cell.productLink)}" data-copy-label="link sản phẩm">📋 Copy link SP</button>` : ''}
-            ${cell.productId ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(cell.productId)}" data-copy-label="ID sản phẩm">🆔 Copy ID SP</button>` : ''}
-            ${cell.productFullName || cell.productName ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(cell.productFullName || cell.productName)}" data-copy-label="tên sản phẩm">📝 Copy tên SP</button>` : ''}
-            ${cell.productLink ? `<a class="btn btn-ghost btn-xs" href="${esc(cell.productLink)}" target="_blank" rel="noopener">🛍️ Mở Shop</a>` : ''}
+            ${cell.tiktokUrl && cell.productLink ? `<button type="button" class="btn btn-primary btn-xs" data-copy-and-open-url="${esc(cell.tiktokUrl)}" data-copy-and-open-text="${esc(cell.productLink)}">Copy link + Mở TikTok</button>` : (cell.tiktokUrl ? `<a class="btn btn-secondary btn-xs" href="${esc(cell.tiktokUrl)}" target="_blank" rel="noopener">Mở bài TikTok</a>` : '')}
+            ${cell.productLink ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(cell.productLink)}" data-copy-label="link sản phẩm">Copy link SP</button>` : ''}
+            ${cell.productId ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(cell.productId)}" data-copy-label="ID sản phẩm">Copy ID</button>` : ''}
+            ${cell.productFullName || cell.productName ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(cell.productFullName || cell.productName)}" data-copy-label="tên sản phẩm">Copy tên SP</button>` : ''}
+            ${cell.productLink ? `<a class="btn btn-ghost btn-xs" href="${esc(cell.productLink)}" target="_blank" rel="noopener">Mở Shop</a>` : ''}
           </div>
         </div>
       `);
@@ -1174,9 +1748,9 @@
           ${hashtags.length ? `<div class="tags-wrap">${hashtags.map((t) => `<span class="tag-chip">${esc(t)}</span>`).join('')}</div>` : ''}
           ${extraTags.length ? `<div class="muted-xs">Hashtag gợi ý thêm tay: <code>${esc(extraTags.join(' '))}</code></div>` : ''}
           <div class="action-row">
-            <button type="button" class="btn btn-primary btn-xs" data-copy-text="${esc(fullCaptionWithTags)}" data-copy-label="caption">📋 Copy Caption</button>
-            ${hashtags.length ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(hashtags.join(' '))}" data-copy-label="hashtag">📋 Copy Hashtag</button>` : ''}
-            ${extraTags.length ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(extraTags.join(' '))}" data-copy-label="hashtag gợi ý">📋 Copy tag thêm</button>` : ''}
+            <button type="button" class="btn btn-primary btn-xs" data-copy-text="${esc(fullCaptionWithTags)}" data-copy-label="caption">Copy Caption</button>
+            ${hashtags.length ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(hashtags.join(' '))}" data-copy-label="hashtag">Copy Hashtag</button>` : ''}
+            ${extraTags.length ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(extraTags.join(' '))}" data-copy-label="hashtag gợi ý">Copy tag thêm</button>` : ''}
           </div>
         </div>
       `);
@@ -1185,7 +1759,7 @@
     // Skill Actions section (ALL go via /dang-video!)
     const actionButtons = [];
     if (isProposed && cell.videoSlug) {
-      actionButtons.push(`<button type="button" class="btn btn-primary" data-drawer-skill="dang-video" data-drawer-args="lên lịch video ${esc(cell.videoSlug)} lên kênh ${esc(chId)} vào lúc ${esc(cell.slot)}">📅 Lên lịch video đề xuất vào ${esc(cell.slot)} (/dang-video)</button>`);
+      actionButtons.push(`<button type="button" class="btn btn-primary" data-drawer-skill="dang-video" data-drawer-args="lên lịch video ${esc(cell.videoSlug)} lên kênh ${esc(chId)} vào lúc ${esc(cell.slot)}">Lên lịch video đề xuất vào ${esc(cell.slot)}</button>`);
     }
     if (isEmpty || isProposed) {
       if (readyVideos.length) {
@@ -1195,27 +1769,27 @@
             <select id="drawer-pick-video" class="input">
               ${readyVideos.map((v) => `<option value="${esc(v.slug)}">${esc(v.productName)} — ${esc(v.title)}</option>`).join('')}
             </select>
-            <button type="button" class="btn btn-primary btn-sm" id="drawer-schedule-picked" data-slot="${esc(cell.slot)}" data-channel="${esc(chId)}">▶ Xếp vào ${esc(cell.slot)} (/dang-video)</button>
+            <button type="button" class="btn btn-primary btn-sm" id="drawer-schedule-picked" data-slot="${esc(cell.slot)}" data-channel="${esc(chId)}">Xếp vào ${esc(cell.slot)}</button>
           </div>
         `);
       } else {
-        actionButtons.push('<div class="muted-xs">Chưa có video sẵn sàng trong máy. Hãy vào tab 🛍️ Sản phẩm để chạy <code>/lam-video-aff</code>.</div>');
+        actionButtons.push('<div class="muted-xs">Chưa có video sẵn sàng trong máy. Vào tab Sản phẩm để chạy <code>/lam-video-aff</code>.</div>');
       }
-      actionButtons.push(`<button type="button" class="btn btn-secondary" data-drawer-skill="dang-video" data-drawer-args="lên lịch tự động các video sẵn sàng vào slot trống của kênh ${esc(chId)}">⚡ Lên lịch tự động tất cả slot trống (/dang-video)</button>`);
+      actionButtons.push(`<button type="button" class="btn btn-secondary" data-drawer-skill="dang-video" data-drawer-args="lên lịch tự động các video sẵn sàng vào slot trống của kênh ${esc(chId)}">Lên lịch tự động các slot trống</button>`);
     }
     if (cell.state === 'published' && !cell.cartAttached) {
-      actionButtons.push(`<button type="button" class="btn btn-success" data-quick-cart-slug="${esc(cell.videoSlug)}" data-quick-cart-channel="${esc(chId)}" data-close-drawer-after="1">✅ Đánh dấu đã gắn giỏ (tức thì)</button>`);
+      actionButtons.push(`<button type="button" class="btn btn-success" data-quick-cart-slug="${esc(cell.videoSlug)}" data-quick-cart-channel="${esc(chId)}" data-close-drawer-after="1">Đánh dấu đã gắn giỏ</button>`);
     } else if (cell.state === 'published' && cell.cartAttached) {
-      actionButtons.push(`<button type="button" class="btn btn-ghost btn-sm" data-quick-cart-slug="${esc(cell.videoSlug)}" data-quick-cart-channel="${esc(chId)}" data-quick-cart-undo="1" data-close-drawer-after="1">↩ Bỏ đánh dấu đã gắn giỏ</button>`);
+      actionButtons.push(`<button type="button" class="btn btn-ghost btn-sm" data-quick-cart-slug="${esc(cell.videoSlug)}" data-quick-cart-channel="${esc(chId)}" data-quick-cart-undo="1" data-close-drawer-after="1">Bỏ đánh dấu đã gắn giỏ</button>`);
     }
     if (cell.state === 'failed') {
-      actionButtons.push(`<button type="button" class="btn btn-primary" data-drawer-skill="dang-video" data-drawer-args="đăng lại (retry) bài ${esc(cell.videoSlug)} trên kênh ${esc(chId)}">🔁 Đăng lại bài bị lỗi (/dang-video)</button>`);
+      actionButtons.push(`<button type="button" class="btn btn-primary" data-drawer-skill="dang-video" data-drawer-args="đăng lại (retry) bài ${esc(cell.videoSlug)} trên kênh ${esc(chId)}">Đăng lại bài bị lỗi</button>`);
     }
     if (hasPost) {
-      actionButtons.push(`<button type="button" class="btn btn-secondary" data-drawer-skill="dang-video" data-drawer-args="cập nhật trạng thái (status) từ Zernio cho kênh ${esc(chId)}">🔄 Cập nhật trạng thái từ Zernio (/dang-video)</button>`);
+      actionButtons.push(`<button type="button" class="btn btn-secondary" data-drawer-skill="dang-video" data-drawer-args="cập nhật trạng thái (status) từ Zernio cho kênh ${esc(chId)}">Đồng bộ trạng thái Zernio</button>`);
     }
     if (cell.state === 'scheduled' || cell.state === 'failed') {
-      actionButtons.push(`<button type="button" class="btn btn-danger-outline" data-drawer-skill="dang-video" data-drawer-args="hủy bài ${esc(cell.videoSlug)} trên kênh ${esc(chId)} (cancel)">🚫 Hủy bài này (/dang-video)</button>`);
+      actionButtons.push(`<button type="button" class="btn btn-danger-outline" data-drawer-skill="dang-video" data-drawer-args="hủy bài ${esc(cell.videoSlug)} trên kênh ${esc(chId)} (cancel)">Hủy bài này</button>`);
     }
 
     bodyHtml.push(`
@@ -1258,11 +1832,11 @@
       if (el) el.textContent = all.filter((p) => productMatchesFilter(p, f)).length;
     }
 
-    const q = app.productSearch.trim().toLowerCase();
+    const q = app.productSearch.trim();
     const filtered = all.filter((p) => {
       if (!productMatchesFilter(p, app.productFilter)) return false;
       if (!q) return true;
-      return [p.shortName, p.title, p.slug, p.productId, p.category, p.statusLabel].join(' ').toLowerCase().includes(q);
+      return matchesSearch([p.shortName, p.fullName, p.title, p.slug, p.productId, p.category, p.shopName, p.statusLabel], q);
     });
 
     const grid = $('#products-grid');
@@ -1284,20 +1858,20 @@
 
       const thumb = p.thumbUrl
         ? `<img class="product-thumb" src="${esc(p.thumbUrl)}" alt="${esc(p.shortName)}" loading="lazy" />`
-        : '<div class="product-thumb-placeholder">🛍️</div>';
+        : `<div class="product-thumb-placeholder">${ICONS.box}</div>`;
 
       const ratingChip = p.rating != null
-        ? `<span class="metric-chip ${lowRating ? 'metric-rating-low' : 'metric-rating-ok'}" title="${lowRating ? `Thấp hơn chuẩn ${minRating}★` : 'Đạt chuẩn sao'}">★ ${esc(p.rating)}</span>`
-        : '<span class="metric-chip muted">★ —</span>';
+        ? `<span class="${lowRating ? 'metric-rating-low' : 'metric-rating-ok'}" title="${lowRating ? `Thấp hơn chuẩn ${minRating}★` : 'Đạt chuẩn sao'}">★ ${esc(p.rating)}</span>`
+        : '<span class="muted">★ —</span>';
 
       const qualityBanner = p.quality?.errors?.length
-        ? `<div class="quality-banner err">⛔ ${esc(p.quality.errors.join(' · '))}</div>`
+        ? `<div class="quality-banner err">${esc(p.quality.errors.join(' · '))}</div>`
         : p.quality?.warnings?.length
-          ? `<div class="quality-banner warn">⚠ ${esc(p.quality.warnings.join(' · '))}</div>`
+          ? `<div class="quality-banner warn">${esc(p.quality.warnings.join(' · '))}</div>`
           : '';
 
       return `
-        <article class="product-card ${p.status === 'rejected' || lowRating ? 'is-rejected' : ''}">
+        <article class="product-card ${p.status === 'rejected' || lowRating ? 'is-rejected' : ''}" data-product-slug="${esc(p.slug)}">
           <div class="product-top">
             ${thumb}
             <div class="product-info">
@@ -1305,29 +1879,29 @@
                 <span class="badge ${stBadge}">${esc(p.statusLabel)}</span>
                 ${p.category ? `<span class="badge badge-gray">${esc(p.category)}</span>` : ''}
               </div>
-              <div class="product-title" title="${esc(p.title)}">${esc(p.shortName)}</div>
-              <div class="product-full" title="${esc(p.title)}">${esc(p.title)}</div>
+              <div class="product-title" title="${esc(p.title)}">${q ? highlightMatch(p.shortName, q) : esc(p.shortName)}</div>
+              <div class="product-full" title="${esc(p.title)}">${q ? highlightMatch(p.title, q) : esc(p.title)}</div>
             </div>
           </div>
 
           <div class="product-metrics">
-            <span class="metric-chip metric-price">${esc(p.price || 'Chưa rõ giá')}</span>
+            <span class="metric-price">${esc(p.price || 'Chưa rõ giá')}</span>
             ${ratingChip}
-            <span class="metric-chip">💬 ${formatNumber(p.reviewCount)}</span>
-            <span class="metric-chip">📦 ${formatNumber(p.soldCount)}</span>
-            <span class="metric-chip">🎬 ${p.videoCount} video</span>
-            <span class="metric-chip" title="Ảnh sạch / tổng ảnh">🖼️ ${p.cleanImagesCount}/${p.totalImages}</span>
+            <span>${formatNumber(p.reviewCount)} đánh giá</span>
+            <span>${formatNumber(p.soldCount)} bán</span>
+            <span>${p.videoCount} video</span>
+            <span title="Ảnh sạch / tổng ảnh">${p.cleanImagesCount}/${p.totalImages} ảnh</span>
           </div>
 
           ${qualityBanner}
 
           <div class="product-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-open-create-video="${esc(p.slug)}">🎬 Tạo video</button>
-            <button type="button" class="btn btn-secondary btn-sm" data-open-research="${esc(p.slug)}" ${p.hasResearch ? '' : 'title="Chưa có file research.md"'}>📄 research.md</button>
-            ${p.affiliateUrl ? `<button type="button" class="btn btn-secondary btn-sm" data-copy-text="${esc(p.affiliateUrl)}" data-copy-label="link sản phẩm" title="Copy link affiliate TikTok Shop để gắn giỏ hàng">📋 Copy link</button>` : ''}
-            ${p.productId ? `<button type="button" class="btn btn-ghost btn-sm" data-copy-text="${esc(p.productId)}" data-copy-label="ID sản phẩm" title="Copy mã sản phẩm TikTok Shop (#${esc(p.productId)})">🆔 ID</button>` : ''}
-            ${p.affiliateUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(p.affiliateUrl)}" target="_blank" rel="noopener">🔗 Shop</a>` : ''}
-            <button type="button" class="btn btn-danger-outline btn-sm product-delete-btn" data-delete-product="${esc(p.slug)}" title="Xoá sản phẩm này khỏi danh sách và ổ đĩa">🗑 Xoá</button>
+            <button type="button" class="btn btn-primary btn-xs" data-open-create-video="${esc(p.slug)}">Tạo video</button>
+            <button type="button" class="btn btn-secondary btn-xs" data-open-research="${esc(p.slug)}" ${p.hasResearch ? '' : 'title="Chưa có file research.md"'}>Research</button>
+            ${p.affiliateUrl ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(p.affiliateUrl)}" data-copy-label="link sản phẩm">Copy link</button>` : ''}
+            ${p.productId ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(p.productId)}" data-copy-label="ID sản phẩm" title="#${esc(p.productId)}">ID</button>` : ''}
+            ${p.affiliateUrl ? `<a class="btn btn-ghost btn-xs" href="${esc(p.affiliateUrl)}" target="_blank" rel="noopener">Shop ↗</a>` : ''}
+            <button type="button" class="btn btn-danger-outline btn-xs product-delete-btn" data-delete-product="${esc(p.slug)}" title="Xoá sản phẩm">Xoá</button>
           </div>
         </article>
       `;
@@ -1339,7 +1913,7 @@
     const origText = btn?.textContent;
     if (btn) {
       btn.disabled = true;
-      btn.textContent = '⏳ Đang lưu…';
+      btn.textContent = 'Đang lưu…';
     }
     try {
       const data = await api('/api/schedule/cart', {
@@ -1347,10 +1921,10 @@
         body: JSON.stringify({slug, channel, undo}),
       });
       if (closeDrawerAfter) closeDrawer();
-      toast(data.message || (undo ? 'Đã bỏ đánh dấu gắn giỏ' : '✔ Đã đánh dấu gắn giỏ hàng'), 'ok');
+      toast(data.message || (undo ? 'Đã bỏ đánh dấu gắn giỏ' : 'Đã đánh dấu gắn giỏ hàng'), 'ok');
       await refreshState({keepSkillEditor: true});
     } catch (err) {
-      toast(`✖ ${err.message}`, 'err');
+      toast(err.message, 'err');
       if (btn) {
         btn.disabled = false;
         btn.textContent = origText;
@@ -1359,16 +1933,16 @@
   }
 
   async function quickSyncSchedule(channel) {
-    toast('⏳ Đang đồng bộ bài đăng mới từ Zernio…', 'info');
+    toast('Đang đồng bộ bài đăng từ Zernio…', 'info');
     try {
       const data = await api('/api/schedule/sync', {
         method: 'POST',
         body: JSON.stringify({channel}),
       });
-      toast(data.message || '✔ Đã đồng bộ xong từ Zernio', 'ok');
+      toast(data.message || 'Đã đồng bộ xong từ Zernio', 'ok');
       await refreshState({keepSkillEditor: true});
     } catch (err) {
-      toast(`✖ Đồng bộ Zernio lỗi: ${err.message}`, 'err');
+      toast(`Đồng bộ Zernio lỗi: ${err.message}`, 'err');
     }
   }
 
@@ -1376,16 +1950,16 @@
     const p = (app.state?.products ?? []).find((x) => x.slug === slug);
     const title = p?.shortName || p?.title || slug;
     const warnVideos = p?.videoCount > 0
-      ? `<div class="quality-banner warn">⚠ Sản phẩm này đang có <strong>${p.videoCount} video</strong> liên quan trong lịch sử (lịch đăng đã lên Zernio sẽ không bị xoá, chỉ xoá hồ sơ sản phẩm trong <code>products.json</code> và thư mục <code>products/${esc(slug)}/</code>).</div>`
+      ? `<div class="quality-banner warn">Sản phẩm này đang có <strong>${p.videoCount} video</strong> liên quan trong lịch sử (lịch đăng đã lên Zernio sẽ không bị xoá).</div>`
       : '';
-    openModal(`Xoá sản phẩm`, `
+    openModal('Xoá sản phẩm', `
       <div class="detail-section">
         <div>Bạn có chắc muốn xoá sản phẩm <strong>${esc(title)}</strong>?</div>
-        <div class="muted-xs">Slug: <code>${esc(slug)}</code> · Thao tác này sẽ xoá sản phẩm khỏi <code>products.json</code> và xoá toàn bộ ảnh/<code>research.md</code> trong thư mục <code>products/${esc(slug)}/</code>.</div>
+        <div class="muted-xs">Slug: <code>${esc(slug)}</code> · Xoá khỏi <code>products.json</code> và thư mục <code>products/${esc(slug)}/</code>.</div>
         ${warnVideos}
         <div class="action-row" style="justify-content:flex-end;margin-top:8px">
           <button type="button" class="btn btn-ghost btn-sm" data-close-modal="1">Huỷ</button>
-          <button type="button" class="btn btn-danger btn-sm" id="modal-confirm-delete-product" data-slug="${esc(slug)}">🗑 Xác nhận xoá sản phẩm</button>
+          <button type="button" class="btn btn-danger btn-sm" id="modal-confirm-delete-product" data-slug="${esc(slug)}">Xác nhận xoá</button>
         </div>
       </div>
     `);
@@ -1395,18 +1969,18 @@
     if (!slug) return;
     if (btn) {
       btn.disabled = true;
-      btn.textContent = '⏳ Đang xoá…';
+      btn.textContent = 'Đang xoá…';
     }
     try {
       const data = await api(`/api/products/${encodeURIComponent(slug)}`, {method: 'DELETE'});
       closeModal();
-      toast(data.message || `✔ Đã xoá sản phẩm ${slug}`, 'ok');
+      toast(data.message || `Đã xoá sản phẩm ${slug}`, 'ok');
       await refreshState({keepSkillEditor: true});
     } catch (err) {
-      toast(`✖ Xoá thất bại: ${err.message}`, 'err');
+      toast(`Xoá thất bại: ${err.message}`, 'err');
       if (btn) {
         btn.disabled = false;
-        btn.textContent = '🗑 Xác nhận xoá sản phẩm';
+        btn.textContent = 'Xác nhận xoá';
       }
     }
   }
@@ -1419,13 +1993,13 @@
         $('#modal-body').innerHTML = `
           <div class="empty-box">
             <p>Sản phẩm <code>${esc(slug)}</code> chưa có file <code>research.md</code>.</p>
-            <button type="button" class="btn btn-primary btn-sm" id="modal-run-research" data-slug="${esc(slug)}">▶ Chạy /them-link để phân tích</button>
+            <button type="button" class="btn btn-primary btn-sm" id="modal-run-research" data-slug="${esc(slug)}">Chạy /them-link để phân tích</button>
           </div>
         `;
       } else {
         $('#modal-body').innerHTML = `
           <div class="action-row" style="justify-content:flex-end">
-            <button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(data.content)}" data-copy-label="research.md">📋 Copy Markdown</button>
+            <button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(data.content)}" data-copy-label="research.md">Copy Markdown</button>
           </div>
           <div class="md-view">${renderSimpleMarkdown(data.content)}</div>
         `;
@@ -1566,11 +2140,11 @@
       if (el) el.textContent = all.filter((v) => videoMatchesFilter(v, f)).length;
     }
 
-    const q = app.videoSearch.trim().toLowerCase();
+    const q = app.videoSearch.trim();
     const filtered = all.filter((v) => {
       if (!videoMatchesFilter(v, app.videoFilter)) return false;
       if (!q) return true;
-      return [v.title, v.slug, v.productName, v.character, v.style, v.hookText, v.caption].join(' ').toLowerCase().includes(q);
+      return matchesSearch([v.title, v.slug, v.productName, v.product, v.character, v.style, v.hookText, v.caption], q);
     });
 
     const grid = $('#videos-grid');
@@ -1603,14 +2177,14 @@
           </div>
 
           <div class="video-body">
-            <div class="video-title">${esc(v.title)}</div>
-            <div class="muted-xs">🛍️ ${esc(v.productName)}</div>
+            <div class="video-title">${q ? highlightMatch(v.title, q) : esc(v.title)}</div>
+            <div class="muted-xs">${q ? highlightMatch(v.productName, q) : esc(v.productName)}</div>
             <div class="video-caption-preview">${esc(v.captionText || v.caption || '(Chưa có caption)')}</div>
-            ${v.dialogueIssues?.length ? `<div class="quality-banner err">⚠ Lỗi thoại: ${esc(v.dialogueIssues.join('; '))}</div>` : ''}
+            ${v.dialogueIssues?.length ? `<div class="quality-banner err">Lỗi thoại: ${esc(v.dialogueIssues.join('; '))}</div>` : ''}
             <div class="video-actions">
-              <button type="button" class="btn btn-secondary btn-sm" data-open-video="${esc(v.slug)}">▶ Xem &amp; Soát</button>
-              <button type="button" class="btn btn-ghost btn-sm" data-copy-text="${esc(v.captionText || v.caption)}" data-copy-label="caption">📋 Caption</button>
-              <button type="button" class="btn btn-primary btn-sm" data-schedule-video="${esc(v.slug)}">📅 Lên lịch (/dang-video)</button>
+              <button type="button" class="btn btn-secondary btn-xs" data-open-video="${esc(v.slug)}">Xem &amp; Soát</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(v.captionText || v.caption)}" data-copy-label="caption">Caption</button>
+              <button type="button" class="btn btn-primary btn-xs" data-schedule-video="${esc(v.slug)}">Lên lịch</button>
             </div>
           </div>
         </article>
@@ -1629,9 +2203,9 @@
       <div class="video-modal-grid">
         <div>
           <div class="segmented" style="margin-bottom:8px" id="vm-media-tabs">
-            <button type="button" class="seg-btn active" data-vm-view="video">🎬 Video</button>
-            ${v.checkUrl ? '<button type="button" class="seg-btn" data-vm-view="check">🔍 check.jpg</button>' : ''}
-            ${v.thumbnailUrl ? '<button type="button" class="seg-btn" data-vm-view="thumb">🖼️ Ảnh bìa</button>' : ''}
+            <button type="button" class="seg-btn active" data-vm-view="video">Video</button>
+            ${v.checkUrl ? '<button type="button" class="seg-btn" data-vm-view="check">check.jpg</button>' : ''}
+            ${v.thumbnailUrl ? '<button type="button" class="seg-btn" data-vm-view="thumb">Ảnh bìa</button>' : ''}
           </div>
           <div id="vm-view-video">
             ${v.videoUrl
@@ -1663,15 +2237,15 @@
             <div class="caption-box">${esc(fullCaption || '(Trống)')}</div>
             ${tags.length ? `<div class="tags-wrap">${tags.map((t) => `<span class="tag-chip">${esc(t)}</span>`).join('')}</div>` : ''}
             <div class="action-row">
-              <button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(fullCaption)}" data-copy-label="caption">📋 Copy Caption</button>
-              ${tags.length ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(tags.join(' '))}" data-copy-label="hashtag">📋 Copy Hashtags</button>` : ''}
+              <button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(fullCaption)}" data-copy-label="caption">Copy Caption</button>
+              ${tags.length ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(tags.join(' '))}" data-copy-label="hashtag">Copy Hashtags</button>` : ''}
             </div>
           </div>
 
           <form id="modal-schedule-video-form" class="detail-section" data-slug="${esc(v.slug)}" data-channel="${esc(chId)}">
-            <div class="detail-section-title">Lên lịch đăng qua Skill <code>/dang-video</code></div>
+            <div class="detail-section-title">Lên lịch đăng qua <code>/dang-video</code></div>
             <input id="msv-at" class="input" type="text" placeholder='Giờ cụ thể tuỳ chọn (vd: 2026-12-06 19:30) — để trống để tự xếp slot kế tiếp' />
-            <button type="submit" class="btn btn-primary btn-sm">📅 Lên lịch bài này (/dang-video)</button>
+            <button type="submit" class="btn btn-primary btn-sm">Lên lịch bài này</button>
           </form>
         </div>
       </div>
@@ -1741,14 +2315,14 @@
       $('#skill-selected-desc').textContent = skill.description || '';
       const linkBadge = $('#skill-link-badge');
       linkBadge.className = `badge ${skill.claudeLinked ? 'badge-green' : 'badge-amber'}`;
-      linkBadge.textContent = skill.claudeLinked ? '✔ .claude/skills linked' : 'ℹ .agents/skills';
+      linkBadge.textContent = skill.claudeLinked ? 'linked' : 'agents';
 
       $('#skill-selected-meta').innerHTML = `
-        <span>📄 <code>${esc(skill.filePath)}</code></span>
-        <span>🕒 Cập nhật: ${esc(formatDateTime(skill.updatedAt))}</span>
-        <span>📏 ${formatNumber(skill.size)} bytes</span>
+        <span><code>${esc(skill.filePath)}</code></span>
+        <span>Cập nhật: ${esc(formatDateTime(skill.updatedAt))}</span>
+        <span>${formatNumber(skill.size)} bytes</span>
       `;
-      $('#skill-run-btn').textContent = `▶ Chạy /${skill.name}`;
+      $('#skill-run-btn').textContent = `Chạy /${skill.name}`;
       $('#skill-run-args').value = '';
 
       // Presets
@@ -1881,16 +2455,64 @@
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
 
+    // Global product search bar
+    const globalSearchInput = $('#global-product-search');
+    const globalSearchClear = $('#global-search-clear');
+    const globalSearchWrap = $('#global-search-wrap');
+    if (globalSearchInput) {
+      globalSearchInput.addEventListener('focus', () => {
+        openGlobalSearchDropdown();
+      });
+      globalSearchInput.addEventListener('blur', () => {
+        syncGlobalSearchChrome();
+      });
+      globalSearchInput.addEventListener('input', (e) => {
+        setGlobalSearch(e.target.value, {openDropdown: true, syncCurrentTab: true});
+      });
+      globalSearchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (!app.globalSearchOpen) openGlobalSearchDropdown();
+          moveGlobalSearchHighlight(1);
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (!app.globalSearchOpen) openGlobalSearchDropdown();
+          moveGlobalSearchHighlight(-1);
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const items = $$('#global-search-dropdown .gs-item');
+          const active = app.globalSearchActiveIdx >= 0 ? items[app.globalSearchActiveIdx] : items[0];
+          if (active) {
+            activateGlobalSearchItem(active);
+          } else if (app.globalSearch.trim()) {
+            jumpToProductCard(null, app.globalSearch.trim());
+          }
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          if (app.globalSearchOpen) {
+            closeGlobalSearchDropdown();
+          } else if (app.globalSearch) {
+            clearGlobalSearch();
+          }
+          globalSearchInput.blur();
+        }
+      });
+    }
+    globalSearchClear?.addEventListener('click', () => {
+      clearGlobalSearch({focus: true});
+    });
+    document.addEventListener('mousedown', (e) => {
+      if (app.globalSearchOpen && globalSearchWrap && !globalSearchWrap.contains(e.target)) {
+        closeGlobalSearchDropdown();
+      }
+    });
+
     // Header actions
     $('#refresh-btn').addEventListener('click', async () => {
       await refreshState({keepSkillEditor: true});
       toast('Đã làm mới dữ liệu từ ổ đĩa', 'ok');
     });
     $('#jobs-status-btn').addEventListener('click', () => openConsole(!app.consoleExpanded));
-    $('#tg-worker-pill')?.addEventListener('click', () => {
-      switchTab('overview');
-      $('#telegram-queue-card')?.scrollIntoView({behavior: 'smooth', block: 'center'});
-    });
     $('#goto-schedule-btn').addEventListener('click', () => switchTab('schedule'));
 
     // Quick actions on Overview
@@ -2064,7 +2686,31 @@
     $('#modal-close').addEventListener('click', closeModal);
     $('#modal-overlay').addEventListener('click', closeModal);
     document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const input = $('#global-product-search');
+        if (input) {
+          input.focus();
+          input.select();
+          openGlobalSearchDropdown();
+        }
+        return;
+      }
+      if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const tag = (document.activeElement?.tagName || '').toLowerCase();
+        if (!['input', 'textarea', 'select'].includes(tag) && !document.activeElement?.isContentEditable) {
+          e.preventDefault();
+          const input = $('#global-product-search');
+          if (input) {
+            input.focus();
+            input.select();
+            openGlobalSearchDropdown();
+          }
+          return;
+        }
+      }
       if (e.key === 'Escape') {
+        closeGlobalSearchDropdown();
         closeDrawer();
         closeModal();
       }
@@ -2165,6 +2811,66 @@
       if (Date.now() - app.dragJustEndedAt < 250 && e.target.closest('#panel-schedule')) {
         return;
       }
+      const gotoTabEl = e.target.closest('[data-goto-tab]');
+      if (gotoTabEl) {
+        switchTab(gotoTabEl.dataset.gotoTab);
+        return;
+      }
+
+      const clearGlobalBtn = e.target.closest('[data-clear-global-search]');
+      if (clearGlobalBtn) {
+        clearGlobalSearch();
+        return;
+      }
+
+      const gsOpenTabBtn = e.target.closest('[data-gs-open-tab]');
+      if (gsOpenTabBtn) {
+        const targetTab = gsOpenTabBtn.dataset.gsOpenTab;
+        const q = app.globalSearch.trim();
+        closeGlobalSearchDropdown();
+        if (targetTab === 'products') {
+          app.productFilter = 'all';
+          $$('#product-status-filters .filter-pill').forEach((b) => b.classList.toggle('active', b.dataset.filter === 'all'));
+          app.productSearch = q;
+          const ps = $('#product-search');
+          if (ps) ps.value = q;
+          switchTab('products');
+          renderProducts();
+        } else if (targetTab === 'videos') {
+          app.videoFilter = 'all';
+          $$('#video-status-filters .filter-pill').forEach((b) => b.classList.toggle('active', b.dataset.filter === 'all'));
+          app.videoSearch = q;
+          const vs = $('#video-search');
+          if (vs) vs.value = q;
+          switchTab('videos');
+          renderVideos();
+        } else {
+          switchTab(targetTab);
+        }
+        return;
+      }
+
+      const gsAddLinkBtn = e.target.closest('[data-gs-add-link]');
+      if (gsAddLinkBtn) {
+        closeGlobalSearchDropdown();
+        switchTab('products');
+        $('#add-link-input')?.focus();
+        return;
+      }
+
+      // Close dropdown when clicking action buttons inside a search item (create video / research / quick cart / open TikTok)
+      if (app.globalSearchOpen && e.target.closest('.gs-actions button')) {
+        if (!e.target.closest('[data-copy-text]')) {
+          closeGlobalSearchDropdown();
+        }
+      }
+
+      const gsItem = e.target.closest('.gs-item');
+      if (gsItem && !e.target.closest('.gs-actions button, .gs-actions a')) {
+        activateGlobalSearchItem(gsItem);
+        return;
+      }
+
       const copyOpenBtn = e.target.closest('[data-copy-and-open-url]');
       if (copyOpenBtn) {
         e.stopPropagation();
@@ -2185,8 +2891,10 @@
       const copyCartBatchBtn = e.target.closest('#btn-copy-cart-batch, [data-copy-cart-channel]');
       if (copyCartBatchBtn) {
         const chFilter = copyCartBatchBtn.dataset.copyCartChannel || '';
+        const q = app.globalSearch.trim();
         const items = [...(app.state?.scheduleGrid?.needsCart ?? [])]
           .filter((it) => !chFilter || it.channel === chFilter)
+          .filter((it) => !q || matchesSearch([it.productName, it.productFullName, it.title, it.productId, it.videoSlug, it.slot], q))
           .sort((a, b) => String(b.slot ?? '').localeCompare(String(a.slot ?? '')));
         if (!items.length) {
           toast('Không có bài nào chưa gắn giỏ để copy', 'info');
@@ -2200,6 +2908,13 @@
       if (toggleCartHelperBtn) {
         app.cartHelperCollapsed = !app.cartHelperCollapsed;
         renderScheduleCartHelper(activeChannelGrid()?.channel);
+        return;
+      }
+
+      const expandOverviewCartBtn = e.target.closest('[data-expand-overview-cart]');
+      if (expandOverviewCartBtn) {
+        app.overviewCartShowAll = expandOverviewCartBtn.dataset.expandOverviewCart === '1';
+        renderOverview();
         return;
       }
 
@@ -2395,29 +3110,14 @@
   }
 
   // ---------------------------------------------------------------------------
-  // Live Vietnam Clock & Job Elapsed Timer
+  // Active Job Elapsed Timer
   // ---------------------------------------------------------------------------
 
-  function startClocks() {
+  function startJobTimer() {
     const tick = () => {
-      const now = new Date();
-      try {
-        const fmt = new Intl.DateTimeFormat('vi-VN', {
-          timeZone: 'Asia/Ho_Chi_Minh',
-          weekday: 'short',
-          day: '2-digit',
-          month: '2-digit',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-          hourCycle: 'h23',
-        }).format(now);
-        $('#vn-clock').textContent = `🇻🇳 ${fmt}`;
-      } catch {
-        $('#vn-clock').textContent = now.toLocaleTimeString('vi-VN');
-      }
       if (app.activeJobMeta?.status === 'running') {
-        $('#console-timer').textContent = formatDuration(app.activeJobMeta.startedAt, null);
+        const el = $('#console-timer');
+        if (el) el.textContent = formatDuration(app.activeJobMeta.startedAt, null);
       }
     };
     tick();
@@ -2429,6 +3129,6 @@
   // ---------------------------------------------------------------------------
 
   bindEvents();
-  startClocks();
+  startJobTimer();
   refreshState({keepSkillEditor: false});
 })();
