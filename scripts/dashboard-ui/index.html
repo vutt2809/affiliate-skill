@@ -135,10 +135,14 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <h2 class="card-title">🛒 Cần gắn giỏ hàng TikTok</h2>
-              <p class="card-desc">API TikTok chưa hỗ trợ gắn giỏ tự động — mở bài trong app TikTok, gắn link sản phẩm rồi đánh dấu hoàn tất qua skill <code>/dang-video</code>.</p>
+              <h2 class="card-title">🛒 Gắn giỏ hàng TikTok nhanh</h2>
+              <p class="card-desc">Bấm <strong>🚀 Copy link + Mở TikTok</strong> (hoặc copy <strong># ID SP</strong> dán vào ô tìm sản phẩm TikTok), gắn xong bấm <strong>✅ Đã gắn giỏ</strong> cập nhật ngay (~1 giây).</p>
             </div>
-            <span class="count-chip" id="needs-cart-count">0 bài</span>
+            <div class="toolbar-group">
+              <span class="count-chip" id="needs-cart-count">0 bài</span>
+              <button type="button" class="btn btn-secondary btn-xs" id="btn-copy-cart-batch" title="Copy toàn bộ danh sách bài chưa gắn giỏ (giờ, tên SP, ID, link SP, link TikTok) để gửi sang điện thoại">📋 Copy gửi ĐT</button>
+              <button type="button" class="btn btn-ghost btn-xs" data-quick-sync="1" title="Đồng bộ ngay bài mới đăng từ Zernio (~1s)">🔄 Đồng bộ nhanh</button>
+            </div>
           </div>
           <div id="needs-cart-list"></div>
         </div>
@@ -165,7 +169,7 @@
               <button type="button" class="seg-btn" data-drag-mode="agent" title="Kéo thả gọi đầy đủ AI Agent chạy skill /dang-video">🤖 Qua AI</button>
             </div>
             <button type="button" class="btn btn-primary btn-sm" id="btn-sched-auto">⚡ Lên lịch tự động (/dang-video)</button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-sched-status">🔄 Đồng bộ Zernio (/dang-video)</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-sched-status">🔄 Đồng bộ Zernio</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-sched-reschedule">📐 Dời lịch theo cấu hình</button>
           </div>
         </div>
@@ -181,6 +185,8 @@
         </div>
 
         <div class="ready-tray hidden" id="schedule-ready-tray"></div>
+
+        <div class="card cart-helper-card hidden" id="schedule-cart-helper"></div>
 
         <div class="card schedule-card">
           <div class="schedule-scroll" id="schedule-grid-container"></div>

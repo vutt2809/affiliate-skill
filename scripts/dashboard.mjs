@@ -6,7 +6,7 @@
 // Everything stays fresh from disk and every operational action executes a Skill in `.agents/skills/`.
 import {execFile} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
-import {createReadStream, existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
+import {createReadStream, existsSync, readdirSync, readFileSync, rmSync, statSync} from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -26,7 +26,7 @@ import {
   saveSkill,
   wallClockInTz,
 } from './lib/skill-runner.mjs';
-import {parseArgs, readEnvVar, readJson, ROOT} from './lib/util.mjs';
+import {parseArgs, readEnvVar, readJson, ROOT, withFileLockSync, writeJson} from './lib/util.mjs';
 
 const UI_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'dashboard-ui');
 const MAX_JSON_BODY = 2 * 1024 * 1024; // 2 MB
@@ -739,6 +739,63 @@ export function createDashboardServer(options = {}) {
         return sendJson(res, 200, state);
       }
 
+      const recordSyntheticJob = ({id, skill, args, command, displayCommand, exitCode, startedAt, endedAt, output}) => {
+        const logLines = [
+          {ts: startedAt, stream: 'stdout', kind: 'system', text: `▶ [/${skill}] ${args}`},
+          ...String(output ?? '').split(/\r?\n/).filter(Boolean).map((text) => ({
+            ts: endedAt,
+            stream: exitCode === 0 ? 'stdout' : 'stderr',
+            kind: exitCode === 0 ? 'assistant' : 'error',
+            text,
+          })),
+        ];
+        jobManager.jobs.set(id, {
+          id,
+          skill,
+          args,
+          command,
+          displayCommand,
+          status: exitCode === 0 ? 'done' : 'error',
+          exitCode,
+          pid: null,
+          startedAt,
+          endedAt,
+          logs: logLines,
+        });
+        jobManager.order.unshift(id);
+        if (typeof jobManager._trimOldJobs === 'function') jobManager._trimOldJobs();
+        if (typeof jobManager._persist === 'function') jobManager._persist();
+      };
+
+      const pushVpsSnapshotAsync = () => {
+        if (options.runPublishScript) return;
+        (async () => {
+          try {
+            const envFile = path.join(rootDir, '.env');
+            const vpsUrl = stripQuotes(env.VPS_BOT_URL ?? readEnvVar(envFile, 'VPS_BOT_URL') ?? '');
+            const secret = stripQuotes(env.WORKER_SHARED_SECRET ?? readEnvVar(envFile, 'WORKER_SHARED_SECRET') ?? '');
+            if (!vpsUrl || !secret || !/^https?:\/\//i.test(vpsUrl)) return;
+            const {buildSnapshotPayload} = await import('./worker.mjs');
+            const snap = await buildSnapshotPayload({rootDir, env, syncZernio: false});
+            await fetch(`${vpsUrl.replace(/\/+$/, '')}/api/worker/snapshot`, {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json', Authorization: `Bearer ${secret}`},
+              body: JSON.stringify({
+                workerId: 'dashboard-ui',
+                schedule: snap.schedule,
+                products: snap.productsSummary,
+                credits: snap.flowSummary,
+                cart: {needsCart: snap.schedule?.needsCart ?? [], generatedAt: snap.generatedAt},
+                summary: {products: snap.productsSummary, flow: snap.flowSummary, generatedAt: snap.generatedAt},
+              }),
+              signal: AbortSignal.timeout(5_000),
+            });
+          } catch {
+            // Non-fatal
+          }
+        })();
+      };
+
       // 3b. Schedule Drag-and-Drop move / swap / direct-slot schedule (runs publish.mjs per /dang-video skill)
       if (method === 'POST' && rawPath === '/api/schedule/move') {
         const body = await readJsonBody(req);
@@ -831,33 +888,7 @@ export function createDashboardServer(options = {}) {
         }
 
         // Best-effort async snapshot push to VPS Telegram Bot so `/schedule` stays in sync
-        if (!options.runPublishScript) {
-          (async () => {
-            try {
-              const envFile = path.join(rootDir, '.env');
-              const vpsUrl = stripQuotes(env.VPS_BOT_URL ?? readEnvVar(envFile, 'VPS_BOT_URL') ?? '');
-              const secret = stripQuotes(env.WORKER_SHARED_SECRET ?? readEnvVar(envFile, 'WORKER_SHARED_SECRET') ?? '');
-              if (!vpsUrl || !secret || !/^https?:\/\//i.test(vpsUrl)) return;
-              const {buildSnapshotPayload} = await import('./worker.mjs');
-              const snap = await buildSnapshotPayload({rootDir, env, syncZernio: false});
-              await fetch(`${vpsUrl.replace(/\/+$/, '')}/api/worker/snapshot`, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json', Authorization: `Bearer ${secret}`},
-                body: JSON.stringify({
-                  workerId: 'dashboard-ui',
-                  schedule: snap.schedule,
-                  products: snap.productsSummary,
-                  credits: snap.flowSummary,
-                  cart: {needsCart: snap.schedule?.needsCart ?? [], generatedAt: snap.generatedAt},
-                  summary: {products: snap.productsSummary, flow: snap.flowSummary, generatedAt: snap.generatedAt},
-                }),
-                signal: AbortSignal.timeout(5_000),
-              });
-            } catch {
-              // Non-fatal
-            }
-          })();
-        }
+        pushVpsSnapshotAsync();
 
         return sendJson(res, 200, {
           ok: true,
@@ -869,6 +900,126 @@ export function createDashboardServer(options = {}) {
           message: combinedOut.split(/\r?\n/).filter(Boolean).at(-1) || `Đã ${summaryLabel}`,
           output: combinedOut,
           jobId,
+        });
+      }
+
+      // 3c. Instant cart attach / undo: POST /api/schedule/cart
+      if (method === 'POST' && rawPath === '/api/schedule/cart') {
+        const body = await readJsonBody(req);
+        const slug = String(body.slug ?? '').trim();
+        const channel = String(body.channel ?? '').trim();
+        const undo = Boolean(body.undo);
+        if (!slug || !channel) {
+          return sendJson(res, 400, {ok: false, error: 'Thiếu slug video hoặc channel'});
+        }
+        const scriptArgs = ['cart', slug, '--channel', channel, ...(undo ? ['--undo'] : [])];
+        const startedAt = new Date().toISOString();
+        const execResult = await runPublishScript(scriptArgs, {rootDir, env});
+        const endedAt = new Date().toISOString();
+        const combinedOut = [execResult.stdout, execResult.stderr].filter(Boolean).join('\n').trim();
+        const jobId = `cart-${Date.now().toString(36)}-${randomUUID().slice(0, 5)}`;
+        recordSyntheticJob({
+          id: jobId,
+          skill: 'dang-video',
+          args: `${undo ? 'bỏ đánh dấu' : 'đánh dấu'} gắn giỏ hàng ${slug} (${channel})`,
+          command: `node scripts/publish.mjs ${scriptArgs.join(' ')}`,
+          displayCommand: `[Gắn giỏ] publish.mjs ${scriptArgs.join(' ')}`,
+          exitCode: execResult.exitCode,
+          startedAt,
+          endedAt,
+          output: combinedOut,
+        });
+        if (execResult.exitCode !== 0) {
+          const errLine = combinedOut.split(/\r?\n/).filter(Boolean).at(-1) || 'Không cập nhật được trạng thái gắn giỏ hàng';
+          return sendJson(res, 400, {ok: false, error: errLine.replace(/^✖\s*/, ''), output: combinedOut, jobId});
+        }
+        pushVpsSnapshotAsync();
+        return sendJson(res, 200, {
+          ok: true,
+          slug,
+          channel,
+          cartAttached: !undo,
+          message: combinedOut.split(/\r?\n/).filter(Boolean).at(-1) || (undo ? 'Đã bỏ đánh dấu gắn giỏ' : 'Đã đánh dấu gắn giỏ hàng'),
+          output: combinedOut,
+          jobId,
+        });
+      }
+
+      // 3d. Instant Zernio status sync: POST /api/schedule/sync
+      if (method === 'POST' && rawPath === '/api/schedule/sync') {
+        const body = await readJsonBody(req);
+        const channel = String(body.channel ?? '').trim();
+        const scriptArgs = ['status', ...(channel ? ['--channel', channel] : [])];
+        const startedAt = new Date().toISOString();
+        const execResult = await runPublishScript(scriptArgs, {rootDir, env});
+        const endedAt = new Date().toISOString();
+        const combinedOut = [execResult.stdout, execResult.stderr].filter(Boolean).join('\n').trim();
+        const jobId = `sync-${Date.now().toString(36)}-${randomUUID().slice(0, 5)}`;
+        recordSyntheticJob({
+          id: jobId,
+          skill: 'dang-video',
+          args: `đồng bộ trạng thái từ Zernio${channel ? ` (${channel})` : ''}`,
+          command: `node scripts/publish.mjs ${scriptArgs.join(' ')}`,
+          displayCommand: `[Đồng bộ] publish.mjs ${scriptArgs.join(' ')}`,
+          exitCode: execResult.exitCode,
+          startedAt,
+          endedAt,
+          output: combinedOut,
+        });
+        if (execResult.exitCode !== 0) {
+          const errLine = combinedOut.split(/\r?\n/).filter(Boolean).at(-1) || 'Đồng bộ Zernio thất bại';
+          return sendJson(res, 400, {ok: false, error: errLine.replace(/^✖\s*/, ''), output: combinedOut, jobId});
+        }
+        pushVpsSnapshotAsync();
+        const firstLine = combinedOut.split(/\r?\n/).find((l) => /Đồng bộ|khớp hoàn toàn/.test(l)) || 'Đã đồng bộ trạng thái từ Zernio';
+        return sendJson(res, 200, {ok: true, message: firstLine, output: combinedOut, jobId});
+      }
+
+      // 4a. Delete product: DELETE /api/products/:slug
+      const deleteProdMatch = rawPath.match(/^\/api\/products\/([^/]+)$/);
+      if (method === 'DELETE' && deleteProdMatch) {
+        let slug;
+        try {
+          slug = decodeURIComponent(deleteProdMatch[1]).trim();
+        } catch {
+          return sendJson(res, 400, {ok: false, error: 'Slug sản phẩm không hợp lệ'});
+        }
+        if (!slug || !/^[a-z0-9][a-z0-9._-]{0,120}$/i.test(slug) || slug.includes('..')) {
+          return sendJson(res, 400, {ok: false, error: 'Slug sản phẩm không hợp lệ'});
+        }
+        const indexPath = path.join(rootDir, 'products.json');
+        const productsBase = path.resolve(rootDir, 'products');
+        const prodDir = path.resolve(productsBase, slug);
+        if (!prodDir.startsWith(productsBase + path.sep)) {
+          return sendJson(res, 400, {ok: false, error: 'Đường dẫn sản phẩm không hợp lệ'});
+        }
+        let existedInIndex = false;
+        let deletedTitle = slug;
+        withFileLockSync('products-index', () => {
+          const index = readJson(indexPath, {products: {}});
+          if (index?.products && Object.prototype.hasOwnProperty.call(index.products, slug)) {
+            existedInIndex = true;
+            deletedTitle = index.products[slug]?.shortName || index.products[slug]?.title || slug;
+            delete index.products[slug];
+            writeJson(indexPath, index);
+          }
+        }, {dir: path.join(rootDir, '.cache')});
+
+        let deletedDir = false;
+        if (existsSync(prodDir)) {
+          rmSync(prodDir, {recursive: true, force: true});
+          deletedDir = true;
+        }
+        if (!existedInIndex && !deletedDir) {
+          return sendJson(res, 404, {ok: false, error: `Không tìm thấy sản phẩm "${slug}"`});
+        }
+        pushVpsSnapshotAsync();
+        return sendJson(res, 200, {
+          ok: true,
+          slug,
+          title: deletedTitle,
+          deletedDir,
+          message: `Đã xoá sản phẩm "${deletedTitle}"`,
         });
       }
 

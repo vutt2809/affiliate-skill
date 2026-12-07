@@ -613,32 +613,98 @@
     // Telegram Worker & Queue card
     renderTelegramCard();
 
-    // Needs Cart list
-    const needsCart = app.state.scheduleGrid.needsCart ?? [];
+    // Needs Cart list (sorted newest first so today's freshly published posts are right on top)
+    const needsCart = [...(app.state.scheduleGrid.needsCart ?? [])].sort((a, b) => String(b.slot ?? '').localeCompare(String(a.slot ?? '')));
     $('#needs-cart-count').textContent = `${needsCart.length} bài`;
+    const batchBtn = $('#btn-copy-cart-batch');
+    if (batchBtn) batchBtn.disabled = needsCart.length === 0;
     const cartEl = $('#needs-cart-list');
-    if (!needsCart.length) {
-      cartEl.innerHTML = '<div class="empty-box">Tuyệt vời! Không có bài TikTok nào đang chờ gắn giỏ hàng.</div>';
-    } else {
-      cartEl.innerHTML = `<div class="cart-list">${needsCart.map((item, idx) => `
+    cartEl.innerHTML = renderCartRowsHtml(needsCart, {emptyText: 'Tuyệt vời! Không có bài TikTok nào đang chờ gắn giỏ hàng.'});
+  }
+
+  function buildCartBatchText(items) {
+    if (!items.length) return '';
+    const lines = [`🛒 DANH SÁCH BÀI CHƯA GẮN GIỎ (${items.length} bài)`, ''];
+    items.forEach((item, i) => {
+      lines.push(`${i + 1}. [${item.slot}] ${item.productFullName || item.productName}`);
+      if (item.productId) lines.push(`   • ID SP: ${item.productId}`);
+      if (item.productLink) lines.push(`   • Link SP: ${item.productLink}`);
+      if (item.tiktokUrl) lines.push(`   • Bài TikTok: ${item.tiktokUrl}`);
+      else lines.push(`   • Video: ${item.title} (${item.draft ? 'trong hộp nháp' : 'chưa có URL'})`);
+      lines.push('');
+    });
+    return lines.join('\n').trim();
+  }
+
+  function renderCartRowsHtml(items, {emptyText = 'Không có bài nào chờ gắn giỏ.', maxItems = null} = {}) {
+    if (!items.length) return `<div class="empty-box">${esc(emptyText)}</div>`;
+    const visible = maxItems ? items.slice(0, maxItems) : items;
+    return `<div class="cart-list">${visible.map((item) => {
+      const link = item.productLink || '';
+      const prodName = item.productFullName || item.productName || item.title;
+      const thumb = item.productRefImage
+        ? `<img class="cart-row-thumb" src="${esc(item.productRefImage)}" alt="${esc(item.productName)}" loading="lazy" />`
+        : '<div class="cart-row-thumb cart-row-thumb-ph">🛍️</div>';
+      return `
         <div class="cart-row">
+          ${thumb}
           <div class="cart-row-main">
             <div class="cart-row-title">${esc(item.productName)} — <span class="muted">${esc(item.title)}</span></div>
             <div class="cart-row-meta">
               <span>🕒 ${esc(item.slot)}</span>
               <span>📺 ${esc(item.channel)}</span>
+              ${item.productId ? `<code title="Product ID để tìm nhanh trong TikTok Shop">#${esc(item.productId)}</code>` : ''}
               ${item.draft ? '<span class="badge badge-amber">📥 Nháp TikTok</span>' : '<span class="badge badge-green">✅ Công khai</span>'}
             </div>
           </div>
           <div class="cart-row-actions">
-            ${item.tiktokUrl ? `<a class="btn btn-secondary btn-xs" href="${esc(item.tiktokUrl)}" target="_blank" rel="noopener">🔗 Mở TikTok</a>` : ''}
-            ${item.productLink ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(item.productLink)}" data-copy-label="link sản phẩm">📋 Copy link SP</button>` : ''}
+            ${item.tiktokUrl && link ? `<button type="button" class="btn btn-primary btn-xs" data-copy-and-open-url="${esc(item.tiktokUrl)}" data-copy-and-open-text="${esc(link)}" title="Copy link sản phẩm vào clipboard và mở thẳng bài TikTok trong tab mới">🚀 Copy link + Mở TikTok</button>` : (item.tiktokUrl ? `<a class="btn btn-primary btn-xs" href="${esc(item.tiktokUrl)}" target="_blank" rel="noopener">🔗 Mở TikTok</a>` : '')}
+            ${link ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(link)}" data-copy-label="link sản phẩm">📋 Link SP</button>` : ''}
+            ${item.productId ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(item.productId)}" data-copy-label="ID sản phẩm" title="Dán mã này vào ô tìm sản phẩm TikTok Shop để ra đúng 1 sản phẩm">🆔 Copy ID</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(prodName)}" data-copy-label="tên sản phẩm">📝 Tên SP</button>
             ${item.caption ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(item.caption)}" data-copy-label="caption">📋 Caption</button>` : ''}
-            <button type="button" class="btn btn-success btn-xs" data-mark-cart="${idx}">✅ Đã gắn giỏ (/dang-video)</button>
+            <button type="button" class="btn btn-success btn-xs" data-quick-cart-slug="${esc(item.videoSlug)}" data-quick-cart-channel="${esc(item.channel)}" title="Đánh dấu đã gắn giỏ hàng ngay lập tức (~0.3s)">✅ Đã gắn giỏ</button>
           </div>
         </div>
-      `).join('')}</div>`;
+      `;
+    }).join('')}</div>`;
+  }
+
+  function renderScheduleCartHelper(ch) {
+    const el = $('#schedule-cart-helper');
+    if (!el) return;
+    const allNeeds = [...(app.state?.scheduleGrid?.needsCart ?? [])]
+      .filter((it) => !ch?.id || it.channel === ch.id)
+      .sort((a, b) => String(b.slot ?? '').localeCompare(String(a.slot ?? '')));
+    if (!allNeeds.length) {
+      el.classList.add('hidden');
+      el.innerHTML = '';
+      return;
     }
+    el.classList.remove('hidden');
+    const collapsed = Boolean(app.cartHelperCollapsed);
+    const showAll = Boolean(app.cartHelperShowAll);
+    const limit = showAll ? null : 5;
+    const hiddenCount = !showAll && allNeeds.length > 5 ? allNeeds.length - 5 : 0;
+    el.innerHTML = `
+      <div class="cart-helper-head">
+        <div class="cart-helper-title-wrap">
+          <span class="cart-helper-title">🛒 Gắn giỏ hàng nhanh</span>
+          <span class="badge badge-amber">${allNeeds.length} bài chưa gắn</span>
+          <span class="muted-xs">Bấm <strong>🚀 Copy link + Mở TikTok</strong> (hoặc copy <strong>🆔 ID</strong>) → gắn xong bấm <strong>✅ Đã gắn giỏ</strong></span>
+        </div>
+        <div class="toolbar-group">
+          <button type="button" class="btn btn-secondary btn-xs" data-copy-cart-channel="${esc(ch?.id || '')}" title="Copy toàn bộ danh sách bài chưa gắn giỏ (giờ, tên SP, ID, link SP, link TikTok) để gửi sang điện thoại">📋 Copy gửi ĐT (${allNeeds.length})</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-toggle-cart-helper="1">${collapsed ? '▼ Mở rộng' : '▲ Thu gọn'}</button>
+        </div>
+      </div>
+      ${collapsed ? '' : `
+        <div class="cart-helper-body">
+          ${renderCartRowsHtml(allNeeds, {maxItems: limit})}
+          ${hiddenCount > 0 ? `<div class="cart-helper-more"><button type="button" class="btn btn-ghost btn-xs" data-expand-cart-all="1">Xem thêm ${hiddenCount} bài chưa gắn giỏ…</button></div>` : (allNeeds.length > 5 ? `<div class="cart-helper-more"><button type="button" class="btn btn-ghost btn-xs" data-expand-cart-all="0">Thu gọn còn 5 bài mới nhất</button></div>` : '')}
+        </div>
+      `}
+    `;
   }
 
   function renderTelegramCard() {
@@ -806,6 +872,7 @@
     if (!grid) {
       metaEl.innerHTML = '';
       renderScheduleReadyTray({id: ''});
+      renderScheduleCartHelper({id: ''});
       container.innerHTML = '<div class="empty-box" style="margin:16px">Chưa có kênh nào trong <code>channels.config.mjs</code>.</div>';
       return;
     }
@@ -818,6 +885,7 @@
     `;
 
     renderScheduleReadyTray(ch);
+    renderScheduleCartHelper(ch);
 
     const thead = `
       <thead>
@@ -873,7 +941,10 @@
               <button type="button" class="slot-cell-btn st-${esc(cell.state)} ${extraCls}" data-open-slot="${esc(cell.slot)}" data-channel="${esc(ch.id)}" ${dragAttrs} ${dropAttrs}>
                 <span class="slot-cell-top">
                   <span>${canDrag ? '<span class="drag-grip" aria-hidden="true">⋮⋮</span>' : ''}${esc(stLabel)}</span>
-                  <span>${esc(badges.join(' '))}</span>
+                  <span class="slot-cell-top-right">
+                    <span>${esc(badges.join(' '))}</span>
+                    ${cell.productLink ? `<span class="slot-copy-mini" role="button" tabindex="0" data-copy-text="${esc(cell.productLink)}" data-copy-label="link sản phẩm" title="Copy nhanh link sản phẩm">📋</span>` : ''}
+                  </span>
                 </span>
                 <span class="slot-cell-title">${esc(title)}</span>
               </button>
@@ -1087,9 +1158,11 @@
           <div><strong>Tiêu đề video:</strong> ${esc(cell.title || '—')}</div>
           <div><strong>Sản phẩm:</strong> ${esc(cell.productFullName || cell.productName || '—')}</div>
           <div class="action-row" style="margin-top:4px">
-            ${cell.tiktokUrl ? `<a class="btn btn-secondary btn-xs" href="${esc(cell.tiktokUrl)}" target="_blank" rel="noopener">🔗 Mở bài TikTok</a>` : ''}
-            ${cell.productLink ? `<a class="btn btn-secondary btn-xs" href="${esc(cell.productLink)}" target="_blank" rel="noopener">🛍️ Mở link Shop</a>` : ''}
+            ${cell.tiktokUrl && cell.productLink ? `<button type="button" class="btn btn-primary btn-xs" data-copy-and-open-url="${esc(cell.tiktokUrl)}" data-copy-and-open-text="${esc(cell.productLink)}">🚀 Copy link + Mở TikTok</button>` : (cell.tiktokUrl ? `<a class="btn btn-secondary btn-xs" href="${esc(cell.tiktokUrl)}" target="_blank" rel="noopener">🔗 Mở bài TikTok</a>` : '')}
             ${cell.productLink ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(cell.productLink)}" data-copy-label="link sản phẩm">📋 Copy link SP</button>` : ''}
+            ${cell.productId ? `<button type="button" class="btn btn-secondary btn-xs" data-copy-text="${esc(cell.productId)}" data-copy-label="ID sản phẩm">🆔 Copy ID SP</button>` : ''}
+            ${cell.productFullName || cell.productName ? `<button type="button" class="btn btn-ghost btn-xs" data-copy-text="${esc(cell.productFullName || cell.productName)}" data-copy-label="tên sản phẩm">📝 Copy tên SP</button>` : ''}
+            ${cell.productLink ? `<a class="btn btn-ghost btn-xs" href="${esc(cell.productLink)}" target="_blank" rel="noopener">🛍️ Mở Shop</a>` : ''}
           </div>
         </div>
       `);
@@ -1131,9 +1204,9 @@
       actionButtons.push(`<button type="button" class="btn btn-secondary" data-drawer-skill="dang-video" data-drawer-args="lên lịch tự động các video sẵn sàng vào slot trống của kênh ${esc(chId)}">⚡ Lên lịch tự động tất cả slot trống (/dang-video)</button>`);
     }
     if (cell.state === 'published' && !cell.cartAttached) {
-      actionButtons.push(`<button type="button" class="btn btn-success" data-drawer-skill="dang-video" data-drawer-args="đánh dấu đã gắn giỏ hàng (cart ${esc(cell.videoSlug)} --channel ${esc(chId)})">✅ Đánh dấu đã gắn giỏ (/dang-video)</button>`);
+      actionButtons.push(`<button type="button" class="btn btn-success" data-quick-cart-slug="${esc(cell.videoSlug)}" data-quick-cart-channel="${esc(chId)}" data-close-drawer-after="1">✅ Đánh dấu đã gắn giỏ (tức thì)</button>`);
     } else if (cell.state === 'published' && cell.cartAttached) {
-      actionButtons.push(`<button type="button" class="btn btn-ghost btn-sm" data-drawer-skill="dang-video" data-drawer-args="bỏ đánh dấu gắn giỏ hàng (cart ${esc(cell.videoSlug)} --channel ${esc(chId)} --undo)">↩ Bỏ đánh dấu đã gắn giỏ (/dang-video)</button>`);
+      actionButtons.push(`<button type="button" class="btn btn-ghost btn-sm" data-quick-cart-slug="${esc(cell.videoSlug)}" data-quick-cart-channel="${esc(chId)}" data-quick-cart-undo="1" data-close-drawer-after="1">↩ Bỏ đánh dấu đã gắn giỏ</button>`);
     }
     if (cell.state === 'failed') {
       actionButtons.push(`<button type="button" class="btn btn-primary" data-drawer-skill="dang-video" data-drawer-args="đăng lại (retry) bài ${esc(cell.videoSlug)} trên kênh ${esc(chId)}">🔁 Đăng lại bài bị lỗi (/dang-video)</button>`);
@@ -1189,7 +1262,7 @@
     const filtered = all.filter((p) => {
       if (!productMatchesFilter(p, app.productFilter)) return false;
       if (!q) return true;
-      return [p.shortName, p.title, p.slug, p.category, p.statusLabel].join(' ').toLowerCase().includes(q);
+      return [p.shortName, p.title, p.slug, p.productId, p.category, p.statusLabel].join(' ').toLowerCase().includes(q);
     });
 
     const grid = $('#products-grid');
@@ -1249,13 +1322,93 @@
           ${qualityBanner}
 
           <div class="product-actions">
-            <button type="button" class="btn btn-primary btn-sm" data-open-create-video="${esc(p.slug)}">🎬 Tạo video (/lam-video-aff)</button>
+            <button type="button" class="btn btn-primary btn-sm" data-open-create-video="${esc(p.slug)}">🎬 Tạo video</button>
             <button type="button" class="btn btn-secondary btn-sm" data-open-research="${esc(p.slug)}" ${p.hasResearch ? '' : 'title="Chưa có file research.md"'}>📄 research.md</button>
+            ${p.affiliateUrl ? `<button type="button" class="btn btn-secondary btn-sm" data-copy-text="${esc(p.affiliateUrl)}" data-copy-label="link sản phẩm" title="Copy link affiliate TikTok Shop để gắn giỏ hàng">📋 Copy link</button>` : ''}
+            ${p.productId ? `<button type="button" class="btn btn-ghost btn-sm" data-copy-text="${esc(p.productId)}" data-copy-label="ID sản phẩm" title="Copy mã sản phẩm TikTok Shop (#${esc(p.productId)})">🆔 ID</button>` : ''}
             ${p.affiliateUrl ? `<a class="btn btn-ghost btn-sm" href="${esc(p.affiliateUrl)}" target="_blank" rel="noopener">🔗 Shop</a>` : ''}
+            <button type="button" class="btn btn-danger-outline btn-sm product-delete-btn" data-delete-product="${esc(p.slug)}" title="Xoá sản phẩm này khỏi danh sách và ổ đĩa">🗑 Xoá</button>
           </div>
         </article>
       `;
     }).join('');
+  }
+
+  async function quickMarkCart({slug, channel, undo = false, closeDrawerAfter = false, btn = null}) {
+    if (!slug || !channel) return;
+    const origText = btn?.textContent;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Đang lưu…';
+    }
+    try {
+      const data = await api('/api/schedule/cart', {
+        method: 'POST',
+        body: JSON.stringify({slug, channel, undo}),
+      });
+      if (closeDrawerAfter) closeDrawer();
+      toast(data.message || (undo ? 'Đã bỏ đánh dấu gắn giỏ' : '✔ Đã đánh dấu gắn giỏ hàng'), 'ok');
+      await refreshState({keepSkillEditor: true});
+    } catch (err) {
+      toast(`✖ ${err.message}`, 'err');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = origText;
+      }
+    }
+  }
+
+  async function quickSyncSchedule(channel) {
+    toast('⏳ Đang đồng bộ bài đăng mới từ Zernio…', 'info');
+    try {
+      const data = await api('/api/schedule/sync', {
+        method: 'POST',
+        body: JSON.stringify({channel}),
+      });
+      toast(data.message || '✔ Đã đồng bộ xong từ Zernio', 'ok');
+      await refreshState({keepSkillEditor: true});
+    } catch (err) {
+      toast(`✖ Đồng bộ Zernio lỗi: ${err.message}`, 'err');
+    }
+  }
+
+  function openDeleteProductModal(slug) {
+    const p = (app.state?.products ?? []).find((x) => x.slug === slug);
+    const title = p?.shortName || p?.title || slug;
+    const warnVideos = p?.videoCount > 0
+      ? `<div class="quality-banner warn">⚠ Sản phẩm này đang có <strong>${p.videoCount} video</strong> liên quan trong lịch sử (lịch đăng đã lên Zernio sẽ không bị xoá, chỉ xoá hồ sơ sản phẩm trong <code>products.json</code> và thư mục <code>products/${esc(slug)}/</code>).</div>`
+      : '';
+    openModal(`Xoá sản phẩm`, `
+      <div class="detail-section">
+        <div>Bạn có chắc muốn xoá sản phẩm <strong>${esc(title)}</strong>?</div>
+        <div class="muted-xs">Slug: <code>${esc(slug)}</code> · Thao tác này sẽ xoá sản phẩm khỏi <code>products.json</code> và xoá toàn bộ ảnh/<code>research.md</code> trong thư mục <code>products/${esc(slug)}/</code>.</div>
+        ${warnVideos}
+        <div class="action-row" style="justify-content:flex-end;margin-top:8px">
+          <button type="button" class="btn btn-ghost btn-sm" data-close-modal="1">Huỷ</button>
+          <button type="button" class="btn btn-danger btn-sm" id="modal-confirm-delete-product" data-slug="${esc(slug)}">🗑 Xác nhận xoá sản phẩm</button>
+        </div>
+      </div>
+    `);
+  }
+
+  async function executeDeleteProduct(slug, btn = null) {
+    if (!slug) return;
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = '⏳ Đang xoá…';
+    }
+    try {
+      const data = await api(`/api/products/${encodeURIComponent(slug)}`, {method: 'DELETE'});
+      closeModal();
+      toast(data.message || `✔ Đã xoá sản phẩm ${slug}`, 'ok');
+      await refreshState({keepSkillEditor: true});
+    } catch (err) {
+      toast(`✖ Xoá thất bại: ${err.message}`, 'err');
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = '🗑 Xác nhận xoá sản phẩm';
+      }
+    }
   }
 
   async function openResearchModal(slug) {
@@ -1787,7 +1940,7 @@
     });
     $('#btn-sched-status').addEventListener('click', () => {
       const chId = activeChannelGrid()?.channel?.id || 'vukaykhampha';
-      runSkill('dang-video', `cập nhật trạng thái từ Zernio (status) cho kênh ${chId}`);
+      quickSyncSchedule(chId);
     });
     $('#btn-sched-reschedule').addEventListener('click', () => {
       const chId = activeChannelGrid()?.channel?.id || 'vukaykhampha';
@@ -2012,9 +2165,79 @@
       if (Date.now() - app.dragJustEndedAt < 250 && e.target.closest('#panel-schedule')) {
         return;
       }
+      const copyOpenBtn = e.target.closest('[data-copy-and-open-url]');
+      if (copyOpenBtn) {
+        e.stopPropagation();
+        const url = copyOpenBtn.dataset.copyAndOpenUrl;
+        const text = copyOpenBtn.dataset.copyAndOpenText || '';
+        if (text) copyText(text, 'link sản phẩm');
+        if (url) window.open(url, '_blank', 'noopener');
+        return;
+      }
+
       const copyBtn = e.target.closest('[data-copy-text]');
       if (copyBtn) {
+        e.stopPropagation();
         copyText(copyBtn.dataset.copyText, copyBtn.dataset.copyLabel || 'Nội dung');
+        return;
+      }
+
+      const copyCartBatchBtn = e.target.closest('#btn-copy-cart-batch, [data-copy-cart-channel]');
+      if (copyCartBatchBtn) {
+        const chFilter = copyCartBatchBtn.dataset.copyCartChannel || '';
+        const items = [...(app.state?.scheduleGrid?.needsCart ?? [])]
+          .filter((it) => !chFilter || it.channel === chFilter)
+          .sort((a, b) => String(b.slot ?? '').localeCompare(String(a.slot ?? '')));
+        if (!items.length) {
+          toast('Không có bài nào chưa gắn giỏ để copy', 'info');
+          return;
+        }
+        copyText(buildCartBatchText(items), `danh sách ${items.length} bài cần gắn giỏ`);
+        return;
+      }
+
+      const toggleCartHelperBtn = e.target.closest('[data-toggle-cart-helper]');
+      if (toggleCartHelperBtn) {
+        app.cartHelperCollapsed = !app.cartHelperCollapsed;
+        renderScheduleCartHelper(activeChannelGrid()?.channel);
+        return;
+      }
+
+      const expandCartAllBtn = e.target.closest('[data-expand-cart-all]');
+      if (expandCartAllBtn) {
+        app.cartHelperShowAll = expandCartAllBtn.dataset.expandCartAll === '1';
+        renderScheduleCartHelper(activeChannelGrid()?.channel);
+        return;
+      }
+
+      const quickSyncBtn = e.target.closest('[data-quick-sync]');
+      if (quickSyncBtn) {
+        const chId = activeChannelGrid()?.channel?.id || 'vukaykhampha';
+        quickSyncSchedule(chId);
+        return;
+      }
+
+      const quickCartBtn = e.target.closest('[data-quick-cart-slug]');
+      if (quickCartBtn) {
+        quickMarkCart({
+          slug: quickCartBtn.dataset.quickCartSlug,
+          channel: quickCartBtn.dataset.quickCartChannel,
+          undo: quickCartBtn.dataset.quickCartUndo === '1',
+          closeDrawerAfter: quickCartBtn.dataset.closeDrawerAfter === '1',
+          btn: quickCartBtn,
+        });
+        return;
+      }
+
+      const delProdBtn = e.target.closest('[data-delete-product]');
+      if (delProdBtn) {
+        openDeleteProductModal(delProdBtn.dataset.deleteProduct);
+        return;
+      }
+
+      const confirmDelBtn = e.target.closest('#modal-confirm-delete-product');
+      if (confirmDelBtn) {
+        executeDeleteProduct(confirmDelBtn.dataset.slug, confirmDelBtn);
         return;
       }
 

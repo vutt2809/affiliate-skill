@@ -3,7 +3,7 @@
 import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import rules from '../../rules.config.mjs';
-import {P, readJson, writeJson} from './util.mjs';
+import {P, readJson, withFileLockSync, writeJson} from './util.mjs';
 
 export const STATUS = {
   new: 'mới nhập',
@@ -17,19 +17,23 @@ export const STATUS = {
 
 export const readIndex = () => readJson(P.productsIndex, {products: {}});
 
-/** Re-reads before writing so parallel runs don't drop each other's entries. */
+/** Re-reads before writing under a cross-process lock so parallel runs never drop each other's entries. */
 export function updateProduct(slug, patch) {
-  const index = readIndex();
-  const current = index.products[slug] ?? {};
-  index.products[slug] = {...current, ...patch, updatedAt: new Date().toISOString()};
-  writeJson(P.productsIndex, index);
-  return index.products[slug];
+  return withFileLockSync('products-index', () => {
+    const index = readIndex();
+    const current = index.products[slug] ?? {};
+    index.products[slug] = {...current, ...patch, updatedAt: new Date().toISOString()};
+    writeJson(P.productsIndex, index);
+    return index.products[slug];
+  });
 }
 
 export function removeProduct(slug) {
-  const index = readIndex();
-  delete index.products[slug];
-  writeJson(P.productsIndex, index);
+  return withFileLockSync('products-index', () => {
+    const index = readIndex();
+    delete index.products[slug];
+    writeJson(P.productsIndex, index);
+  });
 }
 
 export const productDir = (slug) => path.join(P.products, slug);

@@ -7,12 +7,13 @@
 // Measured 01/12/2026: 720x1280 (9:16) 10 s with Vietnamese speech and lip movement when the message asks for
 // "DỌC đúng tỉ lệ 9:16" (a vaguer message once gave 832x1040), about 45 s per clip, no watermark.
 import {execFileSync} from 'node:child_process';
-import {existsSync, mkdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import config from '../../affiliate.config.mjs';
-import {openBrowser} from './browser.mjs';
+import {isChromeLockedByOther, openBrowser} from './browser.mjs';
 import {museAttachments} from './muse-prompt.mjs';
-import {readJson, sleep, writeJson} from './util.mjs';
+import {P, isLockHeldByOther, readJson, sleep, withFileLock, withFileLockSync, writeJson} from './util.mjs';
 import {clipSecondsOf} from './video.mjs';
 
 export class MuseError extends Error {
@@ -23,8 +24,169 @@ export class MuseError extends Error {
   }
 }
 
-const cfg = () => ({url: 'https://muse.ai', profile: 'auto', browserMode: 'headless', timeoutMinutes: 6, restSecondsBetweenJobs: 15, maxAttempts: 3, maxFollowUps: 2, ...config.muse});
+const cfg = () => ({
+  url: 'https://muse.ai',
+  profile: 'auto',
+  accounts: [],
+  browserMode: 'headless',
+  timeoutMinutes: 6,
+  restSecondsBetweenJobs: 15,
+  maxAttempts: 3,
+  maxFollowUps: 2,
+  limitCooldownMinutes: 180,
+  cooldownMinutes: 15,
+  ...config.muse,
+});
 export const newChatUrl = () => cfg().newChatUrl ?? `${cfg().url.replace(/\/+$/, '')}/thread/new`;
+
+const PROFILES_DIR = () => path.join(os.homedir(), '.affiliate-skill', 'profiles');
+const STATE_FILE = () => path.join(P.cache, 'muse-accounts.json');
+const todayKey = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date());
+
+/** Maps user input ("2", "muse-2", "phu", "auto") to {label, profile}. */
+export function normalizeMuseTarget(input) {
+  const defaultProfile = cfg().profile ?? 'auto';
+  const raw = String(input ?? '').trim();
+  if (!raw || raw === '1' || raw === 'muse-1' || raw === defaultProfile) {
+    return {label: 'muse-1', profile: defaultProfile};
+  }
+  const clean = raw.toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '');
+  if (!clean) return {label: 'muse-1', profile: defaultProfile};
+  const profile = /^\d+$/.test(clean) ? `muse-${clean}` : clean.startsWith('muse-') ? clean : `muse-${clean}`;
+  return {label: profile, profile};
+}
+
+/**
+ * Resolves all enabled Muse accounts: explicit `config.muse.accounts` when set, otherwise the default
+ * profile (`muse-1` → `auto`) plus any extra `muse-*` Chrome profiles discovered in ~/.affiliate-skill/profiles/.
+ */
+export function museAccounts({configured = cfg().accounts, profilesDir = PROFILES_DIR(), defaultProfile = cfg().profile ?? 'auto'} = {}) {
+  if (Array.isArray(configured) && configured.length) {
+    return configured
+      .filter((a) => a && a.enabled !== false)
+      .map((a, i) => ({
+        label: a.label ?? (i === 0 ? 'muse-1' : `muse-${i + 1}`),
+        profile: a.profile ?? (i === 0 ? defaultProfile : `muse-${i + 1}`),
+        enabled: true,
+      }));
+  }
+  const list = [{label: 'muse-1', profile: defaultProfile, enabled: true}];
+  if (existsSync(profilesDir)) {
+    const extras = readdirSync(profilesDir, {withFileTypes: true})
+      .filter((d) => d.isDirectory() && /^muse-[a-z0-9_-]+$/i.test(d.name) && d.name !== defaultProfile)
+      .map((d) => d.name)
+      .sort((a, b) => a.localeCompare(b, undefined, {numeric: true}));
+    for (const name of extras) list.push({label: name, profile: name, enabled: true});
+  }
+  return list;
+}
+
+const loadState = (file = STATE_FILE()) => readJson(file, {});
+const saveState = (state, file = STATE_FILE()) => writeJson(file, state);
+const stateLockName = (file = STATE_FILE()) => (file === STATE_FILE() ? 'muse-accounts-state' : `muse-state-${path.basename(file)}`);
+
+/** True when another live process is actively rendering on this Muse account or Chrome profile. */
+export function isMuseAccountBusy(account, {cacheDir = P.cache} = {}) {
+  if (!account) return false;
+  return (
+    isLockHeldByOther(`muse-account-${account.label}`, {dir: cacheDir}) ||
+    isChromeLockedByOther(account.profile, {cacheDir})
+  );
+}
+
+export function museAccountsStatus({accounts = museAccounts(), state = loadState(), now = Date.now(), cacheDir = P.cache} = {}) {
+  const day = todayKey();
+  return accounts.map((a) => {
+    const s = state[a.label] ?? {};
+    const usedToday = s.day === day ? Number(s.usedToday ?? 0) : 0;
+    const cooldownUntil = s.cooldownUntil && s.cooldownUntil > now ? s.cooldownUntil : null;
+    const status = s.status === 'needs_login' ? 'needs_login' : cooldownUntil ? (s.status || 'cooldown') : 'ready';
+    const busy = isMuseAccountBusy(a, {cacheDir});
+    return {
+      ...a,
+      usedToday,
+      lastUsedAt: s.lastUsedAt ?? 0,
+      cooldownUntil,
+      status,
+      busy,
+      reason: status === 'ready' ? '' : s.reason ?? '',
+    };
+  });
+}
+
+/**
+ * Picks the next ready Muse account (preferring free/unlocked accounts first, then least-used today,
+ * then oldest lastUsedAt), excluding `excludeLabels`. `preferredLabel` acts as a soft preference
+ * unless `strictPreferred: true` is passed.
+ */
+export function pickMuseAccount(excludeLabels = [], opts = {}) {
+  const {preferredLabel = null, strictPreferred = false, preferFree = true, ...statusOpts} = opts;
+  const skip = new Set(excludeLabels);
+  const ready = museAccountsStatus(statusOpts).filter((a) => !skip.has(a.label) && a.status === 'ready');
+  if (!ready.length) return null;
+
+  if (preferredLabel) {
+    const target = ready.find((a) => a.label === preferredLabel || a.profile === preferredLabel);
+    if (target) {
+      if (strictPreferred || !preferFree || !target.busy || ready.every((a) => a.busy)) {
+        return target;
+      }
+    } else if (strictPreferred) {
+      return null;
+    }
+  }
+
+  const free = preferFree ? ready.filter((a) => !a.busy) : ready;
+  const pool = free.length ? free : ready;
+  pool.sort((a, b) => a.usedToday - b.usedToday || a.lastUsedAt - b.lastUsedAt);
+  return pool[0] ?? null;
+}
+
+export function markMuseUsed(label, file = STATE_FILE()) {
+  const dir = file === STATE_FILE() ? P.cache : path.dirname(file);
+  withFileLockSync(stateLockName(file), () => {
+    const state = loadState(file);
+    const day = todayKey();
+    const prev = state[label] ?? {};
+    state[label] = {
+      ...prev,
+      day,
+      usedToday: (prev.day === day ? Number(prev.usedToday ?? 0) : 0) + 1,
+      lastUsedAt: Date.now(),
+      status: 'ready',
+      cooldownUntil: null,
+      reason: '',
+    };
+    saveState(state, file);
+  }, {dir});
+}
+
+export function markMuseProblem(label, kind, reason = '', file = STATE_FILE()) {
+  const dir = file === STATE_FILE() ? P.cache : path.dirname(file);
+  withFileLockSync(stateLockName(file), () => {
+    const state = loadState(file);
+    const prev = state[label] ?? {};
+    const mins = kind === 'limit' ? cfg().limitCooldownMinutes : cfg().cooldownMinutes;
+    state[label] = {
+      ...prev,
+      lastUsedAt: Date.now(),
+      status: kind === 'needs_login' ? 'needs_login' : kind === 'limit' ? 'limit' : 'cooldown',
+      cooldownUntil: kind === 'needs_login' ? null : Date.now() + mins * 60_000,
+      reason: String(reason ?? '').slice(0, 200),
+    };
+    saveState(state, file);
+  }, {dir});
+}
+
+export function resetMuseState(label = null, file = STATE_FILE()) {
+  const dir = file === STATE_FILE() ? P.cache : path.dirname(file);
+  withFileLockSync(stateLockName(file), () => {
+    const state = loadState(file);
+    if (label) delete state[label];
+    else for (const k of Object.keys(state)) delete state[k];
+    saveState(state, file);
+  }, {dir});
+}
 
 const LOGIN_RE = /Log in or create an account|Mobile number or email/i;
 export const PROGRESS_RE = /Creating video|Generating\s*video|Generating|making something|Working on|Đang tạo video|🎬/i;
@@ -49,11 +211,37 @@ export function inspectMuseTurn(pageText, anchor, busy = false) {
   return {generating: false, reply};
 }
 
-let browserPromise = null;
-const browser = (mode) => (browserPromise ??= openBrowser(cfg().profile, {mode}));
+const browsers = new Map();
+const browserFor = (profile, mode) => {
+  const key = `${profile}::${mode}`;
+  if (!browsers.has(key)) browsers.set(key, openBrowser(profile, {mode}));
+  return browsers.get(key);
+};
+
+export async function closeMuseBrowser(profile, mode = cfg().browserMode) {
+  const key = `${profile}::${mode}`;
+  const promise = browsers.get(key);
+  if (!promise) return;
+  browsers.delete(key);
+  try {
+    const b = await promise;
+    await b.close();
+  } catch {}
+}
+
+export async function closeAllMuseBrowsers() {
+  const entries = [...browsers.entries()];
+  browsers.clear();
+  for (const [, promise] of entries) {
+    try {
+      const b = await promise;
+      await b.close();
+    } catch {}
+  }
+}
 
 /** Opens a fresh side chat; throws needs_login when Muse shows its sign-in page. */
-async function openChat(page) {
+async function openChat(page, profile = cfg().profile) {
   for (let k = 0; ; k++) {
     try {
       await page.goto(newChatUrl(), {waitUntil: 'domcontentloaded', timeout: 60_000});
@@ -65,7 +253,10 @@ async function openChat(page) {
   }
   for (let t = 0; t < 60; t++) {
     const text = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
-    if (LOGIN_RE.test(text)) throw new MuseError('needs_login', 'Muse chưa đăng nhập trong Chrome profile: chạy node scripts/muse.mjs login (tự đăng nhập, rồi đóng cửa sổ)');
+    if (LOGIN_RE.test(text)) {
+      const cmd = profile === (cfg().profile ?? 'auto') ? 'node scripts/muse.mjs login' : `node scripts/muse.mjs login ${profile}`;
+      throw new MuseError('needs_login', `Muse chưa đăng nhập trong profile "${profile}": chạy ${cmd} (tự đăng nhập, rồi đóng cửa sổ)`);
+    }
     if (await page.locator('textarea').count()) return;
     await sleep(500);
   }
@@ -168,11 +359,11 @@ export function probeVideo(file) {
  * images: {portrait, product, outfit} file paths (absent ones are skipped). Throws MuseError.
  * Returns {seconds, width, height, followUps, tookSeconds}.
  */
-export async function renderMuseClip({prompt, images = {}, outFile, order = 1, mode, log = console.log, debugDir}) {
-  const page = await (await browser(mode ?? cfg().browserMode)).newPage();
+export async function renderMuseClip({prompt, images = {}, outFile, order = 1, mode, profile = cfg().profile, log = console.log, debugDir}) {
+  const page = await (await browserFor(profile, mode ?? cfg().browserMode)).newPage();
   const started = Date.now();
   try {
-    await openChat(page);
+    await openChat(page, profile);
     const files = museAttachments(images).map((a) => a.file);
     for (const f of files) if (!existsSync(f)) throw new MuseError('error', `Không thấy ảnh đính kèm ${f}`);
     if (files.length) await attach(page, files);
@@ -230,13 +421,13 @@ export async function renderMuseClip({prompt, images = {}, outFile, order = 1, m
 }
 
 /** Signed in? Opens a fresh chat (nothing is sent). */
-export async function checkMuse(mode) {
-  const page = await (await browser(mode ?? cfg().browserMode)).newPage();
+export async function checkMuse(mode, {profile = cfg().profile} = {}) {
+  const page = await (await browserFor(profile, mode ?? cfg().browserMode)).newPage();
   try {
-    await openChat(page);
-    return {ok: true};
+    await openChat(page, profile);
+    return {ok: true, profile};
   } catch (err) {
-    return {ok: false, kind: err.kind, reason: err.message};
+    return {ok: false, profile, kind: err.kind, reason: err.message};
   } finally {
     await page.close().catch(() => {});
   }
@@ -244,9 +435,10 @@ export async function checkMuse(mode) {
 
 /**
  * The missing clips of a video through Muse (called by flow.mjs renderVideo when script.json provider is
- * "muse"). Returns true when every clip exists. Same layout as Flow: clips/clip-N.mp4, plus muse.json.
+ * "muse"). Supports multiple Muse Chrome profiles with parallel busy-account avoidance, sticky per-video
+ * account affinity (so 2 videos run simultaneously on muse-1 and muse-2), and automatic failover on limit.
  */
-export async function renderVideoMuse(video, prompts, {clip, force = false, visible = false} = {}) {
+export async function renderVideoMuse(video, prompts, {clip, force = false, visible = false, account: preferredLabel = null, strictAccount = false} = {}) {
   const clipsDir = path.join(video.dir, 'clips');
   mkdirSync(clipsDir, {recursive: true});
   const logFile = path.join(video.dir, 'muse.json');
@@ -254,49 +446,93 @@ export async function renderVideoMuse(video, prompts, {clip, force = false, visi
   const mode = visible ? 'visible' : cfg().browserMode;
   const images = {portrait: video.character?.portrait ?? null, product: video.productImage, outfit: video.outfitImage};
   const want = clipSecondsOf(video.spec);
-  let lastEnd = 0;
+  const allAccounts = museAccounts();
+  const envPreferred = process.env.MUSE_ACCOUNT?.trim() || null;
+  const preferred = preferredLabel ?? envPreferred;
+  const strict = Boolean(strictAccount || (preferredLabel && !envPreferred) || process.env.MUSE_ACCOUNT_STRICT === '1');
+  const lastEndByLabel = new Map();
+  let stickyAccount = null;
 
-  for (const [i, prompt] of prompts.entries()) {
-    const n = i + 1;
-    if (clip && Number(clip) !== n) continue;
-    const outFile = path.join(clipsDir, `clip-${n}.mp4`);
-    if (existsSync(outFile) && !force) {
-      console.log(`• clip ${n}: đã có, bỏ qua (--force để tạo lại)`);
-      continue;
+  const pickForVideo = (exclude = []) => {
+    if (stickyAccount && !exclude.includes(stickyAccount.label)) {
+      const stillReady = pickMuseAccount(exclude, {preferredLabel: stickyAccount.label, strictPreferred: true});
+      if (stillReady) return stillReady;
+      stickyAccount = null;
     }
-    // Clip 2, 3…: the last frame of the clip before is attached, so the new clip carries on from it.
-    let clipImages = images;
-    if (n > 1) {
-      const before = path.join(clipsDir, `clip-${n - 1}.mp4`);
-      if (!existsSync(before)) throw new Error(`Clip ${n} nối tiếp clip ${n - 1}: tạo clip ${n - 1} trước (thiếu ${path.relative(video.dir, before)})`);
-      clipImages = {...images, previous: extractLastFrame(before, path.join(clipsDir, `last-frame-${n - 1}.jpg`))};
-    }
-    const rest = cfg().restSecondsBetweenJobs * 1000 - (Date.now() - lastEnd);
-    if (lastEnd && rest > 0) await sleep(rest);
-    let done = false;
-    for (let attempt = 1; attempt <= cfg().maxAttempts && !done; attempt++) {
-      console.log(`→ clip ${n}/${prompts.length}: Muse${attempt > 1 ? ` (lần ${attempt})` : ''}`);
-      try {
-        const r = await renderMuseClip({prompt, images: clipImages, outFile, order: n, mode, debugDir: video.dir});
-        lastEnd = Date.now();
-        const vertical = r.height / r.width >= 1.5;
-        if (!vertical && attempt < cfg().maxAttempts) {
-          console.log(`  ✖ clip ra ${r.width}x${r.height}, không phải dọc 9:16: tạo lại`);
-          continue;
+    return pickMuseAccount(exclude, {preferredLabel: preferred, strictPreferred: strict, preferFree: true});
+  };
+
+  try {
+    for (const [i, prompt] of prompts.entries()) {
+      const n = i + 1;
+      if (clip && Number(clip) !== n) continue;
+      const outFile = path.join(clipsDir, `clip-${n}.mp4`);
+      if (existsSync(outFile) && !force) {
+        console.log(`• clip ${n}: đã có, bỏ qua (--force để tạo lại)`);
+        continue;
+      }
+      // Clip 2, 3…: the last frame of the clip before is attached, so the new clip carries on from it.
+      let clipImages = images;
+      if (n > 1) {
+        const before = path.join(clipsDir, `clip-${n - 1}.mp4`);
+        if (!existsSync(before)) throw new Error(`Clip ${n} nối tiếp clip ${n - 1}: tạo clip ${n - 1} trước (thiếu ${path.relative(video.dir, before)})`);
+        clipImages = {...images, previous: extractLastFrame(before, path.join(clipsDir, `last-frame-${n - 1}.jpg`))};
+      }
+      const tried = [];
+      let done = false;
+      const maxTries = cfg().maxAttempts + Math.max(0, allAccounts.length - 1);
+      for (let attempt = 1; attempt <= maxTries && !done; attempt++) {
+        const acct = pickForVideo(tried);
+        if (!acct) {
+          throw new Error('Hết tài khoản Muse sẵn sàng (tất cả đang chạm giới hạn / đang nghỉ / chưa đăng nhập). Xem: node scripts/muse.mjs accounts');
         }
-        museLog.clips[n] = {at: new Date().toISOString(), seconds: r.seconds, width: r.width, height: r.height, followUps: r.followUps, tookSeconds: r.tookSeconds, attempts: attempt};
-        writeJson(logFile, museLog);
-        console.log(`  ✔ clip ${n}: ${r.seconds.toFixed(1)}s ${r.width}x${r.height} (${r.tookSeconds}s) → clips/clip-${n}.mp4${vertical ? '' : ' ⚠ không phải 9:16, bước ghép sẽ cắt giữa khung'}${Math.abs(r.seconds - want) > 2 ? ` ⚠ dài ${r.seconds.toFixed(1)}s, kịch bản tính ${want}s` : ''}`);
-        done = true;
-      } catch (err) {
-        lastEnd = Date.now();
-        console.log(`  ✖ Muse: [${err.kind ?? 'error'}] ${err.message}`);
-        if (err.kind === 'needs_login' || err.kind === 'limit') throw new Error(`${err.message}`);
-        if (err.kind === 'refused') throw new Error(`Muse từ chối prompt clip ${n}: sửa nội dung cảnh trong script.json (prompts/clip-${n}.txt) rồi chạy lại`);
-        if (attempt === cfg().maxAttempts) throw new Error(`Không tạo được clip ${n} bằng Muse sau ${attempt} lần (xem ảnh muse-${n}-*.png trong thư mục video)`);
-        await sleep(10_000);
+        const tag = allAccounts.length > 1 ? ` [${acct.label}]` : '';
+        try {
+          await withFileLock(`muse-account-${acct.label}`, async () => {
+            const prevEnd = lastEndByLabel.get(acct.label) ?? 0;
+            const rest = cfg().restSecondsBetweenJobs * 1000 - (Date.now() - prevEnd);
+            if (prevEnd && rest > 0) await sleep(rest);
+            console.log(`→ clip ${n}/${prompts.length}: Muse${tag}${attempt > 1 ? ` (lần ${attempt})` : ''}`);
+            const r = await renderMuseClip({prompt, images: clipImages, outFile, order: n, mode, profile: acct.profile, debugDir: video.dir});
+            lastEndByLabel.set(acct.label, Date.now());
+            markMuseUsed(acct.label);
+            stickyAccount = acct;
+            const vertical = r.height / r.width >= 1.5;
+            if (!vertical && attempt < maxTries) {
+              console.log(`  ✖ clip ra ${r.width}x${r.height}, không phải dọc 9:16: tạo lại`);
+              return;
+            }
+            museLog.clips[n] = {account: acct.label, profile: acct.profile, at: new Date().toISOString(), seconds: r.seconds, width: r.width, height: r.height, followUps: r.followUps, tookSeconds: r.tookSeconds, attempts: attempt};
+            writeJson(logFile, museLog);
+            console.log(`  ✔ clip ${n}: ${r.seconds.toFixed(1)}s ${r.width}x${r.height} (${r.tookSeconds}s)${tag} → clips/clip-${n}.mp4${vertical ? '' : ' ⚠ không phải 9:16, bước ghép sẽ cắt giữa khung'}${Math.abs(r.seconds - want) > 2 ? ` ⚠ dài ${r.seconds.toFixed(1)}s, kịch bản tính ${want}s` : ''}`);
+            done = true;
+          }, {pollMs: 1000, log: (msg) => console.log(`  ${msg}`)});
+        } catch (err) {
+          lastEndByLabel.set(acct.label, Date.now());
+          console.log(`  ✖ Muse${tag}: [${err.kind ?? 'error'}] ${err.message}`);
+          if (err.kind === 'refused') throw new Error(`Muse từ chối prompt clip ${n}: sửa nội dung cảnh trong script.json (prompts/clip-${n}.txt) rồi chạy lại`);
+          if (stickyAccount?.label === acct.label) stickyAccount = null;
+          await closeMuseBrowser(acct.profile, mode);
+          if (err.kind === 'needs_login' || err.kind === 'limit') {
+            markMuseProblem(acct.label, err.kind, err.message);
+            tried.push(acct.label);
+            if (strict || !pickMuseAccount(tried)) throw new Error(`${err.message}`);
+            console.log(`  ↻ tự động chuyển sang tài khoản Muse khác…`);
+            continue;
+          }
+          if (allAccounts.length > 1) {
+            markMuseProblem(acct.label, 'cooldown', err.message);
+            tried.push(acct.label);
+          }
+          if (attempt === maxTries) throw new Error(`Không tạo được clip ${n} bằng Muse sau ${attempt} lần (xem ảnh muse-${n}-*.png trong thư mục video)`);
+          await sleep(8_000);
+        }
       }
     }
+    return prompts.every((_, i) => existsSync(path.join(clipsDir, `clip-${i + 1}.mp4`)));
+  } finally {
+    // Release Chrome profile lock immediately so parallel/queued videos can use this Muse account
+    // while Whisper dialogue check + ffmpeg assembly run for this video.
+    await closeAllMuseBrowsers();
   }
-  return prompts.every((_, i) => existsSync(path.join(clipsDir, `clip-${i + 1}.mp4`)));
 }

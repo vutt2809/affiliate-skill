@@ -59,7 +59,7 @@ import config from '../channels.config.mjs';
 import rules from '../rules.config.mjs';
 import {hashtagsIn, postHashtags, tagKey} from './lib/hashtags.mjs';
 import {productFullName, readIndex} from './lib/products.mjs';
-import {ROOT} from './lib/util.mjs';
+import {ROOT, withFileLock, withFileLockSync} from './lib/util.mjs';
 import {fingerprint} from './lib/variety.mjs';
 
 process.chdir(ROOT);
@@ -119,13 +119,15 @@ let ledger = readLedger();
 
 const entryOf = (slug) => (ledger.videos[slug] ??= {uploads: {}, posts: []});
 
-// Re-reads the log before writing so another session's entries for other videos survive.
+// Re-reads the log under a cross-process lock before writing so parallel runs never drop entries.
 function saveEntry(slug, entry) {
-  const fresh = readLedger();
-  fresh.videos[slug] = entry;
-  writeAtomic(LEDGER, `${JSON.stringify(fresh, null, 2)}\n`);
-  writeLedgerFiles(fresh);
-  ledger = fresh;
+  withFileLockSync('lich-dang', () => {
+    const fresh = readLedger();
+    fresh.videos[slug] = entry;
+    writeAtomic(LEDGER, `${JSON.stringify(fresh, null, 2)}\n`);
+    writeLedgerFiles(fresh);
+    ledger = fresh;
+  });
 }
 
 function writeAtomic(file, text) {
@@ -1158,16 +1160,19 @@ async function cmdSchedule() {
   const ch = flags.draft ? {...rawCh, tiktok: {...rawCh.tiktok, draft: true}} : rawCh;
   const groups = targets(ch);
 
-  // Pull latest Zernio posts before selecting slots so posts scheduled externally are never overwritten
-  if (!flags['no-sync']) {
-    try {
-      await syncFromZernio([ch], {quiet: Boolean(flags.json)});
-    } catch (err) {
-      if (!flags.json) console.warn(`⚠ Không đồng bộ được lịch Zernio trước khi xếp slot (${err.message}), dùng lịch local.`);
+  const runSchedule = async () => {
+    // Re-read fresh ledger inside the lock so concurrent runs see slots just booked by each other.
+    ledger = readLedger();
+    // Pull latest Zernio posts before selecting slots so posts scheduled externally are never overwritten
+    if (!flags['no-sync']) {
+      try {
+        await syncFromZernio([ch], {quiet: Boolean(flags.json)});
+      } catch (err) {
+        if (!flags.json) console.warn(`⚠ Không đồng bộ được lịch Zernio trước khi xếp slot (${err.message}), dùng lịch local.`);
+      }
     }
-  }
 
-  const taken = takenSlots(ch);
+    const taken = takenSlots(ch);
   const today = wallClock(new Date()).slice(0, 10);
   const allowSame = Boolean(flags['allow-same-product']);
   // --auto: exactly the slot → video table `plan` proposes (defaults to config.daysAhead, or spills
@@ -1276,6 +1281,16 @@ async function cmdSchedule() {
     console.log(JSON.stringify({channel: ch.id, dryRun, maxDays: searchDays, scheduled: results, failures}));
   }
   if (failures) process.exit(1);
+  };
+
+  if (dryRun) {
+    await runSchedule();
+  } else {
+    await withFileLock(`publish-schedule-${ch.id}`, runSchedule, {
+      pollMs: 400,
+      log: flags.json ? undefined : (msg) => console.log(msg),
+    });
+  }
 }
 
 // Refreshes every unfinished post, cleans up fully published videos, then prints the

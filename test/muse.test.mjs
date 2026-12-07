@@ -2,14 +2,15 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import config from '../affiliate.config.mjs';
 import {lintVideo} from '../scripts/lib/lint.mjs';
-import {mkdtempSync, rmSync, statSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {museTailTrim, punchZoomWindows} from '../scripts/assemble.mjs';
-import {FOLLOW_UP, inspectMuseTurn} from '../scripts/lib/muse.mjs';
+import {FOLLOW_UP, inspectMuseTurn, museAccounts, normalizeMuseTarget, pickMuseAccount} from '../scripts/lib/muse.mjs';
 import {museAttachments, museWrap} from '../scripts/lib/muse-prompt.mjs';
 import {renderSfxTrack} from '../scripts/lib/sfx.mjs';
 import {buildPrompts, clipCount, clipSecondsOf, durationsOf, providerOf} from '../scripts/lib/video.mjs';
+import {resolveWorkerConfig} from '../scripts/worker.mjs';
 import {FIXTURE_PORTRAIT, testCharacter} from './fixtures.mjs';
 
 const DIALOGUE = 'Anh em ơi, cái hộp này gọn lắm, ba khay xếp tầng để đủ đồ nghề, xách đi đâu cũng nhẹ. Xem ngay ở giỏ hàng nha!';
@@ -115,6 +116,59 @@ test('punchZoomWindows picks mid-clip windows and avoids CTA/B-roll ranges', () 
   assert.equal(wins.length, 2);
   assert.ok(wins[0].start >= 3.0 && wins[0].end <= 6.5);
   assert.ok(wins[1].start >= 11.8 && wins[1].end <= 14.5);
+});
+
+test('muse multi-account: normalizeMuseTarget, auto-discovery of muse-* profiles, least-used rotation and failover', () => {
+  assert.deepEqual(normalizeMuseTarget(), {label: 'muse-1', profile: 'auto'});
+  assert.deepEqual(normalizeMuseTarget('2'), {label: 'muse-2', profile: 'muse-2'});
+  assert.deepEqual(normalizeMuseTarget('muse-2'), {label: 'muse-2', profile: 'muse-2'});
+  assert.deepEqual(normalizeMuseTarget('phu'), {label: 'muse-phu', profile: 'muse-phu'});
+
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'muse-prof-'));
+  try {
+    mkdirSync(path.join(tmp, 'auto'));
+    mkdirSync(path.join(tmp, 'muse-2'));
+    mkdirSync(path.join(tmp, 'muse-3'));
+    mkdirSync(path.join(tmp, 'flow-other'));
+    const discovered = museAccounts({configured: [], profilesDir: tmp, defaultProfile: 'auto'});
+    assert.deepEqual(discovered.map((a) => [a.label, a.profile]), [['muse-1', 'auto'], ['muse-2', 'muse-2'], ['muse-3', 'muse-3']]);
+
+    const now = Date.now();
+    const day = new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date(now));
+    // Least-used today wins; cooled-down / needs_login accounts are skipped automatically.
+    const state = {
+      'muse-1': {day, usedToday: 2, lastUsedAt: now - 5000, status: 'ready'},
+      'muse-2': {day, usedToday: 0, lastUsedAt: 0, status: 'ready'},
+      'muse-3': {day, usedToday: 0, status: 'limit', cooldownUntil: now + 60_000},
+    };
+    assert.equal(pickMuseAccount([], {accounts: discovered, state, now})?.label, 'muse-2');
+    assert.equal(pickMuseAccount(['muse-2'], {accounts: discovered, state, now})?.label, 'muse-1');
+    assert.equal(pickMuseAccount(['muse-1', 'muse-2'], {accounts: discovered, state, now}), null);
+
+    // Parallel busy-account avoidance: simulate another live process (ppid) holding muse-account-muse-2.lock.
+    const cacheDir = mkdtempSync(path.join(os.tmpdir(), 'muse-cache-'));
+    try {
+      const otherPid = process.ppid || 1;
+      writeFileSync(path.join(cacheDir, 'muse-account-muse-2.lock'), JSON.stringify({pid: otherPid, at: now}));
+      // Even though muse-2 has fewer usedToday (0 vs 2), busy avoidance picks free muse-1 first.
+      assert.equal(pickMuseAccount([], {accounts: discovered, state, now, cacheDir})?.label, 'muse-1');
+      // Soft preferredLabel skips busy muse-2 and falls back to free muse-1; strictPreferred keeps muse-2.
+      assert.equal(pickMuseAccount([], {accounts: discovered, state, now, cacheDir, preferredLabel: 'muse-2'})?.label, 'muse-1');
+      assert.equal(pickMuseAccount([], {accounts: discovered, state, now, cacheDir, preferredLabel: 'muse-2', strictPreferred: true})?.label, 'muse-2');
+      // Dead PID lock is ignored automatically.
+      writeFileSync(path.join(cacheDir, 'muse-account-muse-2.lock'), JSON.stringify({pid: 99999999, at: now}));
+      assert.equal(pickMuseAccount([], {accounts: discovered, state, now, cacheDir})?.label, 'muse-2');
+    } finally {
+      rmSync(cacheDir, {recursive: true, force: true});
+    }
+
+    // Worker concurrency parsing: default 1, explicit --concurrency 2, env WORKER_CONCURRENCY=auto.
+    assert.equal(resolveWorkerConfig({argv: [], env: {}}).concurrency, 1);
+    assert.equal(resolveWorkerConfig({argv: ['--concurrency', '2'], env: {}}).concurrency, 2);
+    assert.ok(resolveWorkerConfig({argv: [], env: {WORKER_CONCURRENCY: 'auto'}}).concurrency >= 1);
+  } finally {
+    rmSync(tmp, {recursive: true, force: true});
+  }
 });
 
 test('renderSfxTrack synthesizes a valid RIFF PCM wav file for UI accents', () => {

@@ -771,6 +771,7 @@ export function buildScheduleGrid({
           videoSlug,
           title: entry.title ?? videoSlug,
           productSlug: prodSlug,
+          productId: prod?.productId ?? null,
           productName: prod?.shortName || productFullName(prod) || entry.productName || entry.title || prodSlug,
           productFullName: productFullName(prod) || prod?.title || entry.productName || entry.title || prodSlug,
           productLink: prod?.affiliateUrl ?? prod?.url ?? null,

@@ -55,11 +55,35 @@ const alive = (pid) => {
 };
 
 const locked = new Set();
+const lockReleasers = new Map();
+
+/** True when Chrome profile `name` currently has a lock held by another live process. */
+export function isChromeLockedByOther(name, {cacheDir = P.cache} = {}) {
+  const file = path.join(cacheDir, `chrome-${name}.lock`);
+  if (!existsSync(file)) return false;
+  try {
+    const pid = Number(readFileSync(file, 'utf8'));
+    return Boolean(pid && pid !== process.pid && alive(pid));
+  } catch {
+    return false;
+  }
+}
+
+/** Releases `chrome-<name>.lock` early (e.g. after closing a Muse browser before ffmpeg/Whisper runs). */
+export function unlockChrome(name) {
+  locked.delete(name);
+  const rel = lockReleasers.get(name);
+  if (rel) {
+    lockReleasers.delete(name);
+    rel();
+  }
+}
+
 /**
  * One run at a time per Chrome. Two Playwright clients on the same Chrome both answer the Flow
  * page's bridge calls (the other one with "Function … is not exposed"), and the run that ends
  * first would quit a shared profile Chrome under the other. Waits for the other run, then holds
- * the lock until this process exits.
+ * the lock until unlockChrome(name) or this process exits.
  */
 export async function lockChrome(name, log = console.log) {
   if (locked.has(name)) return;
@@ -94,10 +118,13 @@ export async function lockChrome(name, log = console.log) {
   }
   locked.add(name);
   const release = () => {
+    locked.delete(name);
+    lockReleasers.delete(name);
     try {
       if (Number(readFileSync(file, 'utf8')) === process.pid) rmSync(file, {force: true});
     } catch {}
   };
+  lockReleasers.set(name, release);
   onCleanup(async () => release());
   process.once('exit', release);
 }
@@ -254,21 +281,25 @@ export async function openBrowser(name, {mode = 'background', url} = {}) {
   const close = async () => {
     if (closed) return;
     closed = true;
-    if (!child) {
-      // Not ours (opened by `login` or another run): only detach.
-      await browser.close().catch(() => {});
-      return;
-    }
-    if (child.exited()) return;
-    // Quit Chrome properly (not kill) so cookies are flushed to the profile.
     try {
-      const session = await browser.newBrowserCDPSession();
-      await session.send('Browser.close');
-    } catch {
-      await browser.close().catch(() => {});
+      if (!child) {
+        // Not ours (opened by `login` or another run): only detach.
+        await browser.close().catch(() => {});
+        return;
+      }
+      if (child.exited()) return;
+      // Quit Chrome properly (not kill) so cookies are flushed to the profile.
+      try {
+        const session = await browser.newBrowserCDPSession();
+        await session.send('Browser.close');
+      } catch {
+        await browser.close().catch(() => {});
+      }
+      const exited = await Promise.race([new Promise((r) => child.onExit(() => r(true))), sleep(8000).then(() => false)]);
+      if (!exited) child.kill('SIGKILL');
+    } finally {
+      unlockChrome(name);
     }
-    const exited = await Promise.race([new Promise((r) => child.onExit(() => r(true))), sleep(8000).then(() => false)]);
-    if (!exited) child.kill('SIGKILL');
   };
   onCleanup(close);
 

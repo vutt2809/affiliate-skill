@@ -1,5 +1,5 @@
 // Shared helpers: paths, JSON files, args, env, per-run temp dirs and cleanup hooks.
-import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {homedir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -34,6 +34,133 @@ export function writeAtomic(file, text) {
 }
 
 export const writeJson = (file, data) => writeAtomic(file, `${JSON.stringify(data, null, 2)}\n`);
+
+export function isPidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === 'EPERM';
+  }
+}
+
+function readLockPid(file) {
+  try {
+    const raw = readFileSync(file, 'utf8').trim();
+    if (!raw) return 0;
+    if (raw.startsWith('{')) return Number(JSON.parse(raw).pid) || 0;
+    return Number(raw) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** True when `.cache/<name>.lock` is currently held by another live process. */
+export function isLockHeldByOther(name, {dir = P.cache} = {}) {
+  const file = path.join(dir, `${name}.lock`);
+  if (!existsSync(file)) return false;
+  const pid = readLockPid(file);
+  if (!pid || pid === process.pid) return false;
+  return isPidAlive(pid);
+}
+
+const heldLocks = new Map();
+
+function releaseLockFile(file) {
+  try {
+    if (readLockPid(file) === process.pid) rmSync(file, {force: true});
+  } catch {}
+}
+
+function tryCreateLockFile(file) {
+  try {
+    writeFileSync(file, JSON.stringify({pid: process.pid, at: Date.now()}), {flag: 'wx'});
+    return true;
+  } catch (err) {
+    if (err.code !== 'EEXIST') throw err;
+    let pid = 0;
+    let age = 0;
+    try {
+      pid = readLockPid(file);
+      age = Date.now() - statSync(file).mtimeMs;
+    } catch {
+      return false;
+    }
+    if (pid === process.pid) return true;
+    if ((!pid && age > 5000) || (pid && !isPidAlive(pid))) {
+      rmSync(file, {force: true});
+    }
+    return false;
+  }
+}
+
+/** Async cross-process file lock (re-entrant within the same PID). */
+export async function withFileLock(name, fn, {dir = P.cache, pollMs = 200, log} = {}) {
+  mkdirSync(dir, {recursive: true});
+  const file = path.join(dir, `${name}.lock`);
+  const depth = heldLocks.get(file) ?? 0;
+  if (depth > 0) {
+    heldLocks.set(file, depth + 1);
+    try {
+      return await fn();
+    } finally {
+      heldLocks.set(file, depth);
+    }
+  }
+  let told = false;
+  while (!tryCreateLockFile(file)) {
+    const owner = readLockPid(file);
+    if (!told && owner && typeof log === 'function') {
+      log(`⏳ Tiến trình khác (pid ${owner}) đang giữ khoá "${name}": chờ xong rồi tiếp tục…`);
+      told = true;
+    }
+    await sleep(pollMs);
+  }
+  heldLocks.set(file, 1);
+  const cleanup = () => releaseLockFile(file);
+  process.once('exit', cleanup);
+  try {
+    return await fn();
+  } finally {
+    process.removeListener('exit', cleanup);
+    heldLocks.delete(file);
+    releaseLockFile(file);
+  }
+}
+
+const syncWaitBuf = new Int32Array(new SharedArrayBuffer(4));
+
+/** Synchronous cross-process file lock for fast JSON read-modify-write updates. */
+export function withFileLockSync(name, fn, {dir = P.cache, pollMs = 25, maxWaitMs = 15_000} = {}) {
+  mkdirSync(dir, {recursive: true});
+  const file = path.join(dir, `${name}.lock`);
+  const depth = heldLocks.get(file) ?? 0;
+  if (depth > 0) {
+    heldLocks.set(file, depth + 1);
+    try {
+      return fn();
+    } finally {
+      heldLocks.set(file, depth);
+    }
+  }
+  const deadline = Date.now() + maxWaitMs;
+  while (!tryCreateLockFile(file)) {
+    if (Date.now() > deadline) {
+      rmSync(file, {force: true});
+      if (tryCreateLockFile(file)) break;
+      throw new Error(`Hết thời gian chờ khoá "${name}"`);
+    }
+    Atomics.wait(syncWaitBuf, 0, 0, pollMs);
+  }
+  heldLocks.set(file, 1);
+  try {
+    return fn();
+  } finally {
+    heldLocks.delete(file);
+    releaseLockFile(file);
+  }
+}
 
 /** "Hộp Đồ Nghề Kapusi 3 tầng!" → "hop-do-nghe-kapusi-3-tang" */
 export function slugify(s, max = 48) {

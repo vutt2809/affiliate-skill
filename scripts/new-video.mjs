@@ -10,7 +10,7 @@ import {existsSync, mkdirSync, readdirSync} from 'node:fs';
 import path from 'node:path';
 import config from '../affiliate.config.mjs';
 import {getProduct, productQualityIssues, updateProduct} from './lib/products.mjs';
-import {P, main, parseArgs, writeJson} from './lib/util.mjs';
+import {P, main, parseArgs, withFileLock, writeJson} from './lib/util.mjs';
 import {cleanPhotos, imageSize, isPortrait} from './lib/product-images.mjs';
 import {tvcClips} from './lib/tvc.mjs';
 import {pickConcept, wardrobeRotation} from './lib/variety.mjs';
@@ -76,20 +76,6 @@ main(async () => {
   // The concept is picked by the machine, so the whole wardrobe keeps rotating: the freshest look
   // family that fits the product, a different family for each video of the batch. With several
   // characters and none chosen it stays a TODO listing one concept per family, freshest first.
-  const rotation = isProductOnly({style: flags.style}) ? [] : await wardrobeRotation(character ? [character] : []);
-  const wearer = rotation.length === 1 ? rotation[0] : null;
-  const picked = [];
-  const lookFor = () => {
-    if (isProductOnly({style: flags.style})) return {};
-    if (!wearer) {
-      const hint = rotation.map(({id, families}) => `${id}: ${families.slice(0, 12).join(', ')}`).join('; ');
-      return {character: 'TODO: id nhân vật trong characters/', concept: `TODO: khoá trong character.concepts hợp sản phẩm, mỗi kiểu dáng một video, ưu tiên kiểu lâu chưa mặc (${hint})`, outfit: ''};
-    }
-    const productText = [product.shortName, product.title, product.category].filter(Boolean).join(' ');
-    const concept = pickConcept(wearer.concepts, wearer.recent, {productText, exclude: picked, block: rules.variety?.familyBlock ?? 3});
-    if (concept) picked.push(concept);
-    return {character: wearer.id, concept: concept ?? 'TODO: nhân vật chưa có concepts trong character.mjs', outfit: ''};
-  };
   const clips = Math.round(duration / clipSecondsOf(forProvider));
   const salesHost = style === 'chot_don';
   let tvcInsert = null;
@@ -105,59 +91,77 @@ main(async () => {
   }
   const count = Number(flags.count ?? 1);
   mkdirSync(P.videos, {recursive: true});
-  const created = [];
-  for (let k = 0; k < count; k++) {
-    const prefix = `${today()}-${product.slug}`;
-    const used = new Set(readdirSync(P.videos));
-    let n = 1;
-    while (used.has(`${prefix}-${n}`)) n++;
-    const slug = `${prefix}-${n}`;
-    const dir = path.join(P.videos, slug);
-    const look = lookFor();
-    mkdirSync(dir, {recursive: true});
-    writeJson(path.join(dir, 'script.json'), {
-      product: product.slug,
-      ...(look.character ? {character: look.character} : {}),
-      style: style ?? `TODO: ${config.styles.filter((s) => !(config.manualStyles ?? []).includes(s)).join('|')}`,
-      provider,
-      ...(provider === 'flow' && flowModel ? {flowModel} : {}),
-      ...(provider === 'flow' && resolvedFlowMode ? {flowMode: resolvedFlowMode} : {}),
-      duration,
-      theme: 'affiliate',
-      title: 'TODO: tiêu đề ≤100 ký tự (YouTube, KHÔNG ghi giá)',
-      hookFormula: 'TODO',
-      hookText: 'TODO: dòng chữ to hiện 2–3 giây đầu, ≤ 9 từ, *…* tô vàng — BẮT BUỘC rõ tên sản phẩm đời thường + điểm gây tò mò (KHÔNG ghi giá, KHÔNG mở bằng điểm trừ)',
-      ...(salesHost
-        ? {
-            offerFormula: 'TODO: cách nói giá mở / ưu đãi (phủ định 3 mốc + mỗi tài khoản 1 giá, quà kèm, freeship — KHÔNG chốt giá cố định)',
-            ctaFormula: 'TODO: kiểu câu chốt giỏ hàng',
-            pose: `TODO: ${Object.keys(SALES_AXES.pose).join(' | ')}`,
-            persona: `TODO: ${Object.keys(SALES_AXES.persona).join(' | ')} (chọn concept hợp vai)`,
-            opening: `TODO: ${Object.keys(SALES_AXES.opening).join(' | ')}`,
-          }
-        : {}),
-      ...(look.concept ? {concept: look.concept, outfit: look.outfit} : {}),
-      productVisual: product.visual ?? 'TODO: mô tả ngoại hình sản phẩm (màu, chất liệu, hình dáng) giống ảnh',
-      clips: Array.from({length: clips}, (_, i) => ({
-        ...(i === 0 ? {hook: salesHost ? 'TODO: câu hook nhân vật gọi rõ tên sản phẩm đời thường ngay khung hình đầu (kèm động tác cầm rõ sản phẩm)' : 'TODO: 0–3 giây đầu — giơ rõ sản phẩm trong bối cảnh dùng thật, gọi tên sản phẩm + tình huống/bài test lôi cuốn'} : {}),
-        scene: 'TODO',
-        action: 'TODO',
-        setting: 'TODO',
-        camera: '',
-        dialogue: '',
-      })),
-      ...(tvcInsert ? {tvcInsert} : {}),
-      ...(salesHost ? {tvcInserts: insertsDraft(product.slug)} : {}),
-      voiceover: {enabled: null, voice: null, segments: []},
-      claims: [],
-      caption: 'TODO: 1–2 câu ngắn ≤120 ký tự (KHÔNG ghi giá, KHÔNG link)',
-      thumbnail: {headline: 'TODO: tiêu đề ảnh bìa rõ sản phẩm + lôi cuốn (KHÔNG ghi giá), *…* quanh cụm cần tô màu'},
-      hashtags: [],
-      music: null,
-    });
-    updateProduct(product.slug, {videos: [...new Set([...(product.videos ?? []), slug])]});
-    product.videos = [...(product.videos ?? []), slug];
-    created.push(path.relative(process.cwd(), dir));
-  }
+  const created = await withFileLock('new-video', async () => {
+    // Recompute wardrobe rotation inside the lock so parallel runs never pick the same slug or outfit family.
+    const rotation = isProductOnly({style: flags.style}) ? [] : await wardrobeRotation(character ? [character] : []);
+    const wearer = rotation.length === 1 ? rotation[0] : null;
+    const picked = [];
+    const lookFor = () => {
+      if (isProductOnly({style: flags.style})) return {};
+      if (!wearer) {
+        const hint = rotation.map(({id, families}) => `${id}: ${families.slice(0, 12).join(', ')}`).join('; ');
+        return {character: 'TODO: id nhân vật trong characters/', concept: `TODO: khoá trong character.concepts hợp sản phẩm, mỗi kiểu dáng một video, ưu tiên kiểu lâu chưa mặc (${hint})`, outfit: ''};
+      }
+      const productText = [product.shortName, product.title, product.category].filter(Boolean).join(' ');
+      const concept = pickConcept(wearer.concepts, wearer.recent, {productText, exclude: picked, block: rules.variety?.familyBlock ?? 3});
+      if (concept) picked.push(concept);
+      return {character: wearer.id, concept: concept ?? 'TODO: nhân vật chưa có concepts trong character.mjs', outfit: ''};
+    };
+    const out = [];
+    for (let k = 0; k < count; k++) {
+      const prefix = `${today()}-${product.slug}`;
+      const used = new Set(readdirSync(P.videos));
+      let n = 1;
+      while (used.has(`${prefix}-${n}`)) n++;
+      const slug = `${prefix}-${n}`;
+      const dir = path.join(P.videos, slug);
+      const look = lookFor();
+      mkdirSync(dir, {recursive: true});
+      writeJson(path.join(dir, 'script.json'), {
+        product: product.slug,
+        ...(look.character ? {character: look.character} : {}),
+        style: style ?? `TODO: ${config.styles.filter((s) => !(config.manualStyles ?? []).includes(s)).join('|')}`,
+        provider,
+        ...(provider === 'flow' && flowModel ? {flowModel} : {}),
+        ...(provider === 'flow' && resolvedFlowMode ? {flowMode: resolvedFlowMode} : {}),
+        duration,
+        theme: 'affiliate',
+        title: 'TODO: tiêu đề ≤100 ký tự (YouTube, KHÔNG ghi giá)',
+        hookFormula: 'TODO',
+        hookText: 'TODO: dòng chữ to hiện 2–3 giây đầu, ≤ 9 từ, *…* tô vàng — BẮT BUỘC rõ tên sản phẩm đời thường + điểm gây tò mò (KHÔNG ghi giá, KHÔNG mở bằng điểm trừ)',
+        ...(salesHost
+          ? {
+              offerFormula: 'TODO: cách nói giá mở / ưu đãi (phủ định 3 mốc + mỗi tài khoản 1 giá, quà kèm, freeship — KHÔNG chốt giá cố định)',
+              ctaFormula: 'TODO: kiểu câu chốt giỏ hàng',
+              pose: `TODO: ${Object.keys(SALES_AXES.pose).join(' | ')}`,
+              persona: `TODO: ${Object.keys(SALES_AXES.persona).join(' | ')} (chọn concept hợp vai)`,
+              opening: `TODO: ${Object.keys(SALES_AXES.opening).join(' | ')}`,
+            }
+          : {}),
+        ...(look.concept ? {concept: look.concept, outfit: look.outfit} : {}),
+        productVisual: product.visual ?? 'TODO: mô tả ngoại hình sản phẩm (màu, chất liệu, hình dáng) giống ảnh',
+        clips: Array.from({length: clips}, (_, i) => ({
+          ...(i === 0 ? {hook: salesHost ? 'TODO: câu hook nhân vật gọi rõ tên sản phẩm đời thường ngay khung hình đầu (kèm động tác cầm rõ sản phẩm)' : 'TODO: 0–3 giây đầu — giơ rõ sản phẩm trong bối cảnh dùng thật, gọi tên sản phẩm + tình huống/bài test lôi cuốn'} : {}),
+          scene: 'TODO',
+          action: 'TODO',
+          setting: 'TODO',
+          camera: '',
+          dialogue: '',
+        })),
+        ...(tvcInsert ? {tvcInsert} : {}),
+        ...(salesHost ? {tvcInserts: insertsDraft(product.slug)} : {}),
+        voiceover: {enabled: null, voice: null, segments: []},
+        claims: [],
+        caption: 'TODO: 1–2 câu ngắn ≤120 ký tự (KHÔNG ghi giá, KHÔNG link)',
+        thumbnail: {headline: 'TODO: tiêu đề ảnh bìa rõ sản phẩm + lôi cuốn (KHÔNG ghi giá), *…* quanh cụm cần tô màu'},
+        hashtags: [],
+        music: null,
+      });
+      updateProduct(product.slug, {videos: [...new Set([...(product.videos ?? []), slug])]});
+      product.videos = [...(product.videos ?? []), slug];
+      out.push(path.relative(process.cwd(), dir));
+    }
+    return out;
+  });
   for (const d of created) console.log(d);
 });

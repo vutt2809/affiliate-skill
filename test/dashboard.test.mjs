@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import http from 'node:http';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -527,6 +527,83 @@ test('HTTP server: POST /api/schedule/move handles reschedule, swap, conflict 40
     // 6. Recorded in Dashboard job history under /dang-video
     const jobsData = await (await fetch(`${base}/api/jobs`)).json();
     assert.ok(jobsData.jobs.some((j) => j.skill === 'dang-video' && j.displayCommand.includes('[Kéo thả]')));
+  } finally {
+    await server.closeClean();
+    rmSync(tmpRoot, {recursive: true, force: true});
+  }
+});
+
+test('HTTP server: DELETE /api/products/:slug, POST /api/schedule/cart and POST /api/schedule/sync', async () => {
+  const tmpRoot = mkdtempSync(path.join(tmpdir(), 'aff-dash-prod-cart-'));
+  mkdirSync(path.join(tmpRoot, 'products', 'sp-demo'), {recursive: true});
+  writeFileSync(path.join(tmpRoot, 'products', 'sp-demo', 'research.md'), '# Demo');
+  writeFileSync(
+    path.join(tmpRoot, 'products.json'),
+    JSON.stringify({
+      products: {
+        'sp-demo': {slug: 'sp-demo', productId: '173999', title: 'Sản phẩm demo', shortName: 'SP Demo', status: 'researched', url: 'https://vt.tiktok.com/demo/'},
+      },
+    }),
+  );
+
+  const calls = [];
+  const jobManager = new JobManager({rootDir: tmpRoot});
+  const server = createDashboardServer({
+    rootDir: tmpRoot,
+    jobManager,
+    runPublishScript: async (args) => {
+      calls.push(args);
+      return {exitCode: 0, stdout: '✔ Hoàn tất', stderr: ''};
+    },
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const {port} = server.address();
+  const base = `http://127.0.0.1:${port}`;
+
+  try {
+    // 1. Delete product validates slug and removes both products.json entry and folder
+    const badDel = await fetch(`${base}/api/products/..%2Fevil`, {method: 'DELETE'});
+    assert.equal(badDel.status, 400);
+
+    const delRes = await fetch(`${base}/api/products/sp-demo`, {method: 'DELETE'});
+    assert.equal(delRes.status, 200);
+    const delData = await delRes.json();
+    assert.equal(delData.ok, true);
+    assert.equal(delData.deletedDir, true);
+    assert.equal(existsSync(path.join(tmpRoot, 'products', 'sp-demo')), false);
+    assert.equal(JSON.parse(readFileSync(path.join(tmpRoot, 'products.json'), 'utf8')).products['sp-demo'], undefined);
+
+    const missingDel = await fetch(`${base}/api/products/sp-demo`, {method: 'DELETE'});
+    assert.equal(missingDel.status, 404);
+
+    // 2. Instant cart attach & undo
+    const cartRes = await fetch(`${base}/api/schedule/cart`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({slug: '2026-12-07-sp-demo-1', channel: 'vukaykhampha'}),
+    });
+    assert.equal(cartRes.status, 200);
+    const cartData = await cartRes.json();
+    assert.equal(cartData.ok, true);
+    assert.equal(cartData.cartAttached, true);
+    assert.deepEqual(calls[0], ['cart', '2026-12-07-sp-demo-1', '--channel', 'vukaykhampha']);
+
+    const undoRes = await fetch(`${base}/api/schedule/cart`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({slug: '2026-12-07-sp-demo-1', channel: 'vukaykhampha', undo: true}),
+    });
+    assert.equal(undoRes.status, 200);
+    assert.deepEqual(calls[1], ['cart', '2026-12-07-sp-demo-1', '--channel', 'vukaykhampha', '--undo']);
+
+    // 3. Instant Zernio sync
+    const syncRes = await fetch(`${base}/api/schedule/sync`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({channel: 'vukaykhampha'}),
+    });
+    assert.equal(syncRes.status, 200);
+    assert.deepEqual(calls[2], ['status', '--channel', 'vukaykhampha']);
   } finally {
     await server.closeClean();
     rmSync(tmpRoot, {recursive: true, force: true});

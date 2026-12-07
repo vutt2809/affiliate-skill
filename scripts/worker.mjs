@@ -13,13 +13,14 @@ import {hostname} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
+import {museAccounts} from './lib/muse.mjs';
 import {
   buildSkillCommand,
   findSkillCli,
   formatStreamLine,
   jobsCacheFileOf,
 } from './lib/skill-runner.mjs';
-import {parseArgs, readJson, ROOT, sleep, writeJson} from './lib/util.mjs';
+import {parseArgs, readJson, ROOT, sleep, withFileLockSync, writeJson} from './lib/util.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -57,6 +58,7 @@ export function resolveWorkerConfig({argv = [], env = process.env} = {}) {
     'worker-id',
     'wait-ms',
     'channel',
+    'concurrency',
   ]);
 
   const rawUrl = String(flags.url ?? env.VPS_BOT_URL ?? '').trim();
@@ -72,6 +74,10 @@ export function resolveWorkerConfig({argv = [], env = process.env} = {}) {
   const secret = String(env.WORKER_SHARED_SECRET ?? '').trim();
   const workerId = String(flags['worker-id'] ?? env.WORKER_ID ?? `local-${hostname()}`).trim();
   const defaultChannel = String(flags.channel ?? env.DEFAULT_CHANNEL ?? 'vukaykhampha').trim();
+  const rawConcurrency = String(flags.concurrency ?? env.WORKER_CONCURRENCY ?? '1').trim().toLowerCase();
+  const concurrency = rawConcurrency === 'auto'
+    ? Math.max(1, Math.min(8, museAccounts().length || 1))
+    : Math.max(1, Math.min(8, Number.parseInt(rawConcurrency, 10) || 1));
 
   let mode = 'direct';
   let effectiveUrl = rawUrl.replace(/\/+$/, '');
@@ -97,6 +103,7 @@ export function resolveWorkerConfig({argv = [], env = process.env} = {}) {
     secret,
     workerId,
     defaultChannel,
+    concurrency,
     vpsUrl: rawUrl || `ssh://${sshHost}`,
     effectiveUrl,
     mode,
@@ -750,14 +757,30 @@ function collectResultImages(result, rootDir) {
   };
 }
 
-function fallbackInspectWorkspace(rootDir, {startedAtMs}) {
+function fallbackInspectWorkspace(rootDir, {startedAtMs, productId = null}) {
   const threshold = startedAtMs - 5_000;
+  const productsIdx = readJson(path.join(rootDir, 'products.json'), null);
+  const wantedProductSlugs = new Set();
+  if (productId && productsIdx?.products) {
+    for (const [slug, prod] of Object.entries(productsIdx.products)) {
+      if (String(prod?.productId ?? '') === String(productId)) wantedProductSlugs.add(slug);
+    }
+  }
+  const matchesProduct = (prodSlug, vidSlug = '') => {
+    if (!wantedProductSlugs.size) return !productId;
+    if (prodSlug && wantedProductSlugs.has(prodSlug)) return true;
+    for (const ps of wantedProductSlugs) {
+      if (vidSlug && vidSlug.includes(ps)) return true;
+    }
+    return false;
+  };
 
   // 1. Check lich-dang.json for a freshly scheduled post
   const ledger = readJson(path.join(rootDir, 'lich-dang.json'), null);
   if (ledger?.videos) {
     let newest = null;
     for (const [slug, entry] of Object.entries(ledger.videos)) {
+      if (!matchesProduct(entry?.product, slug)) continue;
       for (const post of entry?.posts ?? []) {
         const ts = Date.parse(post?.createdAt ?? '');
         if (Number.isFinite(ts) && ts >= threshold && (!newest || ts > newest.ts)) {
@@ -792,6 +815,8 @@ function fallbackInspectWorkspace(rootDir, {startedAtMs}) {
       if (!ent.isDirectory()) continue;
       const renderFile = path.join(videosDir, ent.name, 'render.json');
       if (!existsSync(renderFile)) continue;
+      const script = readJson(path.join(videosDir, ent.name, 'script.json'), {}) ?? {};
+      if (!matchesProduct(script.product, ent.name)) continue;
       const st = statSync(renderFile);
       if (st.mtimeMs >= threshold && (!newestVid || st.mtimeMs > newestVid.mtimeMs)) {
         newestVid = {mtimeMs: st.mtimeMs, slug: ent.name, dir: path.join(videosDir, ent.name)};
@@ -815,9 +840,9 @@ function fallbackInspectWorkspace(rootDir, {startedAtMs}) {
   }
 
   // 3. Check products.json for a freshly rejected product
-  const productsIdx = readJson(path.join(rootDir, 'products.json'), null);
   if (productsIdx?.products) {
     for (const [slug, prod] of Object.entries(productsIdx.products)) {
+      if (!matchesProduct(slug, slug)) continue;
       const ts = Date.parse(prod?.updatedAt ?? prod?.addedAt ?? '');
       if (Number.isFinite(ts) && ts >= threshold && prod?.status === 'rejected') {
         return {
@@ -850,10 +875,12 @@ function summarizeFailureOutput(output, exitCode, signal) {
 function recordWorkerJobInDashboardCache(rootDir, jobRecord) {
   try {
     const file = jobsCacheFileOf(rootDir);
-    const existing = readJson(file, []);
-    const list = Array.isArray(existing) ? existing.filter((j) => j && j.id !== jobRecord.id) : [];
-    list.unshift(jobRecord);
-    writeJson(file, list.slice(0, MAX_DASHBOARD_JOBS));
+    withFileLockSync('dashboard-jobs', () => {
+      const existing = readJson(file, []);
+      const list = Array.isArray(existing) ? existing.filter((j) => j && j.id !== jobRecord.id) : [];
+      list.unshift(jobRecord);
+      writeJson(file, list.slice(0, MAX_DASHBOARD_JOBS));
+    }, {dir: path.dirname(file)});
   } catch {
     // Non-fatal: dashboard cache is best-effort
   }
@@ -894,12 +921,15 @@ export async function executeJob(job, options = {}) {
     pushSnapshot = null,
     runNodeScript = defaultRunNodeScript,
     recordDashboardCache = true,
+    lane = null,
+    museAccount = null,
   } = options;
 
   const jobId = job.id;
   const startedAt = new Date().toISOString();
   const startedAtMs = Date.now();
   const payload = parseJobPayload(job);
+  const jobEnv = museAccount ? {...env, MUSE_ACCOUNT: museAccount} : env;
 
   const safeHeartbeat = async (stage, message) => {
     if (!client?.heartbeat) return;
@@ -957,7 +987,7 @@ export async function executeJob(job, options = {}) {
       return {status: 'failed', result: null, error};
     }
 
-    const cmd = buildSkillCommand('auto-pipeline', args, {cli: resolvedCli, rootDir, env});
+    const cmd = buildSkillCommand('auto-pipeline', args, {cli: resolvedCli, rootDir, env: jobEnv});
     const dashJobId = `tg-${jobId}-${Date.now().toString(36)}`;
     let currentStage = 'them-link';
     let currentMessage = stageLabel(currentStage);
@@ -989,6 +1019,8 @@ export async function executeJob(job, options = {}) {
           url: job.resolved_url || job.raw_url || payload.url || null,
           stage: currentStage,
           message: currentMessage,
+          ...(lane != null ? {lane} : {}),
+          ...(museAccount ? {museAccount} : {}),
           startedAt,
           recentLogs: recentLogs.slice(-20).map((l) => l.text),
         },
@@ -1107,7 +1139,10 @@ export async function executeJob(job, options = {}) {
     let parsed = parsePipelineResult(fullOutput);
 
     if (!parsed && !spawnError) {
-      parsed = fallbackInspectWorkspace(rootDir, {startedAtMs});
+      parsed = fallbackInspectWorkspace(rootDir, {
+        startedAtMs,
+        productId: job.product_id || payload.productId || null,
+      });
     }
 
     // Normalize parsed fields so VPS Telegram Bot (`videoSlug`, `productSlug`) and auto-pipeline (`video`, `slug`) match
@@ -1482,6 +1517,7 @@ function printHelp() {
     '',
     'Cờ hỗ trợ:',
     '  --url <url>          Ghi đè VPS_BOT_URL (vd: https://aff.vukay.cloud)',
+    '  --concurrency <N|auto> Số luồng chạy song song (mặc định 1; "auto" = số tài khoản Muse)',
     '  --ssh-tunnel         Mở và giữ sống SSH tunnel tới VPS (auto-reconnect)',
     '  --fallback-ssh       Nếu HTTPS chưa sẵn sàng thì tự rơi về SSH tunnel',
     '  --once               Chạy tối đa 1 job (hoặc kiểm tra 1 lượt) rồi thoát',
@@ -1490,7 +1526,7 @@ function printHelp() {
     '  --remote-port <port> Cổng remote VPS (mặc định: 4174)',
     '',
     'Biến môi trường (.env):',
-    '  VPS_BOT_URL, WORKER_SHARED_SECRET, VPS_SSH_HOST,',
+    '  VPS_BOT_URL, WORKER_SHARED_SECRET, WORKER_CONCURRENCY, VPS_SSH_HOST,',
     '  VPS_TUNNEL_LOCAL_PORT, VPS_TUNNEL_REMOTE_PORT, WORKER_ID',
   ].join('\n'));
 }
@@ -1544,9 +1580,11 @@ async function runWorkerCli() {
   });
 
   const statusFile = workerStatusFileOf(ROOT);
+  const activeJobsByLane = new Map();
   const status = {
     pid: process.pid,
     workerId: cfg.workerId,
+    concurrency: cfg.concurrency,
     online: true,
     startedAt: new Date().toISOString(),
     lastPollAt: null,
@@ -1555,12 +1593,18 @@ async function runWorkerCli() {
     effectiveUrl,
     mode,
     activeJob: null,
+    activeJobs: [],
     paused: false,
     lastError: null,
   };
 
   const persistStatus = (patch = {}) => {
-    Object.assign(status, patch, {updatedAt: new Date().toISOString()});
+    const activeJobs = [...activeJobsByLane.values()];
+    Object.assign(status, patch, {
+      activeJobs,
+      activeJob: activeJobs[0] ?? null,
+      updatedAt: new Date().toISOString(),
+    });
     try {
       writeJson(statusFile, status);
     } catch {
@@ -1571,119 +1615,160 @@ async function runWorkerCli() {
   persistStatus();
 
   let stopping = false;
-  let pollAbort = new AbortController();
+  const pollAborts = new Set();
 
   const shutdown = (sig) => {
     if (stopping) return;
     stopping = true;
     console.log(`\n⏹ Nhận ${sig} — đang dừng Local Worker…`);
-    pollAbort.abort();
-    persistStatus({online: false, activeJob: null, stoppedAt: new Date().toISOString()});
+    for (const ac of pollAborts) ac.abort();
+    activeJobsByLane.clear();
+    persistStatus({online: false, stoppedAt: new Date().toISOString()});
     tunnel?.stop();
   };
 
   process.once('SIGINT', () => shutdown('SIGINT'));
   process.once('SIGTERM', () => shutdown('SIGTERM'));
 
+  let snapshotInFlight = null;
+  let lastSnapshotAt = 0;
   const pushSnapshot = async ({syncZernio = true} = {}) => {
-    const snap = await buildSnapshotPayload({rootDir: ROOT, env: process.env, syncZernio});
-    await client.snapshot({
-      schedule: snap.schedule,
-      products: snap.productsSummary,
-      credits: snap.flowSummary,
-      cart: {needsCart: snap.schedule?.needsCart ?? [], generatedAt: snap.generatedAt},
-      summary: {
-        products: snap.productsSummary,
-        flow: snap.flowSummary,
-        productsSummary: snap.productsSummary,
-        flowSummary: snap.flowSummary,
-        generatedAt: snap.generatedAt,
-      },
-    });
+    if (snapshotInFlight) return snapshotInFlight;
+    snapshotInFlight = (async () => {
+      try {
+        const snap = await buildSnapshotPayload({rootDir: ROOT, env: process.env, syncZernio});
+        await client.snapshot({
+          schedule: snap.schedule,
+          products: snap.productsSummary,
+          credits: snap.flowSummary,
+          cart: {needsCart: snap.schedule?.needsCart ?? [], generatedAt: snap.generatedAt},
+          summary: {
+            products: snap.productsSummary,
+            flow: snap.flowSummary,
+            productsSummary: snap.productsSummary,
+            flowSummary: snap.flowSummary,
+            generatedAt: snap.generatedAt,
+          },
+        });
+        lastSnapshotAt = Date.now();
+      } finally {
+        snapshotInFlight = null;
+      }
+    })();
+    return snapshotInFlight;
   };
+
+  const museList = museAccounts();
+  const laneCount = cfg.once ? 1 : cfg.concurrency;
+  const envMuseAccount = process.env.MUSE_ACCOUNT?.trim() || null;
+  const laneMuse = (laneIdx) =>
+    laneCount === 1 && envMuseAccount
+      ? envMuseAccount
+      : museList.length
+        ? museList[laneIdx % museList.length].label
+        : null;
 
   const cliInfo = findSkillCli(process.env);
   console.log(`🤖 Affiliate Local Worker (${cfg.workerId}) đã khởi động`);
   console.log(`   • Kết nối : ${effectiveUrl} (chế độ: ${mode})`);
+  console.log(`   • Luồng   : ${laneCount} ${laneCount > 1 ? `song song (${Array.from({length: laneCount}, (_, i) => laneMuse(i) ?? `lane-${i + 1}`).join(', ')})` : 'tuần tự'}`);
   console.log(`   • Agent   : ${cliInfo.found ? `${cliInfo.bin} (${cliInfo.path})` : 'CHƯA TÌM THẤY CLI!'}`);
   console.log(`   • Trạng thái lưu tại: ${path.relative(ROOT, statusFile)}`);
 
   // Initial snapshot push (best effort)
-  let lastSnapshotAt = 0;
   try {
     await pushSnapshot();
-    lastSnapshotAt = Date.now();
     console.log('   ✔ Đã đồng bộ snapshot lịch đăng lên VPS.');
   } catch (err) {
     console.warn(`   ⚠ Chưa đẩy được snapshot ban đầu: ${err.message}`);
     persistStatus({lastError: err.message});
   }
 
-  let errorStreak = 0;
+  const runLane = async (laneIdx) => {
+    const laneNo = laneIdx + 1;
+    const assignedMuse = laneMuse(laneIdx);
+    const lanePrefix = laneCount > 1 ? `[L${laneNo}${assignedMuse ? `/${assignedMuse}` : ''}] ` : '';
+    let errorStreak = 0;
 
-  while (!stopping) {
-    pollAbort = new AbortController();
-    persistStatus({lastPollAt: new Date().toISOString()});
+    if (laneIdx > 0) await sleep(laneIdx * 400);
 
-    try {
-      const data = await client.claim({waitMs: cfg.waitMs, signal: pollAbort.signal});
-      errorStreak = 0;
-      persistStatus({paused: Boolean(data?.paused), lastError: null});
+    while (!stopping) {
+      const pollAbort = new AbortController();
+      pollAborts.add(pollAbort);
+      persistStatus({lastPollAt: new Date().toISOString()});
 
-      if (data?.job) {
-        const job = data.job;
-        console.log(`\n📥 Nhận job #${job.id} (${job.type})${job.raw_url ? ` · ${job.raw_url}` : ''}`);
-        const outcome = await executeJob(job, {
-          client,
-          rootDir: ROOT,
-          env: process.env,
-          defaultChannel: cfg.defaultChannel,
-          pushSnapshot: async () => {
-            await pushSnapshot();
-            lastSnapshotAt = Date.now();
-          },
-          onStatusUpdate: (patch) => persistStatus(patch),
-          onLog: (entry) => {
-            const prefix = entry.stream === 'stderr' ? '  [err]' : '  ';
-            console.log(`${prefix}${entry.text}`);
-          },
-        });
-        console.log(`✔ Hoàn tất job #${job.id}: status=${outcome.status}${outcome.error ? ` (${outcome.error})` : ''}`);
-        if (cfg.once) break;
-      } else {
-        if (cfg.once) {
-          console.log('ℹ Không có job nào đang chờ (--once). Thoát.');
-          break;
-        }
-        if (Date.now() - lastSnapshotAt >= IDLE_SNAPSHOT_INTERVAL_MS) {
-          try {
-            await pushSnapshot();
-            lastSnapshotAt = Date.now();
-          } catch {
-            // Non-fatal
+      try {
+        const data = await client.claim({waitMs: cfg.waitMs, signal: pollAbort.signal});
+        pollAborts.delete(pollAbort);
+        errorStreak = 0;
+        persistStatus({paused: Boolean(data?.paused), lastError: null});
+
+        if (data?.job) {
+          const job = data.job;
+          console.log(`\n📥 ${lanePrefix}Nhận job #${job.id} (${job.type})${job.raw_url ? ` · ${job.raw_url}` : ''}`);
+          const outcome = await executeJob(job, {
+            client,
+            rootDir: ROOT,
+            env: process.env,
+            defaultChannel: cfg.defaultChannel,
+            lane: laneNo,
+            museAccount: assignedMuse,
+            pushSnapshot: () => pushSnapshot(),
+            onStatusUpdate: (patch) => {
+              if ('activeJob' in patch) {
+                if (patch.activeJob) activeJobsByLane.set(laneNo, patch.activeJob);
+                else activeJobsByLane.delete(laneNo);
+              }
+              const {activeJob: _ignored, ...rest} = patch;
+              persistStatus(rest);
+            },
+            onLog: (entry) => {
+              const streamTag = entry.stream === 'stderr' ? '[err]' : '';
+              console.log(`  ${lanePrefix}${streamTag}${entry.text}`);
+            },
+          });
+          activeJobsByLane.delete(laneNo);
+          persistStatus();
+          console.log(`✔ ${lanePrefix}Hoàn tất job #${job.id}: status=${outcome.status}${outcome.error ? ` (${outcome.error})` : ''}`);
+          if (cfg.once) break;
+        } else {
+          if (cfg.once) {
+            console.log('ℹ Không có job nào đang chờ (--once). Thoát.');
+            break;
+          }
+          if (laneIdx === 0 && Date.now() - lastSnapshotAt >= IDLE_SNAPSHOT_INTERVAL_MS) {
+            try {
+              await pushSnapshot();
+            } catch {
+              // Non-fatal
+            }
+          }
+          if (data?.paused) {
+            await sleep(3_000);
+          } else {
+            await sleep(300);
           }
         }
-        if (data?.paused) {
-          await sleep(3_000);
-        } else {
-          await sleep(300);
+      } catch (err) {
+        pollAborts.delete(pollAbort);
+        if (stopping || err?.name === 'AbortError') break;
+        errorStreak++;
+        const backoffMs = Math.min(30_000, 2_000 * Math.pow(2, Math.min(errorStreak - 1, 4)));
+        console.warn(`⚠ ${lanePrefix}Lỗi poll VPS (${err.message}). Thử lại sau ${Math.round(backoffMs / 1000)}s…`);
+        persistStatus({lastError: err.message});
+        if (cfg.once) {
+          process.exitCode = 1;
+          break;
         }
+        await sleep(backoffMs);
       }
-    } catch (err) {
-      if (stopping || err?.name === 'AbortError') break;
-      errorStreak++;
-      const backoffMs = Math.min(30_000, 2_000 * Math.pow(2, Math.min(errorStreak - 1, 4)));
-      console.warn(`⚠ Lỗi poll VPS (${err.message}). Thử lại sau ${Math.round(backoffMs / 1000)}s…`);
-      persistStatus({lastError: err.message});
-      if (cfg.once) {
-        process.exitCode = 1;
-        break;
-      }
-      await sleep(backoffMs);
     }
-  }
+  };
 
-  persistStatus({online: false, activeJob: null, stoppedAt: new Date().toISOString()});
+  await Promise.all(Array.from({length: laneCount}, (_, i) => runLane(i)));
+
+  activeJobsByLane.clear();
+  persistStatus({online: false, stoppedAt: new Date().toISOString()});
   tunnel?.stop();
 }
 
