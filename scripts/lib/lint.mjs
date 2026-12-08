@@ -423,6 +423,14 @@ export function lintVideo(video) {
       if (c.endAfter && keptDialogue(c) == null) errors.push(`clip ${i + 1}: endAfter "${c.endAfter}" không có nguyên văn trong dialogue`);
     }
   }
+  // Cinematography variety reminder (warning only): encourage multi-angle / movement blocking per clip.
+  if (!isProductOnly(spec)) {
+    for (const [i, c] of (spec.clips ?? []).entries()) {
+      if (!c.camera?.trim()) {
+        warnings.push(`clip ${i + 1}: chưa ghi góc quay (camera) — nên ghi rõ 2–3 nhịp chuyển góc máy (vd: đi từ phía sau/xa lại gần, cận mặt rõ biểu cảm, cận cảnh/macro tay test sản phẩm, tracking ngoài đường / góc nghiêng 45°) để video hấp dẫn hơn`);
+      }
+    }
+  }
   const kept = usesVoiceover(spec) ? spoken.join(' ') : (spec.clips ?? []).map((c) => keptDialogue(c) ?? '').join(' ');
   const cartMentions = (` ${fold(kept)} `.match(/ gio hang /g) ?? []).length;
   if (cartMentions > (rules.maxCartMentions ?? 1)) {

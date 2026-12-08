@@ -68,7 +68,7 @@ Sau khi `tvc.mjs make` đã xong (mỗi lúc chỉ một lệnh dùng Chrome):
 node scripts/make.mjs <video1> <video2> …
 ```
 
-Chạy nền. Lệnh tạo clip, soát lời thoại (chép lời ngay trên máy, không tốn credit), căn phụ đề theo giờ nói thật, dán đoạn TVC vào câu `on`, rồi ghép. Hết tài khoản Flow thì dừng, báo người dùng, phần còn lại để lần sau (clip đã có được giữ).
+Chạy nền. Lệnh tạo clip, soát lời thoại (chép lời ngay trên máy, không tốn credit), dán đoạn TVC vào đúng câu `on`, giữ chữ ở ảnh bìa và `hookText` đầu video (không tạo phụ đề chạy suốt video vì `assemble.subtitles: false`), rồi ghép. Hết tài khoản Flow thì dừng, báo người dùng, phần còn lại để lần sau (clip đã có được giữ).
 
 ## 6. Soát và báo lại
 

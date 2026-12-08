@@ -205,6 +205,31 @@ Thay vì chốt một con số, dùng lối **Phủ định 3 mốc giảm dần
 
 > **Mẹo kiểm soát nhịp:** Trong video 20 giây (2 clip × 10 giây), để Clip 1 đánh trọn **Hook + Killer Proof** (không nói giá), sang Clip 2 nói **1 điểm trừ / lưu ý thật** (10–14 từ) + **1 mẫu phủ định giá + CTA ở trên** (22–25 từ) → tổng Clip 2 đạt ~34–38 từ, vừa đẹp chuẩn Muse (`28–39 từ/clip 10s`), không dư khoảng lặng cuối clip!
 
+## 2g. Đạo diễn Góc quay Điện ảnh, Đa dạng Khung cảnh & Review Rõ Ràng (BẮT BUỘC)
+
+Để video review **thật hay, chỉnh chu, xem không nhàm và giữ chân tới giây cuối**, tuyệt đối không quay kiểu đứng yên một góc trong phòng khách / bàn làm việc lặp đi lặp lại. Mọi kịch bản phải xoay vòng **3 trục điện ảnh**:
+
+### 1. Đa dạng Khung cảnh (`setting`) — xoay vòng giữa Trong nhà & Ngoài trời
+Không đặt 2 video liên tiếp cùng kiểu phòng khách / bàn làm việc. Chọn bối cảnh **đúng công năng sản phẩm** và xoay đều 4 nhóm không gian:
+- **Trong nhà đúng công năng:** bếp & bồn rửa sạch sáng (đồ bếp, lọc nước, tẩy rửa), phòng tắm gương lavabo (chăm sóc cá nhân), bàn làm việc có nắng cửa sổ (công nghệ/phụ kiện), bàn trang điểm đèn ấm (mỹ phẩm), lối vào cửa nhà / hành lang (cảnh đi từ phía sau lại), kệ trang trí / phòng khách có nắng xiên.
+- **Ngoài trời / Trên đường / Di chuyển:** vỉa hè con phố cây xanh buổi sáng/chiều nắng đẹp (đồ mặc, phụ kiện, công nghệ mang theo, đồ uống), cạnh xe máy / xe đạp / ô tô đỗ ngoài sân hoặc ven đường thoáng (phụ kiện xe, móc treo, găng tay, thơm xe), quán cà phê sân vườn ngoài trời.
+- **Ban công / Sân vườn / Thiên nhiên:** ban công nhiều cây xanh đầy nắng gió, sân thượng/hiên nhà chiều nắng vàng, công viên / sân vườn mát mẻ, bờ hồ xanh mát (dã ngoại, câu cá, thể thao).
+- *(Lưu ý nối clip: các clip trong **CÙNG 1 video** vẫn giữ chung 1 bối cảnh gốc copy nguyên văn `setting`, chỉ đổi góc máy & cự ly để nối mượt không nhảy cảnh; giữa **video này với video khác** phải đổi hẳn không gian!)*
+
+### 2. 6 kiểu Mở màn & Góc quay Điện ảnh (xoay vòng, KHÔNG lặp 1 kiểu!)
+Mỗi clip 10s (Muse) / 8s (Veo) bắt buộc chia rõ **3–4 nhịp chuyển cỡ cảnh trong `action` và `camera`** (đổi góc máy mỗi **2.5–3.2 giây**, ghi rõ trong trường `camera`):
+1. **Đi từ phía sau / từ xa bước lại gần ống kính (Walk-in Approach):** máy đặt ở hành lang, vỉa hè phố cây xanh hoặc sân vườn; giây 0–2.5 nhân vật bước đi từ phía sau/xa tiến lại gần ống kính (hoặc vừa đi vừa xoay người nhìn thẳng camera giơ rõ sản phẩm) → tạo chuyển động sống động hút mắt ngay giây đầu!
+2. **Cận mặt rõ biểu cảm → Đưa sản phẩm sát camera (Close-Up Face Hook):** giây 0–2 quay **cận mặt** rõ ánh mắt sắc nét, nét mặt tò mò/bất ngờ tự nhiên nói thẳng câu hook, rồi tay đẩy sát sản phẩm vào tiền cảnh → tạo kết nối trực diện cực mạnh với người xem.
+3. **Góc quay lùi theo bước đi ngoài đường (Street Tracking / Walk-and-Talk):** nhân vật vừa bước đi thoải mái trên vỉa hè nắng đẹp / cạnh xe / công viên vừa cầm sản phẩm nói trực diện ống kính, camera lùi mượt theo nhịp bước (handheld nhẹ kiểu vlog chuyên nghiệp).
+4. **Cận cảnh / Macro đôi tay thao tác ngay giây 0 → kéo ra cận mặt (Action-First Macro):** mở thẳng bằng cảnh cận bàn tay đang test thật (đổ nước, bóc dán, bật công tắc, xoay khớp) 1.5–2 giây → kéo máy ra gương mặt nhân vật tươi tắn giải thích.
+5. **Góc nghiêng 45° / Qua vai (OTS) tại đúng chỗ dùng thật:** đứng cạnh bồn rửa, cạnh xe máy, trước gương… máy quay hơi lệch 45° hoặc qua vai cho thấy trọn không gian thật, nhân vật quay nhìn thẳng ống kính tương tác tự nhiên.
+6. **Góc cận 2 tay đối chiếu Cũ vs Mới / Góc trên nhìn xuống (Top-Down):** đặt sản phẩm nổi bật giữa khung hình, tay test so sánh trực tiếp rồi chuyển sang cận mặt phản ứng hài lòng.
+
+### 3. Review RÕ RÀNG & Giữ chân xuyên suốt (Clear Review + Open Loop)
+- **Nói rõ ràng từng ý, 1 câu = 1 thông tin dễ hiểu ngay lần nghe đầu:** nêu thẳng sản phẩm giải quyết chuyện gì, cảm giác cầm/dùng thật ra sao, ai nên mua — bỏ hẳn câu dài lê thê hay thuật ngữ quảng cáo sáo rỗng.
+- **Tạo "Vòng tò mò giữ chân" (Open Loop) ở cuối Clip 1 (giây 8–10):** vừa khoe xong kết quả test ăn tiền, tung ngay vế nối lơ lửng sang Clip 2 (vd: *"…tưởng ngon hết rồi, nhưng dùng thật mới để ý đúng một chỗ này…"* / *"…nhưng trước khi chốt, soi kỹ chi tiết này kẻo mua nhầm…"* / *"…cơ mà có một điểm trừ nhỏ cần nói thẳng trước…"*) để người xem dính mắt xem hết Clip 2!
+- **Tỉ lệ khung hình chỉnh chu:** có đủ **3 lớp cỡ cảnh** trong 1 video 20s: (1) Mở màn chuyển động / đi lại hoặc cận mặt cuốn mắt → (2) Macro / cận cảnh tay test thật sắc nét chiếm ≥ 45% thời lượng → (3) Cận mặt chốt nhận định thật thà + trung cảnh chỉ tay góc dưới trái dứt khoát.
+
 ## 3. Cấu trúc thời gian
 
 - Style `chot_don` có cấu trúc riêng: 3 clip 10 giây (mục 8).

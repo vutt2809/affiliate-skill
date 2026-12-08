@@ -30,21 +30,28 @@ export default {
     'Nhân vật KHÔNG đeo kính trong suốt mọi khung hình; giữ đúng gương mặt nữ V-line thanh tú 23 tuổi, làn da trắng sứ và mái tóc rất dài màu nâu đen uốn sóng lơi bồng bềnh như ảnh chân dung.',
   body: 'Dáng người nữ tính cực đẹp và gợi cảm, vòng một đầy đặn quyến rũ, vòng eo con kiến thon gọn, bờ vai trần mảnh mai và xương quai xanh sắc nét.',
   presence:
-    'Thần thái reviewer vui vẻ, tươi tắn, duyên dáng và gần gũi đáng tin: gương mặt sáng cởi mở, ánh mắt có hồn nhìn thẳng ống kính như đang hào hứng mách món đồ hay cho một người bạn thân, ' +
+    'Thần thái reviewer chuyên nghiệp, vui vẻ, tươi tắn, duyên dáng và gần gũi đáng tin: nói rõ chữ mạch lạc truyền cảm, gương mặt sáng cởi mở, ánh mắt có hồn giao tiếp trực diện ống kính như đang hào hứng mách món đồ hay cho một người bạn thân, ' +
     'mỉm cười nhẹ tự nhiên đúng lúc khi khoe điểm ăn tiền hoặc thấy kết quả test ưng ý; biểu cảm sinh động vừa phải theo đúng nội dung ' +
-    '(nhíu mày nhẹ đồng cảm khi nêu nỗi khó chịu hoặc điểm trừ, mắt sáng tươi cười nhẹ khi thấy kết quả test tốt, khép môi mỉm cười thân thiện và gật đầu khi chốt — khẩu hình nói tự nhiên vừa tầm, TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi, không làm mặt lố, không cười khặt khặt hay khúc khích cuối clip), cử chỉ nhanh nhẹn dứt khoát tập trung cầm và thử trực tiếp sản phẩm trên tay; ' +
-    'ánh sáng studio trong trẻo tôn làn da trắng mịn và làm nổi bật sắc nét từng chi tiết sản phẩm ở tiền cảnh.',
+    '(nhíu mày nhẹ đồng cảm khi nêu nỗi khó chịu hoặc điểm trừ, mắt sáng tươi cười nhẹ khi thấy kết quả test tốt, khép môi mỉm cười thân thiện và gật đầu khi chốt — khẩu hình nói tự nhiên vừa tầm, TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi, không làm mặt lố, không cười khặt khặt hay khúc khích cuối clip), di chuyển nhẹ nhàng và thao tác tay nhanh nhẹn dứt khoát theo từng cỡ cảnh (bước từ xa lại gần, quay cận mặt biểu cảm sắc nét, giơ sát test sản phẩm thật); ' +
+    'ánh sáng tự nhiên trong trẻo chuẩn điện ảnh có chiều sâu trường ảnh đẹp tôn làn da trắng mịn và làm nổi bật sắc nét từng chi tiết sản phẩm ở tiền cảnh.',
 
   personality: ['vui vẻ', 'tươi tắn', 'chân thật', 'gần gũi'],
   hobbies: ['săn đồ tiện ích xinh xắn', 'làm đẹp', 'trang trí nhà cửa', 'dã ngoại nhẹ nhàng'],
   values: 'chia sẻ thật lòng những món đồ hay giá mềm bằng giọng nhẹ nhàng, nói đúng công dụng thật của sản phẩm',
 
   settings: [
-    'phòng khách sáng sủa gọn gàng có ánh nắng tự nhiên',
-    'góc ngồi cạnh cửa sổ ánh nắng nhẹ buổi chiều',
-    'bàn trang điểm nhỏ xinh có đèn ấm',
-    'góc bếp hiện đại sáng sạch',
-    'bờ hồ xanh mát buổi chiều nắng nhẹ',
+    'phòng khách sáng sủa gọn gàng có ánh nắng mai tự nhiên chiếu xiên',
+    'ban công chung cư nhiều cây xanh đầy nắng gió nhẹ buổi sáng',
+    'vỉa hè con phố đẹp rợp bóng cây buổi chiều nắng vàng, hậu cảnh phố mờ sâu',
+    'quán cà phê ngoài trời ánh nắng dịu, bàn đá sáng tối giản',
+    'lối vào hành lang / cửa nhà sáng đẹp (hợp cảnh nhân vật bước từ phía sau tiến lại gần ống kính)',
+    'góc bếp hiện đại sáng sạch cạnh bồn rửa và kệ gỗ tinh tế',
+    'bàn trang điểm nhỏ xinh có gương và ánh đèn ấm tôn da',
+    'phòng tắm tối giản sạch sáng trước gương lavabo',
+    'sân vườn / công viên xanh mát nắng dịu buổi chiều',
+    'bên cạnh xe máy / xe đạp trên con đường thoáng sạch có hàng cây xanh',
+    'bờ hồ xanh mát buổi chiều nắng nhẹ lấp lánh mặt nước',
+    'góc cửa sổ phòng ngủ tối giản rèm voan trắng ánh nắng nhẹ',
   ],
 
   // Tủ đồ: gợi cảm quyến rũ, ưu tiên áo sát nách / hai dây cổ sâu ôm dáng tôn vòng một, bờ vai và eo thon,

@@ -141,9 +141,9 @@ test('muse multi-account: normalizeMuseTarget, auto-discovery of muse-* profiles
       'muse-2': {day, usedToday: 0, lastUsedAt: 0, status: 'ready'},
       'muse-3': {day, usedToday: 0, status: 'limit', cooldownUntil: now + 60_000},
     };
-    assert.equal(pickMuseAccount([], {accounts: discovered, state, now})?.label, 'muse-2');
-    assert.equal(pickMuseAccount(['muse-2'], {accounts: discovered, state, now})?.label, 'muse-1');
-    assert.equal(pickMuseAccount(['muse-1', 'muse-2'], {accounts: discovered, state, now}), null);
+    assert.equal(pickMuseAccount([], {accounts: discovered, state, now, cacheDir: tmp})?.label, 'muse-2');
+    assert.equal(pickMuseAccount(['muse-2'], {accounts: discovered, state, now, cacheDir: tmp})?.label, 'muse-1');
+    assert.equal(pickMuseAccount(['muse-1', 'muse-2'], {accounts: discovered, state, now, cacheDir: tmp}), null);
 
     // Parallel busy-account avoidance: simulate another live process (ppid) holding muse-account-muse-2.lock.
     const cacheDir = mkdtempSync(path.join(os.tmpdir(), 'muse-cache-'));

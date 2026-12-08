@@ -38,7 +38,8 @@ function printAccounts() {
       : '';
     const icon = a.status === 'ready' ? (a.busy ? '⏳' : '✔') : a.status === 'needs_login' ? '✖' : '⏳';
     const stateLabel = a.status === 'ready' && a.busy ? 'đang bận' : a.status;
-    console.log(`  ${icon} ${a.label.padEnd(10)} profile=${a.profile.padEnd(10)} hôm nay: ${a.usedToday} clip · ${stateLabel}${until}${a.reason ? ` (${a.reason})` : ''}`);
+    const vpnTag = a.vpn ? ' · 🛡 VPN' : '';
+    console.log(`  ${icon} ${a.label.padEnd(10)} profile=${a.profile.padEnd(10)} hôm nay: ${a.usedToday} clip · ${stateLabel}${vpnTag}${until}${a.reason ? ` (${a.reason})` : ''}`);
   }
 }
 

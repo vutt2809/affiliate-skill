@@ -1346,6 +1346,23 @@ export class TelegramBot {
     let header = '';
     let keyboard = null;
     const detailLines = [];
+    const productUrl = String(resObj.productUrl || resObj.productLink || resObj.affiliateUrl || job.raw_url || '').trim();
+    const productId = String(resObj.productId || job.product_id || job.payload?.productId || '').trim();
+    const openProductRow = /^https?:\/\//i.test(productUrl)
+      ? [{text: '🛍️ Mở link sản phẩm', url: productUrl}]
+      : null;
+    const cleanMessage = (() => {
+      const msg = String(resObj.message ?? '').trim();
+      if (!msg) return '';
+      if (productUrl && msg.includes(productUrl)) {
+        return msg
+          .split(/\r?\n/)
+          .filter((l) => !l.includes(productUrl) && !(productId && /^\s*🆔\s*Mã SP:/i.test(l)))
+          .join('\n')
+          .trim();
+      }
+      return msg;
+    })();
 
     if (status === 'done') {
       header = `✅ <b>Hoàn thành video — Job #${job.id}</b>`;
@@ -1353,19 +1370,27 @@ export class TelegramBot {
       if (resObj.channel) detailLines.push(`📺 Kênh: <b>${escapeHtml(resObj.channel)}</b>`);
       if (resObj.videoSlug) detailLines.push(`🎬 Video: <code>${escapeHtml(resObj.videoSlug)}</code>`);
       if (resObj.style) detailLines.push(`🎨 Style: ${escapeHtml(resObj.style)}`);
-      if (resObj.message) detailLines.push(`💬 ${escapeHtml(resObj.message)}`);
+      if (productUrl) detailLines.push(`🔗 Link SP: ${escapeHtml(productUrl)}`);
+      if (productId) detailLines.push(`🆔 Mã SP: <code>${escapeHtml(productId)}</code>`);
+      if (cleanMessage) detailLines.push(`💬 ${escapeHtml(cleanMessage)}`);
       keyboard = {
-        inline_keyboard: [[{text: '🗑️ Hủy lịch', callback_data: `cancel_schedule:${job.id}`}]],
+        inline_keyboard: [
+          ...(openProductRow ? [openProductRow] : []),
+          [{text: '🗑️ Hủy lịch', callback_data: `cancel_schedule:${job.id}`}],
+        ],
       };
     } else if (status === 'needs_review') {
       header = `⚠️ <b>Video cần duyệt — Job #${job.id}</b>`;
       if (resObj.videoSlug) detailLines.push(`🎬 Video: <code>${escapeHtml(resObj.videoSlug)}</code>`);
+      if (productUrl) detailLines.push(`🔗 Link SP: ${escapeHtml(productUrl)}`);
+      if (productId) detailLines.push(`🆔 Mã SP: <code>${escapeHtml(productId)}</code>`);
       if (errText) detailLines.push(`🔎 Lý do: ${escapeHtml(errText)}`);
       if (Array.isArray(resObj.dialogueIssues) && resObj.dialogueIssues.length) {
         detailLines.push(`🗣️ Lỗi thoại: ${escapeHtml(resObj.dialogueIssues.slice(0, 3).join('; '))}`);
       }
       keyboard = {
         inline_keyboard: [
+          ...(openProductRow ? [openProductRow] : []),
           [
             {text: '🔄 Render lại', callback_data: `retry_job:${job.id}`},
             {text: '✅ Vẫn lên lịch', callback_data: `approve_schedule:${job.id}`},

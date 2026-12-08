@@ -1145,11 +1145,44 @@ export async function executeJob(job, options = {}) {
       });
     }
 
-    // Normalize parsed fields so VPS Telegram Bot (`videoSlug`, `productSlug`) and auto-pipeline (`video`, `slug`) match
+    // Normalize parsed fields so VPS Telegram Bot (`videoSlug`, `productSlug`, `productUrl`, `productId`)
+    // and auto-pipeline (`video`, `slug`) always match, and always attach the product link for TikTok Showcase.
     if (parsed && typeof parsed === 'object') {
       if (!parsed.videoSlug && parsed.video) parsed.videoSlug = parsed.video;
       if (!parsed.productSlug && (parsed.product || parsed.slug)) {
         parsed.productSlug = parsed.product || parsed.slug;
+      }
+      const productsIdx = readJson(path.join(rootDir, 'products.json'), null)?.products ?? {};
+      const wantedPid = String(parsed.productId ?? job.product_id ?? payload.productId ?? '').trim();
+      const prodEntry =
+        (parsed.productSlug && productsIdx[parsed.productSlug]) ||
+        (wantedPid && Object.values(productsIdx).find((p) => String(p?.productId ?? '') === wantedPid)) ||
+        null;
+      const rawShortUrl = String(job.raw_url ?? payload.rawUrl ?? '').trim();
+      const prodLinkCandidate =
+        parsed.productUrl ||
+        parsed.productLink ||
+        (/^https?:\/\/(vt|vm)\.tiktok\.com\//i.test(rawShortUrl) ? rawShortUrl : '') ||
+        prodEntry?.affiliateUrl ||
+        prodEntry?.url ||
+        rawShortUrl ||
+        String(payload.url ?? '').trim() ||
+        null;
+      const resolvedProductId =
+        String(parsed.productId ?? prodEntry?.productId ?? job.product_id ?? payload.productId ?? '').trim() || null;
+      if (prodLinkCandidate) {
+        parsed.productUrl = prodLinkCandidate;
+        parsed.productLink = prodLinkCandidate;
+      }
+      if (resolvedProductId) parsed.productId = resolvedProductId;
+
+      const rawSt = String(parsed.status ?? '').trim().toLowerCase();
+      if (prodLinkCandidate && ['done', 'ready', 'scheduled', 'needs_review'].includes(rawSt)) {
+        const existingMsg = String(parsed.message ?? '').trim();
+        if (!existingMsg.includes(prodLinkCandidate)) {
+          const linkNote = `🔗 Link SP (thêm trưng bày): ${prodLinkCandidate}${resolvedProductId ? `\n🆔 Mã SP: ${resolvedProductId}` : ''}`;
+          parsed.message = existingMsg ? `${existingMsg}\n${linkNote}` : linkNote;
+        }
       }
     }
 

@@ -15,6 +15,7 @@ import {isChromeLockedByOther, openBrowser} from './browser.mjs';
 import {museAttachments} from './muse-prompt.mjs';
 import {P, isLockHeldByOther, readJson, sleep, withFileLock, withFileLockSync, writeJson} from './util.mjs';
 import {clipSecondsOf} from './video.mjs';
+import {detectVpnExtension, ensureProfileVpn} from './vpn.mjs';
 
 export class MuseError extends Error {
   /** kind: needs_login | refused | limit | stuck | timeout | bad_format | error */
@@ -94,7 +95,7 @@ export function isMuseAccountBusy(account, {cacheDir = P.cache} = {}) {
   );
 }
 
-export function museAccountsStatus({accounts = museAccounts(), state = loadState(), now = Date.now(), cacheDir = P.cache} = {}) {
+export function museAccountsStatus({accounts = museAccounts(), state = loadState(), now = Date.now(), cacheDir = P.cache, profilesRoot} = {}) {
   const day = todayKey();
   return accounts.map((a) => {
     const s = state[a.label] ?? {};
@@ -102,6 +103,7 @@ export function museAccountsStatus({accounts = museAccounts(), state = loadState
     const cooldownUntil = s.cooldownUntil && s.cooldownUntil > now ? s.cooldownUntil : null;
     const status = s.status === 'needs_login' ? 'needs_login' : cooldownUntil ? (s.status || 'cooldown') : 'ready';
     const busy = isMuseAccountBusy(a, {cacheDir});
+    const vpn = Boolean(detectVpnExtension(a.profile, {profilesRoot}));
     return {
       ...a,
       usedToday,
@@ -109,6 +111,7 @@ export function museAccountsStatus({accounts = museAccounts(), state = loadState
       cooldownUntil,
       status,
       busy,
+      vpn,
       reason: status === 'ready' ? '' : s.reason ?? '',
     };
   });
@@ -188,7 +191,7 @@ export function resetMuseState(label = null, file = STATE_FILE()) {
   }, {dir});
 }
 
-const LOGIN_RE = /Log in or create an account|Mobile number or email/i;
+const LOGIN_RE = /Log in or create an account|Mobile number or email|Log into Muse|Use another account/i;
 export const PROGRESS_RE = /Creating video|Generating\s*video|Generating|making something|Working on|Đang tạo video|🎬/i;
 const LIMIT_RE = /giới hạn|hết lượt|quá nhiều|đạt giới hạn|rate limit|limit reached|quota|too many|try again later|thử lại sau/i;
 const REFUSE_RE = /không thể (tạo|thực hiện|giúp)|xin lỗi|rất tiếc|vi phạm|chính sách|can.?t (create|generate|help)|cannot|unable to|sorry|policy/i;
@@ -212,15 +215,29 @@ export function inspectMuseTurn(pageText, anchor, busy = false) {
 }
 
 const browsers = new Map();
+const vpnReadyProfiles = new Set();
 const browserFor = (profile, mode) => {
   const key = `${profile}::${mode}`;
-  if (!browsers.has(key)) browsers.set(key, openBrowser(profile, {mode}));
+  if (!browsers.has(key)) {
+    browsers.set(
+      key,
+      (async () => {
+        const b = await openBrowser(profile, {mode});
+        // If this Chrome profile has a VPN extension installed (e.g. VeePN on muse-3), turn it ON
+        // before opening Muse so Muse detects the US region cleanly; profiles without VPN skip this.
+        const vpn = await ensureProfileVpn(b, profile);
+        if (vpn.hasVpn && vpn.connected) vpnReadyProfiles.add(key);
+        return b;
+      })(),
+    );
+  }
   return browsers.get(key);
 };
 
 export async function closeMuseBrowser(profile, mode = cfg().browserMode) {
   const key = `${profile}::${mode}`;
   const promise = browsers.get(key);
+  vpnReadyProfiles.delete(key);
   if (!promise) return;
   browsers.delete(key);
   try {
@@ -232,6 +249,7 @@ export async function closeMuseBrowser(profile, mode = cfg().browserMode) {
 export async function closeAllMuseBrowsers() {
   const entries = [...browsers.entries()];
   browsers.clear();
+  vpnReadyProfiles.clear();
   for (const [, promise] of entries) {
     try {
       const b = await promise;
@@ -240,8 +258,39 @@ export async function closeAllMuseBrowsers() {
   }
 }
 
-/** Opens a fresh side chat; throws needs_login when Muse shows its sign-in page. */
-async function openChat(page, profile = cfg().profile) {
+const REGION_BLOCK_RE = /not available in your (country|region)|unavailable in your (country|region)|không khả dụng ở khu vực/i;
+const SOMETHING_WRONG_RE = /something went wrong/i;
+
+async function dismissVpnPagePromo(page) {
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('button, a, [role="button"]')) {
+      const txt = (el.innerText || '').trim();
+      if (/^no,\s*thanks$/i.test(txt) && /higher speeds|trial|premium/i.test(el.parentElement?.innerText || '')) {
+        el.click();
+        return true;
+      }
+    }
+    return false;
+  }).catch(() => false);
+}
+
+async function recoverMuseErrorPage(page) {
+  const clicked = await page.evaluate(() => {
+    for (const b of document.querySelectorAll('button, [role="button"]')) {
+      if (/try again|thử lại/i.test((b.innerText || '').trim())) {
+        b.click();
+        return true;
+      }
+    }
+    return false;
+  }).catch(() => false);
+  if (!clicked) {
+    await page.reload({waitUntil: 'domcontentloaded', timeout: 60_000}).catch(() => {});
+  }
+}
+
+/** Opens a fresh side chat; recovers automatically from transient "Something went wrong" / region screens on VPN. */
+async function openChat(page, profile = cfg().profile, {needUpload = false, log = () => {}} = {}) {
   for (let k = 0; ; k++) {
     try {
       await page.goto(newChatUrl(), {waitUntil: 'domcontentloaded', timeout: 60_000});
@@ -251,14 +300,35 @@ async function openChat(page, profile = cfg().profile) {
       await sleep(4000);
     }
   }
-  for (let t = 0; t < 60; t++) {
+  let retries = 0;
+  for (let t = 0; t < 80; t++) {
+    await dismissVpnPagePromo(page);
     const text = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
     if (LOGIN_RE.test(text)) {
       const cmd = profile === (cfg().profile ?? 'auto') ? 'node scripts/muse.mjs login' : `node scripts/muse.mjs login ${profile}`;
       throw new MuseError('needs_login', `Muse chưa đăng nhập trong profile "${profile}": chạy ${cmd} (tự đăng nhập, rồi đóng cửa sổ)`);
     }
-    if (await page.locator('textarea').count()) return;
+    if ((SOMETHING_WRONG_RE.test(text) || REGION_BLOCK_RE.test(text)) && retries < 3) {
+      retries++;
+      log(`    · Muse báo "${REGION_BLOCK_RE.test(text) ? 'sai khu vực' : 'Something went wrong'}", tự tải lại (${retries}/3)…`);
+      await sleep(2500);
+      await recoverMuseErrorPage(page);
+      await sleep(2000);
+      continue;
+    }
+    const hasBox = (await page.locator('textarea').count()) > 0;
+    const hasUpload = !needUpload || (await page.locator('input[type=file]').count()) > 0;
+    if (hasBox && hasUpload && !SOMETHING_WRONG_RE.test(text)) {
+      // Confirm React hydration didn't immediately flip to "Something went wrong" on slow VPN.
+      await sleep(700);
+      const after = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
+      if (!SOMETHING_WRONG_RE.test(after) && (await page.locator('textarea').count()) > 0) return;
+    }
     await sleep(500);
+  }
+  const finalText = await page.evaluate(() => document.body?.innerText ?? '').catch(() => '');
+  if (SOMETHING_WRONG_RE.test(finalText)) {
+    throw new MuseError('error', 'Muse liên tục báo "Something went wrong" (thường do VPN free chập chờn hoặc IP bị giới hạn)');
   }
   throw new MuseError('error', 'Không thấy khung chat của Muse (giao diện đổi, hoặc mạng chậm)');
 }
@@ -276,36 +346,51 @@ async function attach(page, files) {
   throw new MuseError('error', `Muse chỉ nhận ${await attachmentCount(page)}/${files.length} ảnh đính kèm`);
 }
 
-/** The composer is empty once Muse took the message. */
-const sent = async (page, box) => (await box.inputValue().catch(() => '')).trim() === '' || PROGRESS_RE.test(await page.evaluate(() => document.body.innerText).catch(() => ''));
+/** The composer is empty once Muse actually took the message (never rely on body text alone, which can match sidebar/prompt text). */
+const sent = async (page, box) => {
+  const val = (await box.inputValue().catch(() => null));
+  if (val === null) return false;
+  return val.trim() === '';
+};
 
 /**
- * Sends the message: Enter, and when the text is still in the box a few seconds later (Enter was swallowed with a
- * long message plus pictures), a click on the send arrow (the composer button that is not attach / dictate / remove).
+ * Sends the message: tries the Send (↑) button directly (and Enter as fallback), verifying the
+ * composer actually empties so we never sit 6 minutes waiting on an unsent draft.
  */
 async function submit(page, box) {
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    if (attempt === 1) await box.press('Enter');
-    else {
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    await dismissVpnPagePromo(page);
+    if (attempt === 1) {
+      await box.focus().catch(() => {});
+      await box.press('Enter').catch(() => {});
+    } else {
       const clicked = await page.evaluate(() => {
-        let root = document.querySelector('textarea');
-        for (let i = 0; i < 6 && root.parentElement; i++) {
+        const ta = document.querySelector('textarea');
+        if (!ta) return false;
+        let root = ta;
+        for (let i = 0; i < 8 && root.parentElement; i++) {
           root = root.parentElement;
           if (root.querySelectorAll('button').length >= 3) break;
         }
-        const skip = /attach|dictate|remove|đính kèm/i;
-        const send = [...root.querySelectorAll('button')].filter((b) => !skip.test(b.getAttribute('aria-label') ?? '')).at(-1);
-        send?.click();
-        return Boolean(send);
+        const skip = /attach|dictate|voice|mic|remove|đính kèm|xoá|xóa/i;
+        const btns = [...root.querySelectorAll('button')].filter((b) => {
+          if (b.disabled) return false;
+          const label = `${b.getAttribute('aria-label') ?? ''} ${b.getAttribute('title') ?? ''} ${b.innerText ?? ''}`;
+          return !skip.test(label);
+        });
+        const send = btns.find((b) => /send|submit|gửi/i.test(b.getAttribute('aria-label') ?? '')) ?? btns.at(-1);
+        if (!send) return false;
+        send.click();
+        return true;
       });
-      if (!clicked) await box.press('Enter');
+      if (!clicked) await box.press('Enter').catch(() => {});
     }
-    for (let t = 0; t < 10; t++) {
+    for (let t = 0; t < 12; t++) {
       await sleep(500);
       if (await sent(page, box)) return;
     }
   }
-  throw new MuseError('error', 'Muse không nhận tin nhắn (nút gửi không phản hồi)');
+  throw new MuseError('error', 'Muse không nhận tin nhắn (prompt vẫn còn trong ô nhập sau khi bấm gửi)');
 }
 
 const snapshot = (page) =>
@@ -363,9 +448,9 @@ export async function renderMuseClip({prompt, images = {}, outFile, order = 1, m
   const page = await (await browserFor(profile, mode ?? cfg().browserMode)).newPage();
   const started = Date.now();
   try {
-    await openChat(page, profile);
     const files = museAttachments(images).map((a) => a.file);
     for (const f of files) if (!existsSync(f)) throw new MuseError('error', `Không thấy ảnh đính kèm ${f}`);
+    await openChat(page, profile, {needUpload: files.length > 0, log});
     if (files.length) await attach(page, files);
     const box = page.locator('textarea').first();
     await box.fill(prompt);
@@ -376,12 +461,23 @@ export async function renderMuseClip({prompt, images = {}, outFile, order = 1, m
 
     const timeoutMs = cfg().timeoutMinutes * 60_000;
     let followUps = 0;
+    let errorRecoveries = 0;
     let waitingSince = Date.now();
     let told = false;
     for (;;) {
       if (Date.now() - started > timeoutMs) throw new MuseError('timeout', `Quá ${cfg().timeoutMinutes} phút Muse chưa trả video`);
       await sleep(4000);
+      await dismissVpnPagePromo(page);
       const s = await snapshot(page);
+      // Recover if Muse temporarily crashes to "Something went wrong" mid-generation (e.g. free VPN hiccup).
+      if (SOMETHING_WRONG_RE.test(s.text) && errorRecoveries < 4) {
+        errorRecoveries++;
+        log(`    · Muse gặp lỗi "Something went wrong" giữa chừng, tự bấm Try again (${errorRecoveries}/4)…`);
+        await recoverMuseErrorPage(page);
+        waitingSince = Date.now();
+        await sleep(3000);
+        continue;
+      }
       // The page also plays Muse's 480x480 avatar loop: a generated clip is at least 640 px on its long side.
       const ready = s.videos.find((v) => v.d >= 3 && Math.max(v.w, v.h) >= 640);
       if (ready) {

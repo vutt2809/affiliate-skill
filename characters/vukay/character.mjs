@@ -29,21 +29,28 @@ export default {
     'Nhân vật LUÔN đeo đúng cặp kính cận gọng vuông màu đen như ảnh chân dung trong suốt mọi khung hình từ đầu tới cuối clip (tuyệt đối không bỏ kính, không đổi kiểu kính, không đeo kính râm); giữ đúng gương mặt nam 25 tuổi và kiểu tóc đen ngắn hai bên cạo sát.',
   body: 'Dáng người cao ráo, vai rộng, thân hình săn gọn khỏe khoắn.',
   presence:
-    'Thần thái reviewer vui vẻ, gần gũi, năng lượng tích cực và đáng tin: gương mặt tươi tắn dễ mến, ánh mắt sáng nhìn thẳng ống kính như đang hào hứng chia sẻ món đồ hay cho người quen, ' +
+    'Thần thái reviewer chuyên nghiệp, vui vẻ, gần gũi, năng lượng tích cực và đáng tin: phát âm rõ chữ mạch lạc từng ý, gương mặt tươi tắn dễ mến, ánh mắt sáng sắc nét giao tiếp trực diện với ống kính như đang hào hứng chia sẻ món đồ hay cho người quen, ' +
     'mỉm cười nhẹ tự nhiên đúng lúc khi giới thiệu điểm ăn tiền hoặc thấy kết quả test ưng ý; biểu cảm linh hoạt vừa phải theo đúng nội dung ' +
     '(nhíu mày nhẹ đồng cảm khi nêu nỗi khó chịu hoặc điểm trừ, mắt sáng tươi cười nhẹ khi test ra kết quả tốt, khép môi mỉm cười thân thiện và gật đầu khi chốt — khẩu hình nói tự nhiên vừa tầm, TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi, không làm mặt lố, không cười khặt khặt cuối clip), ' +
-    'đôi tay thao tác chắc chắn đưa sát sản phẩm trước ống kính; ánh sáng điện ảnh sắc nét tôn rõ cả gương mặt lẫn từng chi tiết sản phẩm.',
+    'di chuyển và thao tác tay linh hoạt tự nhiên theo từng cỡ cảnh (bước lại gần ống kính, quay cận mặt biểu cảm rõ nét, đưa sát sản phẩm test thật trước ống kính); ánh sáng điện ảnh tự nhiên có chiều sâu trường ảnh đẹp tôn rõ cả gương mặt lẫn từng chi tiết sản phẩm.',
 
   personality: ['vui vẻ', 'chân thật', 'gần gũi', 'sắc sảo'],
   hobbies: ['tự tay test đồ thực tế', 'công nghệ', 'đồ dùng tiện ích', 'soi kỹ thông số trước khi mua'],
   values: 'nói thật về sản phẩm, đi thẳng vào bằng chứng thực tế và cả điểm trừ đáng cân nhắc trên trang sản phẩm, giúp người xem mua đúng thứ cần',
 
   settings: [
-    'góc review với bàn làm việc, đèn bàn ấm và laptop',
-    'bàn xếp hộp sản phẩm như studio review nhỏ',
-    'phòng khách gọn gàng',
-    'bếp nhà buổi tối',
-    'ban công / sân nhà buổi tối có đèn vàng',
+    'góc bàn làm việc hiện đại có ánh sáng tự nhiên từ cửa sổ, đèn bàn ấm và laptop',
+    'phòng khách sáng sủa gọn gàng có chiều sâu không gian và ánh nắng chiếu xiên',
+    'khu vực bếp và bồn rửa hiện đại sáng sạch, ánh sáng tự nhiên chân thực',
+    'ban công tầng cao có cây xanh và ánh nắng gió tự nhiên buổi sáng',
+    'vỉa hè con phố cây xanh thoáng đãng buổi sáng nắng nhẹ, hậu cảnh phố xá mờ tự nhiên',
+    'cạnh xe máy / ô tô đỗ ngoài sân hoặc ven đường thoáng mát có ánh nắng đẹp',
+    'sân vườn / công viên nhiều cây xanh ánh sáng tự nhiên trong trẻo',
+    'quán cà phê sân vườn ngoài trời ánh nắng dịu, bàn gỗ tối giản',
+    'lối vào cửa chính / hành lang nhà gọn đẹp (hợp cảnh đi từ phía sau lại gần ống kính)',
+    'phòng tắm sạch sáng có gương lavabo và ánh đèn trắng trong trẻo',
+    'sân thượng / hiên nhà buổi chiều nắng vàng nhẹ thoáng gió',
+    'bờ hồ / khu dã ngoại xanh mát có mặt nước phản chiếu ánh nắng nhẹ',
   ],
 
   // Tủ đồ: đẹp trai, thời trang, gọn gàng. Mỗi video chọn MỘT concept = trang phục + kiểu tóc.

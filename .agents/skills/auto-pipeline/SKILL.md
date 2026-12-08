@@ -112,12 +112,15 @@ Trước khi thực thi từng bước, **đọc trực tiếp** 3 file hướng
      - **Trọng tâm sắc gọn theo đúng mạch tâm lý:**
        - Với **Muse 20s (2 clip × 10s)** hoặc **Flow Veo 16s (2 clip × 8s)**: Clip 1 = Hook rõ sản phẩm (0–3s) + 1 Điểm chí mạng (Killer Proof, cận cảnh tay test sản phẩm) → Clip 2 = 1 Điểm trừ / Lưu ý thật (Honest Caveat) + Phủ định giá mở 3 mốc + CTA Giỏ hàng (`ctaArrow: true`, nhắc "giỏ hàng" tối đa 1 lần ở cuối clip cuối).
        - Với **Flow Veo 24s (3 clip × 8s)**: Clip 1 = Hook rõ sản phẩm + mở Killer Proof → Clip 2 = Cận cảnh Killer Proof + 1 Điểm trừ / Lưu ý thật (Honest Caveat) → Clip 3 = Phủ định giá mở 3 mốc + Mỗi tài khoản một mức giá + CTA Giỏ hàng ở cuối clip 3.
+     - **Review RÕ RÀNG, giữ chân tới giây cuối (Open Loop) & 1 trọng tâm:** đi đúng mạch **Hook rõ sản phẩm (0–3s) → 1 Killer Proof cận cảnh/macro tay test thật (3–7.5s) → Câu mở vòng tò mò giữ chân nối sang Clip 2 (7.5–10s: *"tưởng ngon hết rồi nhưng để ý 1 chỗ này…"* / *"trước khi chốt soi kỹ điểm này…"*) → 1 Honest Caveat / điểm trừ thật (10–14.5s, nêu rõ ai nên / không nên mua) → Phủ định giá mở & CTA giỏ hàng (14.5–20s)**. Lời thoại mạch lạc rõ từng ý, câu ngắn tự nhiên.
+     - **Đa dạng Góc quay điện ảnh & Khung cảnh (`docs/kich-ban.md` mục 2g):** xoay vòng bối cảnh thực tế theo công năng giữa **trong nhà** (bếp/bồn rửa, phòng tắm, bàn làm việc, hành lang/lối vào, ban công) và **ngoài trời / trên đường** (vỉa hè phố cây xanh, cạnh xe máy/ô tô, quán cà phê ngoài trời, công viên/bờ hồ) — không lặp phòng khách/bàn review 2 video liền. Bắt buộc ghi rõ trong `camera` & `action` **3–4 nhịp đổi góc máy mỗi clip** (mỗi 2.5–3.2s): kết hợp **đi từ phía sau/xa bước lại gần ống kính**, **cận mặt rõ biểu cảm**, **macro đôi tay test thật**, **tracking theo bước đi / góc nghiêng 45° / qua vai** — cấm đứng đơ 1 góc máy tĩnh!
      - **Chống gậy "Vi phạm về giá gây hiểu lầm" (`docs/kich-ban.md` mục 2f):** TUYỆT ĐỐI không ghi giá tiền vào `title`, `caption`, `hookText`, `thumbnail.*`, `hashtags` hay mô tả cảnh (tool đã tắt giá trên video & ảnh bìa). Trong lời thoại: **CẤM** nói giá cố định (*"chỉ 57K"*, *"57 nghìn"*, *"57.000đ"*) và **CẤM** hứa *"chưa tới X"* / *"dưới X"* / *"chỉ từ X"*; dùng lối **phủ định 3 mốc giảm dần kẹp trên & dưới giá thật viết bằng chữ** (vd SP ~57K: *"không phải một trăm, không phải sáu mươi, cũng không phải năm mươi nghìn đâu. Mỗi tài khoản sẽ thấy một mức giá khác nhau, bạn bấm giỏ hàng góc trái xem giá thực tế của mình nhé"*) hoặc không nhắc con số giá nào và chỉ nhấn mỗi tài khoản có mức trợ giá riêng.
      - **Diễn xuất vui vẻ, tươi cười tự nhiên vừa phải — KHÔNG há miệng to/trợn mắt, KHÔNG lố, KHÔNG cười khặt khặt cuối clip:** tả nhân vật cởi mở, thân thiện, khẩu hình nói vừa tầm mềm mại (tránh mặt nghiêm nghị cứng nhắc và tránh há miệng quá to/trợn mắt/chu môi lố trên Veo 3.1; mỗi clip đều có thay đổi góc máy hoặc động tác tay thật trên sản phẩm; cuối clip khép môi mỉm cười nhẹ và gật đầu). Cấm các từ gây biểu cảm lố hoặc cười thành tiếng (`cười khặt khặt`, `cười khúc khích`, `cười toe toét`, `cười phá lên`, `haha`, `hihi`, `làm mặt lố`, `tếu táo`, `lầy lội`) trong `hook`, `action`, `camera`, `scene`.
      - **Mật độ thoại theo từng AI:**
        - **Muse (10s/clip):** mỗi clip 26–36 từ, **riêng clip cuối ≥ 28 từ** để không dư khoảng lặng cuối clip. Copy nguyên văn `setting` sang clip 2, nối động tác mượt ở giây ~10.
        - **Google Flow Veo 3.1 (8s/clip):** mỗi clip **19–27 từ** (`2.2–3.6` từ/giây — vừa khít 8 giây tiếng Việt tự nhiên, không bị cắt câu). Copy nguyên văn `setting` sang mọi clip để Start Frame (clip 1) và khung cuối nối tiếp (clip 2, 3) mượt như một cú máy.
        - **Google Flow Omni (15s/clip):** mỗi clip 30–46 từ (`1.8–3.2` từ/giây).
+     - **KHÔNG chèn phụ đề lời nói chạy suốt video:** `affiliate.config.mjs` đã đặt `assemble.subtitles: false` — chỉ giữ chữ nổi bật ở ảnh bìa (`thumbnail.jpg`) và dòng `hookText` đầu video (~2.8s), **KHÔNG đặt `"subtitles": true`** trong `script.json` trừ khi người dùng yêu cầu riêng.
      - **Thumbnail nổi bật (RÕ SẢN PHẨM + GỢI TÒ MÒ, KHÔNG hiện giá, KHÔNG cắt trán):** dùng mẫu nổi bật (`noi-bat` / `poster-review` / `the-san-pham` — ưu tiên để tự xoay vòng), điền `headline` ngắn là câu Hook gây tò mò/cảnh báo/kiểm chứng có tên sản phẩm + `*…*` (KHÔNG lặp lại y hệt `thumbnail.name` kiểu nhãn hàng Shopee), `badge` 2–3 từ (vd `"SOI KỸ NGAY"` / `"TEST THẬT"` — tuyệt đối không ghi giá và không đặt `thumbnail.price`).
    - Chạy kiểm tra kịch bản:
      ```bash
@@ -129,7 +132,7 @@ Trước khi thực thi từng bước, **đọc trực tiếp** 3 file hướng
    ```bash
    node scripts/make.mjs videos/<videoSlug>
    ```
-   (Tự động đọc `provider`, `flowModel`, `flowMode` trong `script.json`: chạy Muse AI hoặc Google Flow Veo 3.1 / Omni → Whisper soát lời thoại ghi `audio/dialogue.json` & `render.json` → `assemble.mjs` dán logo nhân vật, phụ đề, thẻ giỏ hàng 3D, `check.jpg`, `thumbnail.jpg`.)
+   (Tự động đọc `provider`, `flowModel`, `flowMode` trong `script.json`: chạy Muse AI hoặc Google Flow Veo 3.1 / Omni → Whisper soát lời thoại ghi `audio/dialogue.json` & `render.json` → `assemble.mjs` dán logo nhân vật, dòng `hookText` đầu video, thẻ giỏ hàng 3D, `check.jpg`, `thumbnail.jpg` — **không chèn phụ đề lời nói chạy suốt video**.)
    - Nếu gặp lỗi `needs_login`, `out_of_credit` hoặc `limit` của Muse / Google Flow: dừng, chạy `npm run cleanup`, in `PIPELINE_RESULT` trạng thái `"error"` kèm thông báo rõ (nhắc `node scripts/muse.mjs login` hoặc `node scripts/flow.mjs login` / `node scripts/flow.mjs credits`, tuyệt đối không tự nhập mật khẩu).
 
 4. **QUAN TRỌNG — Lưu bản sao ảnh soát TRƯỚC khi bước đăng xoá thư mục video:**
@@ -153,22 +156,24 @@ Trước khi thực thi từng bước, **đọc trực tiếp** 3 file hướng
 1. **Cổng kiểm định chất lượng tự động (`auto_with_gate`):**
    Chặn lên lịch nếu xảy ra **bất kỳ** điều kiện nào sau đây:
    - `render.json` có `dialogue.ok === false` (lỗi lời thoại nghiêm trọng: nhân vật nói lặp, thiếu câu hoặc nói sai lệch kịch bản).
-   - Soi `check.jpg` hoặc `thumbnail.jpg` thấy **hỏng nặng hoặc vi phạm chính sách giá**: xuất hiện bất kỳ **giá tiền / nhãn giá** nào trên ảnh bìa, thẻ sản phẩm, phụ đề hoặc ảnh sản phẩm gốc (nguy cơ gậy "Vi phạm về giá gây hiểu lầm" TikTok Shop); sai khuôn mặt rõ rệt so với ảnh chân dung; sai hoặc biến dạng sản phẩm nặng; méo tay/người nặng; xuất hiện chữ rác/watermark/mã QR lớn trên hình; hoặc ảnh bìa lỗi nặng.
+   - Soi `check.jpg` hoặc `thumbnail.jpg` thấy **hỏng nặng hoặc vi phạm chính sách giá**: xuất hiện bất kỳ **giá tiền / nhãn giá** nào trên ảnh bìa, thẻ sản phẩm, `hookText` hoặc ảnh sản phẩm gốc (nguy cơ gậy "Vi phạm về giá gây hiểu lầm" TikTok Shop); sai khuôn mặt rõ rệt so với ảnh chân dung; sai hoặc biến dạng sản phẩm nặng; méo tay/người nặng; xuất hiện chữ rác/watermark/mã QR lớn trên hình; hoặc ảnh bìa lỗi nặng.
 
    Khi **KHÔNG đạt cổng kiểm định**:
    - **KHÔNG** gọi `scripts/publish.mjs schedule` (giữ nguyên thư mục `videos/<videoSlug>/` để chủ kênh xem và quyết định tạo lại clip hay duyệt tay).
    - Chạy `npm run cleanup`.
+   - Trong tóm tắt kết quả trả về cho người dùng, **luôn kèm `🔗 Link sản phẩm`** (ưu tiên link rút gọn `vt.tiktok.com/...` hoặc `affiliateUrl`/`url` trong `products.json`) và **`🆔 Mã sản phẩm` (`productId`)** để người dùng tiện mở thêm thủ công vào phần Trưng bày (Showcase) trên TikTok.
    - In dòng cuối chuẩn xác:
      ```text
-     PIPELINE_RESULT: {"status":"needs_review","slug":"<slug>","video":"<videoSlug>","title":"<title>","character":"<id>","style":"<style>","reason":"<lý do cụ thể>","checkImage":".cache/telegram-previews/<videoSlug>-check.jpg","thumbnail":".cache/telegram-previews/<videoSlug>-thumb.jpg"}
+     PIPELINE_RESULT: {"status":"needs_review","slug":"<slug>","video":"<videoSlug>","title":"<title>","character":"<id>","style":"<style>","productUrl":"<link sản phẩm TikTok Shop>","productId":"<productId>","reason":"<lý do cụ thể>","checkImage":".cache/telegram-previews/<videoSlug>-check.jpg","thumbnail":".cache/telegram-previews/<videoSlug>-thumb.jpg"}
      ```
 
 2. **Khi đạt chuẩn và có cờ `--no-schedule`:**
    - Không lên lịch Zernio, giữ thư mục `videos/<videoSlug>/`.
    - Chạy `npm run cleanup`.
+   - Trong báo cáo kết quả, luôn ghi rõ **`🔗 Link sản phẩm`** và **`🆔 Mã sản phẩm` (`productId`)** để tiện thêm vào Trưng bày TikTok.
    - In dòng cuối chuẩn xác:
      ```text
-     PIPELINE_RESULT: {"status":"ready","slug":"<slug>","video":"<videoSlug>","title":"<title>","character":"<id>","style":"<style>","slot":null,"channel":"vukaykhampha","checkImage":".cache/telegram-previews/<videoSlug>-check.jpg","thumbnail":".cache/telegram-previews/<videoSlug>-thumb.jpg"}
+     PIPELINE_RESULT: {"status":"ready","slug":"<slug>","video":"<videoSlug>","title":"<title>","character":"<id>","style":"<style>","productUrl":"<link sản phẩm TikTok Shop>","productId":"<productId>","slot":null,"channel":"vukaykhampha","checkImage":".cache/telegram-previews/<videoSlug>-check.jpg","thumbnail":".cache/telegram-previews/<videoSlug>-thumb.jpg"}
      ```
 
 3. **Khi đạt chuẩn (mặc định — tự động lên lịch Zernio tràn ngày):**
@@ -181,9 +186,10 @@ Trước khi thực thi từng bước, **đọc trực tiếp** 3 file hướng
      (Có thể thêm `--json` nếu muốn đọc dòng JSON trả về; nếu hôm nay hoặc 3 ngày tới đã kín 10/10 slot, script tự động chọn slot trống kế tiếp ở ngày thứ 4, 5… hợp luật sản phẩm.)
    - Lấy đúng mốc `<YYYY-MM-DD HH:mm>` từ dòng `✔ <videoSlug> → vukaykhampha <slot> (...)`.
    - Chạy `npm run cleanup`.
+   - Trong báo cáo kết quả, **luôn kèm `🔗 Link sản phẩm`** (link rút gọn `vt.tiktok.com/...` hoặc `affiliateUrl` trong `products.json`) và **`🆔 Mã sản phẩm` (`productId`)** để chủ kênh dễ mở lại và thêm thủ công sản phẩm vào phần Trưng bày / gắn giỏ hàng trên TikTok.
    - In dòng cuối chuẩn xác:
      ```text
-     PIPELINE_RESULT: {"status":"done","slug":"<slug>","video":"<videoSlug>","title":"<title>","character":"<id>","style":"<style>","slot":"<YYYY-MM-DD HH:mm>","channel":"vukaykhampha","checkImage":".cache/telegram-previews/<videoSlug>-check.jpg","thumbnail":".cache/telegram-previews/<videoSlug>-thumb.jpg"}
+     PIPELINE_RESULT: {"status":"done","slug":"<slug>","video":"<videoSlug>","title":"<title>","character":"<id>","style":"<style>","productUrl":"<link sản phẩm TikTok Shop>","productId":"<productId>","slot":"<YYYY-MM-DD HH:mm>","channel":"vukaykhampha","checkImage":".cache/telegram-previews/<videoSlug>-check.jpg","thumbnail":".cache/telegram-previews/<videoSlug>-thumb.jpg"}
      ```
 
 ---

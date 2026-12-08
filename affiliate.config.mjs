@@ -230,11 +230,10 @@ const config = {
     musicVolume: 0.12,
     // Âm thanh gốc của clip Flow khi có giọng SaydiVoice đè lên (0..1).
     flowAudioUnderVoice: 0.25,
-    // Phụ đề tiếng Việt chạy theo cụm từ.
-    // Clip Flow 720p được phóng lên khung xuất 1080p ngay trên máy (miễn phí, không tốn credit).
-    // Độ làm nét sau khi phóng: 0 = tắt, 0.4 = vừa (mặc định), tối đa 1 (dễ gắt, lộ nhiễu).
+    // Phụ đề lời nói chạy suốt video: tắt mặc định (chỉ giữ chữ ở thumbnail.jpg và hookBanner đầu video
+    // cho khung hình sạch, không bị dư thừa). Video nào cần bật lại sub riêng thì ghi `"subtitles": true` trong script.json.
     upscaleSharpen: 0.4,
-    subtitles: true,
+    subtitles: false,
     subtitleFont: 'Arial',
     // Logo kênh dán đè lên logo Gemini (ngôi sao 4 cánh góc dưới phải) mà Google Flow in vào clip.
     // x, y: tâm logo theo pixel của khung xuất (1080x1920); size: cạnh logo. null để tắt.
