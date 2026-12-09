@@ -133,7 +133,7 @@ describe('Google Flow Veo 3.1 Fast/Lite & Frames mode', () => {
               scene: 'Cận cảnh đôi tay đổi ba chế độ sáng của đèn LED học bài',
               action: 'Đưa tay chạm nút cảm ứng chuyển ánh sáng trắng, trung tính và vàng ấm',
               setting: 'Bàn học gỗ sáng gọn gàng trong phòng làm việc tối nhẹ',
-              dialogue: 'Điểm trừ là thân nhựa khá nhẹ nên cần đặt mặt bàn phẳng, đổi lại ánh sáng rất êm, không nhấp nháy camera.',
+              dialogue: 'Chạm nhẹ đổi ngay ba chế độ sáng từ trắng đến vàng ấm, ánh sáng cực êm dịu mắt, không nhấp nháy camera.',
             },
             {
               scene: 'Nhân vật gập gọn đèn LED học bài lại, mỉm cười thân thiện nhìn máy',

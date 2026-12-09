@@ -54,7 +54,7 @@ async function baseVideo(patch = {}, productPatch = {}) {
         setting: 'Bàn làm việc gỗ ấm áp, nền kệ sách gọn gàng',
         camera: 'Cận cảnh bàn tay vặn đèn rồi lùi trung cảnh',
         dialogue:
-          'Vặn đúng năm giây là sáng rực cả phòng luôn, đui xoáy phổ thông lắp nhà nào cũng vừa, mặt đèn tán sáng dịu mắt không gây chói, mà lưu ý nhỏ là...',
+          'Vặn đúng năm giây là sáng rực cả phòng luôn, đui xoáy phổ thông lắp nhà nào cũng vừa, mặt đèn tán sáng dịu mắt không gây chói, bất ngờ hơn nữa là...',
       },
       {
         scene: 'Tiếp tục cầm bóng đèn LED xoay cận mặt nhựa tán sáng',
@@ -62,7 +62,7 @@ async function baseVideo(patch = {}, productPatch = {}) {
         setting: 'Bàn làm việc gỗ ấm áp, nền kệ sách gọn gàng',
         camera: 'Cận cảnh mặt đèn rồi trung cảnh nhìn thẳng ống kính',
         dialogue:
-          'vỏ hơi nhẹ nên hợp phòng ngủ. Không phải một trăm, không phải sáu mươi, cũng chẳng phải năm mươi nghìn đâu. Mỗi tài khoản thấy một mức giá khác nhau, bấm giỏ hàng góc trái xem giá nhé.',
+          'dùng cả buổi vẫn mát rượi cực thích. Không phải một trăm, không phải sáu mươi, cũng chẳng phải năm mươi nghìn đâu. Mỗi tài khoản thấy một mức giá khác nhau, bấm giỏ hàng góc trái xem giá nhé.',
       },
     ],
     claims: [

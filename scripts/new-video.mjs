@@ -126,9 +126,9 @@ main(async () => {
         ...(provider === 'flow' && resolvedFlowMode ? {flowMode: resolvedFlowMode} : {}),
         duration,
         theme: 'affiliate',
-        title: 'TODO: tiêu đề ≤100 ký tự (YouTube, KHÔNG ghi giá)',
+        title: 'TODO: 6–13 từ (≤65 ký tự, cứng ≤75), nói thẳng vào sản phẩm + điểm hay/bất ngờ nhất (CẤM "Test…/Bóc thử…/Review…", CẤM "nhớ chọn…", KHÔNG ghi giá)',
         hookFormula: 'TODO',
-        hookText: 'TODO: dòng chữ to hiện 2–3 giây đầu, ≤ 9 từ, *…* tô vàng — BẮT BUỘC rõ tên sản phẩm đời thường + điểm gây tò mò (KHÔNG ghi giá, KHÔNG mở bằng điểm trừ)',
+        hookText: 'TODO: ≤ 9 từ, *…* tô vàng — gọi thẳng tên sản phẩm + điểm hay/bất ngờ (KHÔNG "Test…/Coi chừng…", KHÔNG giá, KHÔNG điểm trừ/lưu ý)',
         ...(salesHost
           ? {
               offerFormula: 'TODO: cách nói giá mở / ưu đãi (phủ định 3 mốc + mỗi tài khoản 1 giá, quà kèm, freeship — KHÔNG chốt giá cố định)',
@@ -152,8 +152,8 @@ main(async () => {
         ...(salesHost ? {tvcInserts: insertsDraft(product.slug)} : {}),
         voiceover: {enabled: null, voice: null, segments: []},
         claims: [],
-        caption: 'TODO: 1–2 câu ngắn ≤120 ký tự (KHÔNG ghi giá, KHÔNG link)',
-        thumbnail: {headline: 'TODO: tiêu đề ảnh bìa rõ sản phẩm + lôi cuốn (KHÔNG ghi giá), *…* quanh cụm cần tô màu'},
+        caption: 'TODO: ĐÚNG 1 câu ngắn ≤80 ký tự (cứng ≤100) nói thẳng vào sản phẩm + điểm hay/bất ngờ (CẤM "Test…/Review…", CẤM "nhớ chọn…", KHÔNG ghi giá, KHÔNG link)',
+        thumbnail: {headline: 'TODO: ≤9 từ nói thẳng sản phẩm + điểm hay/bất ngờ (KHÔNG "Test…/Coi chừng…", KHÔNG ghi giá), *…* quanh cụm cần tô màu'},
         hashtags: [],
         music: null,
       });

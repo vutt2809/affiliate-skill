@@ -119,7 +119,7 @@ test('punchZoomWindows picks mid-clip windows and avoids CTA/B-roll ranges', () 
 });
 
 test('muse multi-account: normalizeMuseTarget, auto-discovery of muse-* profiles, least-used rotation and failover', () => {
-  assert.deepEqual(normalizeMuseTarget(), {label: 'muse-1', profile: 'auto'});
+  assert.deepEqual(normalizeMuseTarget(), {label: 'muse-1', profile: config.muse.profile});
   assert.deepEqual(normalizeMuseTarget('2'), {label: 'muse-2', profile: 'muse-2'});
   assert.deepEqual(normalizeMuseTarget('muse-2'), {label: 'muse-2', profile: 'muse-2'});
   assert.deepEqual(normalizeMuseTarget('phu'), {label: 'muse-phu', profile: 'muse-phu'});

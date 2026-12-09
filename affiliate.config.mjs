@@ -175,8 +175,8 @@ const config = {
   // môi, mất khoảng 45 giây; nhân vật giữ đúng khuôn mặt từ ảnh chân dung.
   muse: {
     url: 'https://muse.ai',
-    profile: 'auto', // acc 1 mặc định (dùng chung Chrome profile với Google Flow); thêm acc 2 bằng `node scripts/muse.mjs login muse-2` (tự phát hiện mọi profile `muse-*` trong ~/.affiliate-skill/profiles/)
-    accounts: [], // tuỳ chọn ghi đè danh sách acc trong affiliate.local.mjs: [{label: 'muse-1', profile: 'auto', enabled: true}, {label: 'muse-2', profile: 'muse-2', enabled: true}]
+    profile: 'muse-1', // acc 1 dùng Chrome profile riêng (tách khỏi `auto` của Google Flow & TikTok để không tranh khoá / không ảnh hưởng VPN); thêm acc 2 bằng `node scripts/muse.mjs login muse-2` (tự phát hiện mọi profile `muse-*` trong ~/.affiliate-skill/profiles/)
+    accounts: [], // tuỳ chọn ghi đè danh sách acc trong affiliate.local.mjs: [{label: 'muse-1', profile: 'muse-1', enabled: true}, {label: 'muse-2', profile: 'muse-2', enabled: true}]
     browserMode: 'headless', // 'headless' | 'background' | 'visible'
     clipSeconds: 10, // Muse luôn ra clip 10 giây
     durations: [10, 20, 30], // độ dài video cho phép khi provider là muse (1, 2 hoặc 3 clip)

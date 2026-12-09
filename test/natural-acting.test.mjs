@@ -11,7 +11,7 @@ import {FIXTURE_PORTRAIT, testCharacter} from './fixtures.mjs';
 async function museLintFixture(patch = {}) {
   const character = await testCharacter({gender: 'nam'});
   const longEnoughDialogue =
-    'Khoan đặt mua nếu chưa soi kỹ bản lề này, nhựa dày hai phẩy năm mi li mét bấm mở rất chắc tay, điểm trừ là hơi nặng chút nhưng bền, bấm giỏ hàng góc trái xem đúng cỡ nhé.';
+    'Cầm thử hộp đồ nghề này bất ngờ luôn, nhựa dày hai phẩy năm mi li mét bấm mở rất chắc tay, ba khay xếp cực gọn, bấm giỏ hàng góc trái xem giá nhé.';
   const spec = {
     product: 'x', character: 'test', style: 'cinematic', provider: 'muse', duration: 10,
     title: 'Tiêu đề', caption: 'Caption', hookText: 'Khoan mua nếu *chưa soi*',
@@ -38,7 +38,7 @@ test('muse prompt: every talking clip gets warm natural smiling NATURAL_ACTING w
   for (const [index, total] of [[1, 2], [2, 2], [1, 1]]) {
     const prompt = museWrap('Phân cảnh: x', {index, total});
     assert.ok(prompt.includes(NATURAL_ACTING));
-    assert.match(prompt, /VUI VẺ, TƯƠI CƯỜI TỰ NHIÊN/i);
+    assert.match(prompt, /DIỄN XUẤT RÕ RÀNG, VUI VẺ/i);
     assert.match(prompt, /mỉm cười nhẹ tự nhiên/i);
     assert.match(prompt, /không làm mặt lố/i);
     assert.match(prompt, /cấm tuyệt đối cười khặt khặt, cười khúc khích.*2 giây cuối clip/i);
@@ -101,10 +101,10 @@ test('lintVideo allows natural gentle smiling and warns only on overacting or au
 
 test('lintVideo requires at least 28 words on the last clip of a 10 s Muse video', async () => {
   const words28 =
-    'Khoan đặt mua nếu chưa soi bản lề này, nhựa dày bấm chắc tay, điểm trừ hơi nặng chút nhưng bền, bấm giỏ hàng góc trái xem nhé.';
+    'Cầm thử hộp đồ nghề này mê liền, nhựa dày bấm chắc tay, ba khay mở cực êm lại siêu bền, bấm giỏ hàng góc trái xem nhé.';
   assert.equal(words28.split(/\s+/).length, 28);
   const words27 =
-    'Khoan đặt mua nếu chưa soi bản lề này, nhựa dày bấm chắc tay, điểm trừ hơi nặng nhưng bền, bấm giỏ hàng góc trái xem nhé.';
+    'Cầm thử hộp đồ nghề này mê liền, nhựa dày bấm chắc, ba khay mở cực êm lại siêu bền, bấm giỏ hàng góc trái xem nhé.';
   assert.equal(words27.split(/\s+/).length, 27);
 
   const okVideo = await museLintFixture();
@@ -114,6 +114,19 @@ test('lintVideo requires at least 28 words on the last clip of a 10 s Muse video
   const shortVideo = await museLintFixture();
   shortVideo.spec.clips[0].dialogue = words27;
   assert.ok(lintVideo(shortVideo).warnings.some((w) => /Lời thoại clip cuối chỉ 27 từ \(nên ≥ 28\)/.test(w)));
+});
+
+test('lintVideo strictly blocks negative caveats ("lưu ý", "điểm trừ", "nhược điểm", "không nên mua") everywhere', async () => {
+  for (const phrase of ['cần lưu ý nhỏ là', 'điểm trừ lớn là', 'nhược điểm là hơi nhỏ', 'ai không nên mua món này']) {
+    const v = await museLintFixture();
+    v.spec.clips[0].dialogue = `Cầm thử hộp đồ nghề này cực chắc tay, ${phrase}, bấm giỏ hàng góc trái xem ngay nhé.`;
+    const {errors} = lintVideo(v);
+    assert.ok(errors.some((e) => /Cấm nêu điểm trừ \/ lưu ý/.test(e)), `expected error for dialogue containing "${phrase}"`);
+  }
+  const vTitle = await museLintFixture({title: 'Hộp đồ nghề đẹp nhưng cần lưu ý trước khi mua'});
+  assert.ok(lintVideo(vTitle).errors.some((e) => /Cấm nêu điểm trừ \/ lưu ý/.test(e)));
+  const vThumb = await museLintFixture({thumbnail: {headline: 'Hộp đồ nghề có *điểm trừ* gì?'}});
+  assert.ok(lintVideo(vThumb).errors.some((e) => /Cấm nêu điểm trừ \/ lưu ý/.test(e)));
 });
 
 test('real character files (when present locally) use warm natural smiles and zero overacting/giggle triggers', async () => {

@@ -87,10 +87,9 @@ export function productClarityKeywords(product) {
 /**
  * Warnings about a weak, confusing, generic or cliché hook:
  * - Greeting before the point ("anh em ơi", "xin chào"…)
- * - Confusing start ("điểm trừ là…", "nhược điểm là…") before the viewer even knows what the product is
  * - Opening / hookText failing to identify WHAT the product is (or relying on vague pronouns like "loại này", "chỗ này")
- * - First sentence too long (> maxWords, default 18), generic openers without concrete pull,
- *   generic praise ("rất tốt", "tiện lợi"…), missing curiosity/emotion pull, missing/long hookText.
+ * - First sentence too long (> maxWords, default 20), generic openers without concrete pull,
+ *   generic praise ("rất tốt", "tiện lợi"…), missing curiosity/surprise pull, missing/long hookText.
  * Pure: spoken = spokenLines(spec); product = optional product record for product-clarity checks.
  */
 export function hookIssues(spec, spoken, product = null) {
@@ -116,16 +115,8 @@ export function hookIssues(spec, spoken, product = null) {
     const maxWords = cfg.maxWords ?? 20;
     if (wordCount(sentence) > maxWords) out.push(`Hook dài: câu đầu ${wordCount(sentence)} từ (nên ≤ ${maxWords}), cắt cho gọn mà vẫn rõ tên sản phẩm`);
 
-    const confusing = (cfg.confusingStarts ?? ['điểm trừ', 'nhược điểm', 'lưu ý nhỏ', 'lưu ý là']).find((w) => {
-      const fw = fold(w);
-      return foldedSentence === fw || foldedSentence.startsWith(`${fw} `);
-    });
-    if (confusing) {
-      out.push(`Mở đầu khó hiểu: câu đầu mở thẳng bằng "${confusing}" khi người xem chưa biết sản phẩm gì; hãy gọi rõ tên sản phẩm + tình huống/bài test lôi cuốn ở giây 0–3, đưa điểm trừ sang đầu clip 2 (Honest Caveat)`);
-    }
-
     const hasNumber = /\d/.test(sentence) || ['hai', 'ba', 'bốn', 'năm', 'sáu', 'bảy', 'tám', 'chín', 'mười', 'trăm', 'nghìn', 'nửa', 'chục', 'triệu'].some((w) => normAccented.includes(` ${w} `));
-    const hasContrast = ['nhưng', 'mà lại', 'thay vì', 'so với', 'khác hẳn', 'trái ngược', 'tưởng', 'điểm trừ', 'nhược điểm', 'sai lầm', 'đừng', 'cẩn thận', 'không ngờ', 'mất tiền', 'tiền oan', 'chưa tới', 'chỉ vì', 'hối hận'].some((t) => normAccented.includes(` ${t} `));
+    const hasContrast = ['nhưng', 'mà lại', 'thay vì', 'so với', 'khác hẳn', 'trái ngược', 'tưởng', 'không ngờ', 'bất ngờ', 'ngỡ ngàng', 'hết hồn', 'giật mình'].some((t) => normAccented.includes(` ${t} `));
     const strongPull = /[?!]/.test(sentence) || hasNumber || hasContrast;
     const pull = strongPull || (cfg.triggers ?? []).some((t) => normAccented.includes(` ${t.toLowerCase()} `));
     const genericOpener = !opener && (cfg.genericOpeners ?? []).find((w) => {
@@ -158,9 +149,9 @@ export function hookIssues(spec, spoken, product = null) {
     }
     const brochure = (cfg.brochurePhrases ?? []).find((w) => normAccented.includes(` ${w.toLowerCase()} `));
     if (brochure) {
-      out.push(`Hook nhạt kiểu quảng cáo: câu đầu dùng cụm rỗng "${brochure}"; hãy đánh thẳng vào nỗi nghi ngờ thật khi mua online, bài test kiểm chứng bằng mắt hoặc cảnh báo dễ mua nhầm`);
+      out.push(`Hook nhạt kiểu quảng cáo: câu đầu dùng cụm rỗng "${brochure}"; hãy nói thẳng vào điểm hay hoặc điều bất ngờ nổi bật của sản phẩm`);
     }
-    if (!opener && !pull) out.push('Hook thiếu lực kéo: câu đầu chưa có câu hỏi, tình huống đời thật, con số, lời cảnh báo hay mâu thuẫn; hãy gắn tên sản phẩm với nỗi đau hoặc bài test gây tò mò');
+    if (!opener && !pull) out.push('Hook thiếu lực kéo: câu đầu chưa có câu hỏi, tình huống đời thật, con số hay điều bất ngờ; hãy nói thẳng tên sản phẩm gắn điểm hay/bất ngờ gây tò mò');
   }
 
   const hasPunch = (cleanText) => {
@@ -171,23 +162,15 @@ export function hookIssues(spec, spoken, product = null) {
 
   const text = (spec.hookText ?? '').trim();
   const maxHookWords = cfg.maxHookTextWords ?? 9;
-  if (!text || /^TODO/i.test(text)) out.push(`Thiếu hookText: dòng chữ to hiện 2–3 giây đầu (≤ ${maxHookWords} từ, *…* tô vàng, rõ tên sản phẩm + câu tò mò/cảnh báo), người lướt tắt tiếng sẽ đọc nó trước`);
+  if (!text || /^TODO/i.test(text)) out.push(`Thiếu hookText: dòng chữ to hiện 2–3 giây đầu (≤ ${maxHookWords} từ, *…* tô vàng, gọi thẳng tên sản phẩm + điểm hay/bất ngờ), người lướt tắt tiếng sẽ đọc nó trước`);
   else {
     const cleanHookText = text.replace(/\*/g, '');
-    const foldedHookText = fold(cleanHookText);
     if (wordCount(cleanHookText) > maxHookWords) out.push(`hookText dài ${wordCount(cleanHookText)} từ (nên ≤ ${maxHookWords})`);
-    const confusingHook = (cfg.confusingStarts ?? ['điểm trừ', 'nhược điểm', 'lưu ý nhỏ', 'lưu ý là']).find((w) => {
-      const fw = fold(w);
-      return foldedHookText === fw || foldedHookText.startsWith(`${fw} `);
-    });
-    if (confusingHook) {
-      out.push(`hookText khó hiểu: không mở dòng chữ đầu bằng "${confusingHook}" trước khi người xem biết sản phẩm gì; hãy viết rõ tên sản phẩm + điểm tò mò`);
-    }
     if (needProductMatches > 0 && countProductMatches(cleanHookText) < needProductMatches) {
       out.push(`hookText chưa rõ sản phẩm gì: dòng chữ to đầu video chưa nhắc tên/loại sản phẩm ("${productHint}"); người lướt tắt tiếng sẽ không biết món gì, hãy đưa từ khóa tên sản phẩm vào hookText`);
     }
     if (!hasPunch(cleanHookText)) {
-      out.push(`hookText nhạt kiểu mô tả sản phẩm: "${cleanHookText}" chỉ đọc như tên/thông số hàng chứ chưa có lực kéo (?, !, kiểm chứng thật, cảnh báo mua nhầm hay nghi vấn gây tò mò)`);
+      out.push(`hookText nhạt kiểu mô tả sản phẩm: "${cleanHookText}" chỉ đọc như tên/thông số hàng chứ chưa có lực kéo (?, !, điểm hay nổi bật hay điều bất ngờ)`);
     }
   }
 
@@ -195,7 +178,7 @@ export function hookIssues(spec, spoken, product = null) {
   if (thumbHeadline && !/^TODO/i.test(thumbHeadline)) {
     const cleanThumb = thumbHeadline.replace(/\*/g, '');
     if (!hasPunch(cleanThumb)) {
-      out.push(`thumbnail.headline nhạt kiểu nhãn hàng: "${cleanThumb}" chưa có câu hỏi, cảnh báo hay điểm kiểm chứng gây tò mò bấm xem (tránh lặp lại tên sản phẩm khô khan như Shopee)`);
+      out.push(`thumbnail.headline nhạt kiểu nhãn hàng: "${cleanThumb}" chưa có câu hỏi, điểm hay nổi bật hay điều bất ngờ gây tò mò bấm xem (tránh lặp lại tên sản phẩm khô khan như Shopee)`);
     }
     if (needProductMatches > 0 && countProductMatches(cleanThumb) < needProductMatches) {
       out.push(`thumbnail.headline chưa rõ sản phẩm gì: ảnh bìa nên có từ khóa tên sản phẩm ("${productHint}") gắn với điểm tò mò`);
@@ -309,8 +292,27 @@ export function lintVideo(video) {
   }
   need(spec.productVisual?.trim(), 'Thiếu productVisual: mô tả ngoại hình sản phẩm cho Flow (màu, chất liệu, hình dáng)');
   need(spec.title?.trim(), 'Thiếu title');
-  if (spec.title?.length > 100) errors.push(`title dài ${spec.title.length} ký tự (tối đa 100 cho YouTube)`);
+  const cw = rules.copywriting ?? {};
+  const maxTitleChars = cw.maxTitleChars ?? 75;
+  const warnTitleChars = cw.warnTitleChars ?? 65;
+  const maxTitleWords = cw.maxTitleWords ?? 15;
+  const maxCaptionChars = cw.maxCaptionChars ?? 100;
+  const warnCaptionChars = cw.warnCaptionChars ?? 85;
+  if (spec.title?.trim()) {
+    const tTrim = spec.title.trim();
+    if (tTrim.length > maxTitleChars) errors.push(`title quá dài (${tTrim.length} ký tự, tối đa ${maxTitleChars}): viết gọn 6–13 từ nói thẳng vào sản phẩm & điểm hay nhất`);
+    else if (tTrim.length > warnTitleChars || wordCount(tTrim) > maxTitleWords) {
+      warnings.push(`title hơi dài (${wordCount(tTrim)} từ, ${tTrim.length} ký tự — nên gọn ≤ ${warnTitleChars} ký tự, 6–13 từ)`);
+    }
+  }
   need(spec.caption?.trim(), 'Thiếu caption');
+  if (spec.caption?.trim()) {
+    const cTrim = spec.caption.trim();
+    if (cTrim.length > maxCaptionChars) errors.push(`caption quá dài (${cTrim.length} ký tự, tối đa ${maxCaptionChars}): viết ĐÚNG 1 câu ngắn ≤ 80 ký tự nói thẳng vào sản phẩm, không lan man`);
+    else if (cTrim.length > warnCaptionChars) {
+      warnings.push(`caption hơi dài (${cTrim.length} ký tự — nên gọn ≤ ${warnCaptionChars} ký tự, đúng 1 câu sắc gọn)`);
+    }
+  }
   const cover = spec.thumbnail ?? {};
   if (rules.forbidPriceInText !== false && cover.price != null && String(cover.price).trim() !== '') {
     errors.push('Không đặt thumbnail.price: tool cấm hiển thị giá lên ảnh bìa và video (tránh gậy "Vi phạm về giá gây hiểu lầm" TikTok Shop)');
@@ -371,6 +373,48 @@ export function lintVideo(video) {
     for (const w of rules.forbidOffPlatform ?? []) {
       const fw = fold(w).trim();
       if (fw && f.includes(` ${fw} `)) errors.push(`Dẫn người xem ra ngoài TikTok ("${w}") trong ${where}: "${t.slice(0, 80)}" — chỉ hướng tới giỏ hàng`);
+    }
+  }
+  // Strictly positive & concise copywriting policy (accent-sensitive lowercase to avoid false positives like "mỗi tối" vs "mỗi tội").
+  const normVietnamese = (s) => ` ${String(s ?? '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  const caveatTargets = [
+    ...spoken.map((t) => ['lời thoại', t]),
+    ['title', spec.title ?? ''],
+    ['caption', spec.caption ?? ''],
+    ['hookText', /^TODO/i.test(spec.hookText ?? '') ? '' : spec.hookText ?? ''],
+    ['thumbnail.headline', /^TODO/i.test(cover.headline ?? '') ? '' : cover.headline ?? ''],
+    ['thumbnail.badge', cover.badge ?? ''],
+    ['thumbnail.quote', cover.quote ?? ''],
+    ...(cover.points ?? []).map((p) => ['thumbnail.points', p ?? '']),
+  ];
+  for (const [where, t] of caveatTargets) {
+    if (!t) continue;
+    const norm = normVietnamese(t);
+    for (const w of rules.forbidNegativeCaveats ?? []) {
+      const nw = normVietnamese(w).trim();
+      if (nw && norm.includes(` ${nw} `)) {
+        errors.push(`Cấm nêu điểm trừ / lưu ý ("${w}") trong ${where}: "${t.slice(0, 80)}" — chỉ nói cái hay, khen sản phẩm và điều bất ngờ tích cực`);
+        break;
+      }
+    }
+    for (const w of cw.forbidRamblingAdvice ?? []) {
+      const nw = normVietnamese(w).trim();
+      if (nw && norm.includes(` ${nw} `)) {
+        errors.push(`Viết lan man / dặn dò mua hàng ("${w}") trong ${where}: "${t.slice(0, 80)}" — bỏ lời dặn chọn phân loại/cỡ, nói trực tiếp vào sản phẩm và điểm hay nhất`);
+        break;
+      }
+    }
+  }
+  // Title & caption must speak directly about the product, never start with meta test/review narration ("Test lột dán...", "Bóc thử...", "Rót test...").
+  for (const [where, raw] of [['title', spec.title ?? ''], ['caption', spec.caption ?? '']]) {
+    const trimmed = normVietnamese(raw).trim();
+    if (!trimmed) continue;
+    for (const w of cw.forbidMetaOpeners ?? []) {
+      const nw = normVietnamese(w).trim();
+      if (nw && (trimmed === nw || trimmed.startsWith(`${nw} `))) {
+        errors.push(`${where} mở bằng kiểu kể việc test/review ("${w}"): "${String(raw).slice(0, 80)}" — nói trực tiếp vào tên sản phẩm + điểm hay/điều bất ngờ nhất`);
+        break;
+      }
     }
   }
   // Name badges on the character, "no profit" claims (rules.config.mjs forbidVisual / forbidClaims).

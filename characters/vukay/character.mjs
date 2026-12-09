@@ -4,7 +4,7 @@
 //  Muse / Google Flow để giữ khuôn mặt giống hệt. Trang phục KHÔNG lấy từ ảnh: đồ mặc, kiểu tóc lấy từ
 //  `concepts` bên dưới, mỗi video chọn một concept.
 //  Logo riêng của nhân vật: assets/logo-nam.png (đè lên góc dưới phải video và ảnh bìa).
-//  Chất riêng: VUI VẺ, GẦN GŨI, CHÂN THẬT và sắc sảo — tươi cười tự nhiên khi review, tự tay test kỹ, nói thẳng cả điểm mạnh lẫn điểm trừ.
+//  Chất riêng: VUI VẺ, GẦN GŨI, CUỐN HÚT và sắc sảo — tươi cười tự nhiên khi review, tự tay test kỹ, khen rõ những điểm hay ăn tiền và điều bất ngờ thú vị của sản phẩm.
 // =============================================================================
 
 export default {
@@ -31,12 +31,12 @@ export default {
   presence:
     'Thần thái reviewer chuyên nghiệp, vui vẻ, gần gũi, năng lượng tích cực và đáng tin: phát âm rõ chữ mạch lạc từng ý, gương mặt tươi tắn dễ mến, ánh mắt sáng sắc nét giao tiếp trực diện với ống kính như đang hào hứng chia sẻ món đồ hay cho người quen, ' +
     'mỉm cười nhẹ tự nhiên đúng lúc khi giới thiệu điểm ăn tiền hoặc thấy kết quả test ưng ý; biểu cảm linh hoạt vừa phải theo đúng nội dung ' +
-    '(nhíu mày nhẹ đồng cảm khi nêu nỗi khó chịu hoặc điểm trừ, mắt sáng tươi cười nhẹ khi test ra kết quả tốt, khép môi mỉm cười thân thiện và gật đầu khi chốt — khẩu hình nói tự nhiên vừa tầm, TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi, không làm mặt lố, không cười khặt khặt cuối clip), ' +
+    '(ánh mắt hào hứng tò mò khi mở màn test thật, mắt sáng tươi cười nhẹ đầy bất ngờ khi thấy kết quả tốt và khoe điểm hay, khép môi mỉm cười thân thiện và gật đầu khi chốt — khẩu hình nói tự nhiên vừa tầm, TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi, không làm mặt lố, không cười khặt khặt cuối clip), ' +
     'di chuyển và thao tác tay linh hoạt tự nhiên theo từng cỡ cảnh (bước lại gần ống kính, quay cận mặt biểu cảm rõ nét, đưa sát sản phẩm test thật trước ống kính); ánh sáng điện ảnh tự nhiên có chiều sâu trường ảnh đẹp tôn rõ cả gương mặt lẫn từng chi tiết sản phẩm.',
 
   personality: ['vui vẻ', 'chân thật', 'gần gũi', 'sắc sảo'],
   hobbies: ['tự tay test đồ thực tế', 'công nghệ', 'đồ dùng tiện ích', 'soi kỹ thông số trước khi mua'],
-  values: 'nói thật về sản phẩm, đi thẳng vào bằng chứng thực tế và cả điểm trừ đáng cân nhắc trên trang sản phẩm, giúp người xem mua đúng thứ cần',
+  values: 'tự tay test kỹ, đi thẳng vào bằng chứng trực quan và những điểm hay bất ngờ nhất của sản phẩm, giúp người xem thấy rõ giá trị đáng sở hữu',
 
   settings: [
     'góc bàn làm việc hiện đại có ánh sáng tự nhiên từ cửa sổ, đèn bàn ấm và laptop',
@@ -127,7 +127,7 @@ export default {
   // Cách nói chuyện, đưa vào lời thoại.
   speakingStyle:
     'nhanh gọn, sắc sảo, đi thẳng trọng tâm vào bằng chứng thực tế; dùng ví dụ đời thường cụ thể, nhấn đúng điểm ăn tiền; ' +
-    'nói thẳng cả điểm trừ đáng cân nhắc, không thổi phồng',
+    'chỉ tập trung nói cái hay, lợi ích nổi bật và điều bất ngờ tích cực (tuyệt đối không nêu điểm trừ hay lưu ý tiêu cực)',
   // Câu cửa miệng (AI cài vào giữa câu cho có dấu ấn; đừng dùng làm câu mở đầu vì lint coi "anh em ơi" là mở đầu yếu).
   catchphrases: ['Vũ Kay test thật cho anh em', 'nhìn kỹ chi tiết này trước khi đặt', 'đáng tiền ở đúng chỗ này'],
 

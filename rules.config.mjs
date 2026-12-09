@@ -42,6 +42,37 @@ export default {
   forbidVisual: ['thẻ tên', 'thẻ nhân viên', 'bảng tên', 'name tag', 'dây đeo thẻ', 'thẻ đeo'],
   forbidClaims: ['đồng lời', 'tiền lời', 'không có lời', 'không lấy lời', 'không lời', 'bán lỗ', 'nhân viên của hãng', 'nhân viên chính hãng', 'người của hãng'],
 
+  // Tuyệt đối KHÔNG đưa đoạn "lưu ý / điểm trừ / nhược điểm / chê / ai không nên mua" vào kịch bản video:
+  // sản phẩm đã qua lọc chất lượng ở bước them-link thì vào video CHỈ khen sản phẩm, nêu điểm hay và điều bất ngờ.
+  forbidNegativeCaveats: [
+    'lưu ý', 'điểm trừ', 'nhược điểm', 'điểm yếu', 'điểm chê', 'chỗ chê', 'bị chê', 'chê ở chỗ',
+    'điểm hạn chế', 'hạn chế là', 'không nên mua', 'ai không nên', 'đừng mua nếu',
+    'cân nhắc trước khi', 'cân nhắc kỹ trước khi', 'hơi dở', 'khá dở', 'hơi tệ', 'kém chất lượng',
+    'mỗi tội', 'tiếc một chỗ', 'tiếc là', 'trừ một chỗ',
+  ],
+
+  // Quy tắc viết gọn sắc, nói TRỰC TIẾP vào sản phẩm — không lan man, không kể việc đi test/review, không dặn dò mua hàng:
+  copywriting: {
+    maxTitleChars: 75, //       cứng: tiêu đề gọn sắc (lý tưởng 6–13 từ, ≤ 65 ký tự)
+    warnTitleChars: 65, //      cảnh báo nếu tiêu đề > 65 ký tự
+    maxTitleWords: 15, //       cảnh báo nếu tiêu đề > 15 từ
+    maxCaptionChars: 100, //    cứng: caption TikTok đúng 1 câu ngắn sắc gọn (lý tưởng ≤ 80 ký tự)
+    warnCaptionChars: 85, //    cảnh báo nếu caption > 85 ký tự
+    // Cấm mở đầu bằng kiểu kể hành động quay/test/review ở title & caption (phải nói thẳng vào sản phẩm & điểm hay):
+    forbidMetaOpeners: [
+      'test', 'test thử', 'rót test', 'bóc thử', 'lột thử', 'xịt thử', 'tán thử', 'chấm thử',
+      'kéo thử', 'gõ thử', 'nhấc thử', 'pha thử', 'bật thử', 'đập thử', 'đếm thử', 'cân thử',
+      'đo thử', 'vặn thử', 'thử kiểm chứng', 'kiểm chứng', 'soi kỹ', 'soi độ', 'review',
+      'mở hộp', 'đập hộp', 'xem test', 'cầm thử',
+    ],
+    // Cấm câu dặn dò mua hàng / phân loại lan man trong title, caption, hookText, thumbnail & lời thoại:
+    forbidRamblingAdvice: [
+      'nhớ chọn', 'nhớ soi', 'nhớ coi', 'nhớ kiểm tra', 'coi chừng', 'kẻo mua nhầm',
+      'chọn nhầm', 'chọn đúng phân loại', 'đúng phân loại', 'đúng cỡ', 'đúng kích thước',
+      'trước khi mua', 'xem đúng phân loại', 'xem đúng cỡ', 'đủ cả tờ', 'nhớ đặt đủ',
+    ],
+  },
+
   // Mọi claim về sản phẩm (công dụng, thông số, số liệu) phải có nguồn trong research.md
   // (trường claims[].source trong script.json).
   claimsOnlyFromProductPage: true,
@@ -75,9 +106,9 @@ export default {
   flowDialogueWordsPerSecondByModel: {'veo-fast': [2.2, 3.6], 'veo-lite': [2.2, 3.6]},
   museLastClipMinWordsPerSecond: 2.8,
 
-  // Hook (câu nói đầu tiên + hookText của video): phải RÕ SẢN PHẨM NGAY GIÂY ĐẦU và LÔI CUỐN.
-  // Lint cảnh báo mở đầu khó hiểu (không nhắc tên sản phẩm, dùng đại từ mơ hồ "loại này/chỗ này",
-  // quăng "điểm trừ" lên giây 0 trước khi người xem biết món gì), lời chào dài dòng hoặc khen sáo rỗng.
+  // Hook (câu nói đầu tiên + hookText của video): phải RÕ SẢN PHẨM NGAY GIÂY ĐẦU và LÔI CUỐN (tích cực, bất ngờ).
+  // Lint cảnh báo mở đầu khó hiểu (không nhắc tên sản phẩm, dùng đại từ mơ hồ "loại này/chỗ này"),
+  // lời chào dài dòng hoặc khen sáo rỗng; đồng thời cấm cứng mọi đoạn "điểm trừ / lưu ý / nhược điểm" (forbidNegativeCaveats).
   hook: {
     maxWords: 20, // câu đầu dài hơn bấy nhiêu từ thì cảnh báo (12–18 từ gọn đẹp: đủ gọi rõ tên sản phẩm + tình huống cuốn hút)
     maxHookTextWords: 9, // dòng chữ hook hiện to ở đầu video (≤ 9 từ, bắt buộc rõ tên/loại sản phẩm)
@@ -86,19 +117,20 @@ export default {
     genericOpeners: ['sản phẩm này', 'cái này', 'em này', 'món này', 'review', 'test thử', 'đây là', 'mình mới mua', 'em mới mua'],
     // Đại từ mơ hồ thay cho tên sản phẩm ở câu đầu (gây khó hiểu khi không có từ khóa tên sản phẩm đi kèm).
     vaguePronouns: ['loại này', 'cái này', 'chỗ này', 'cục này', 'món này', 'em này', 'sản phẩm này', 'đồ này', 'thứ này'],
-    // Mở thẳng bằng "điểm trừ / nhược điểm / lưu ý" ở giây 0 khiến người xem chưa biết sản phẩm là gì đã hoang mang (để sang đầu clip 2).
-    confusingStarts: ['điểm trừ', 'nhược điểm', 'lưu ý nhỏ', 'lưu ý là'],
-    // Cụm khen chung chung / sáo rỗng không nên dùng ở câu mở đầu (thay bằng bằng chứng trực quan, con số hoặc so sánh thật).
+    // Cụm khen chung chung / sáo rỗng không nên dùng ở câu mở đầu (thay bằng bằng chứng trực quan, con số hoặc điều bất ngờ thật).
     genericPraise: ['rất tốt', 'tiện lợi', 'đáng mua', 'chất lượng cao', 'rất đẹp', 'siêu đẹp', 'xịn lắm', 'ngon lắm', 'ổn áp lắm', 'tuyệt vời', 'cực kỳ tốt'],
-    // Câu đầu cần ít nhất một "lực kéo": câu hỏi, con số, lời cảnh báo/phủ định, mâu thuẫn, đối lập, tò mò, cảm giác đời thật.
-    triggers: ['đừng', 'sai lầm', 'thay vì', 'chưa tới', 'bí mật', 'không ngờ', 'ai cũng', 'tại sao', 'vì sao', 'bao giờ', 'có bao giờ', 'thử', 'quên', 'cẩn thận', 'ngừng', 'dừng lại', 'khoan', 'tưởng', 'nhưng', 'mà lại', 'mất tiền', 'tiền oan', 'điểm trừ', 'nhược điểm', 'đo thử', 'cân thử', 'so với', 'khác hẳn', 'bỏ ngay', 'hối hận', 'thèm', 'ngại', 'lười', 'sợ', 'bực', 'khó chịu', 'đau', 'mỏi', 'tối om', 'bỏ qua', 'xem', 'coi', 'soi', 'coi chừng', 'kẻo', 'hết hồn', 'giật mình', 'đếm thử', 'bóc thật', 'tận tay', 'như hình', 'bị hớ'],
-    // Từ/cụm tạo "lực móc" thật cho hookText & thumbnail.headline (tránh kiểu tên sản phẩm mô tả khô khan như "Bát tụ bảo mini 150 thỏi vàng gọn kệ").
+    // Câu đầu cần ít nhất một "lực kéo": câu hỏi, con số, sự bất ngờ, tình huống đời thật, bài test trực tiếp.
+    triggers: ['bất ngờ', 'không ngờ', 'ngỡ ngàng', 'hết hồn', 'giật mình', 'cực đã', 'thay vì', 'bí mật', 'ai cũng', 'tại sao', 'vì sao', 'bao giờ', 'có bao giờ', 'thử', 'quên', 'khoan', 'tưởng', 'nhưng', 'mà lại', 'đo thử', 'cân thử', 'so với', 'khác hẳn', 'bỏ ngay', 'thèm', 'ngại', 'lười', 'sợ', 'bực', 'khó chịu', 'đau', 'mỏi', 'tối om', 'bỏ qua', 'xem', 'coi', 'soi', 'đếm thử', 'bóc thật', 'tận tay', 'như hình', 'mê luôn', 'đã mắt', 'êm ru', 'sạch bong'],
+    // Từ/cụm tạo "lực móc" thật cho hookText & thumbnail.headline (nói thẳng điểm hay/bất ngờ, tránh kiểu tên sản phẩm khô khan như Shopee).
     hookTextPull: [
-      'đừng', 'coi chừng', 'kẻo', 'khoan', 'cẩn thận', 'sai lầm', 'nhớ soi', 'nhớ coi', 'bỏ ngay', 'bỏ', 'tránh', 'trước khi mua',
-      'thật', 'test', 'thử', 'soi', 'bóc', 'đếm', 'cân', 'đo', 'kỳ', 'đập', 'đổ', 'lắc', 'bẻ', 'cầm', 'mở hộp',
-      'có đáng', 'có bền', 'có sáng', 'có đủ', 'có như hình', 'như hình', 'có thật', 'sợ', 'tưởng', 'hết hồn', 'bất ngờ', 'ngỡ ngàng',
-      'lộ', 'mất tiền', 'tiền oan', 'bị hớ', 'bị lừa', 'thiếu', 'không lem', 'không rát', 'không nhấc', 'không đổ', 'không thấm', 'không gãy',
-      'không tan', 'khỏi lem', 'khác hẳn', 'bí mật', 'vì sao', 'tại sao', 'lên tay', 'tận tay', 'nhẹ tênh', 'nhựa rỗng',
+      'bất ngờ', 'không ngờ', 'ngỡ ngàng', 'hết hồn', 'giật mình', 'cực đã', 'đã mắt', 'mê luôn', 'cực thích',
+      'cực sang', 'siêu sang', 'siêu gọn', 'siêu mịn', 'siêu êm', 'siêu sạch', 'siêu sáng', 'siêu đậm',
+      'sạch bong', 'sáng rực', 'sáng bừng', 'bật sáng', 'tan ngay', 'êm ru', 'chắc tay', 'sắc nét', 'thơm dịu',
+      'thơm đậm', 'mát rượi', 'mịn da', 'dán là sang', 'cầm là mê', '5 giây', '3 giây', '1 chạm', 'một chạm',
+      'tự gạt', 'tự ngắt', 'chống nước', 'chống tràn', 'không chói', 'không lem', 'không rát', 'không nhấc',
+      'không đổ', 'không thấm', 'không gãy', 'không tan', 'khỏi lem', 'khác hẳn', 'bí mật', 'vì sao', 'tại sao',
+      'thật', 'thử', 'soi', 'lên tay', 'tận tay', 'ngoài đời', 'cả phòng', 'cỡ nào', 'có đáng', 'có bền',
+      'có sáng', 'có đủ', 'có như hình', 'như hình', 'có thật', 'sợ', 'tưởng', 'đừng', 'khoan', 'bỏ ngay',
     ],
     // Câu kiểu văn quảng cáo / tờ rơi hoặc câu hỏi rỗng quá nhạt không tạo xung đột/tò mò thật.
     brochurePhrases: [

@@ -10,7 +10,7 @@ export const NATURAL_ACTING =
   'DIỄN XUẤT RÕ RÀNG, VUI VẺ, CUỐN HÚT VÀ CHỈNH CHU như một reviewer chuyên nghiệp gần gũi đang hào hứng chia sẻ món đồ hay với bạn thân: ' +
   'phát âm tiếng Việt tròn vành rõ chữ, nhấn nhá rõ từng ý chính, nhịp nói dứt khoát dễ nghe không nuốt chữ; ' +
   'gương mặt sáng cởi mở, ánh mắt sắc nét có hồn giao tiếp trực diện với ống kính, mỉm cười nhẹ tự nhiên đúng lúc khi chia sẻ điểm hay hoặc kết quả test ưng ý; ' +
-  'biểu cảm linh hoạt vừa phải theo đúng nội dung (nhíu mày nhẹ đồng cảm khi nêu nỗi khó chịu hay điểm trừ, mắt sáng tươi cười nhẹ đầy hài lòng khi soi kết quả test thật, gật đầu tự tin khi xác nhận), ' +
+  'biểu cảm linh hoạt vừa phải theo đúng nội dung (ánh mắt hào hứng tò mò khi mở màn kiểm chứng, mắt sáng tươi cười nhẹ đầy bất ngờ hài lòng khi soi kết quả test thật và khoe điểm hay, gật đầu tự tin khi xác nhận), ' +
   'cử chỉ tay tự nhiên giàu năng lượng (bước đi gọn gàng, nâng sản phẩm rõ trước khung hình, thao tác test thật dứt khoát). ' +
   'Giữ biểu cảm chừng mực tự nhiên: tuyệt đối không làm mặt lố, không trợn mắt há miệng quá đà, không cười phá lên và cấm tuyệt đối cười khặt khặt, cười khúc khích hay phát ra tiếng cười thành tiếng ở mọi giây, đặc biệt 2 giây cuối clip.';
 

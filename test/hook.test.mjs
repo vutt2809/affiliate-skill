@@ -48,8 +48,7 @@ test('hook: flags generic openers without concrete pull and generic praise clich
   assert.deepEqual(issues('Mua hộp đồ nghề mà bỏ qua bản lề này là dễ gãy lắm?'), []);
   assert.deepEqual(issues('Test thử 3 ký đá bằng cối xay này xem có gãy không?'), []);
 
-  // Confusing openings: starting straight with "Điểm trừ…" or vague "loại này / chỗ này" without naming the product.
-  assert.ok(issues('Điểm trừ là bám lông, nhưng kỳ khuỷu tay siêu êm.').some((w) => /Mở đầu khó hiểu/.test(w)));
+  // Vague openings ("loại này / chỗ này") without naming the product are flagged.
   assert.ok(issues('Mua loại này mà bỏ qua khớp khoá là mất tiền oan.').some((w) => /Mở đầu mơ hồ/.test(w)));
 });
 
@@ -64,13 +63,11 @@ test('hook clarity: flags openings & hookText that fail to identify WHAT product
 
   // Real confusing cases from earlier videos MUST be flagged:
   const badGel = hookIssues(
-    {hookText: 'Điểm trừ *bám lông*, kỳ da siêu êm'},
-    ['Điểm trừ là bám lông, nhưng kỳ khuỷu tay thì siêu êm.'],
+    {hookText: 'Kỳ da siêu êm, cực kỳ nhẹ'},
+    ['Kỳ khuỷu tay thì siêu êm, mềm mịn bất ngờ luôn!'],
     gel,
   );
-  assert.ok(badGel.some((w) => /Mở đầu khó hiểu/.test(w)), badGel.join('; '));
   assert.ok(badGel.some((w) => /Mở đầu chưa rõ sản phẩm/.test(w)), badGel.join('; '));
-  assert.ok(badGel.some((w) => /hookText khó hiểu/.test(w)), badGel.join('; '));
   assert.ok(badGel.some((w) => /hookText chưa rõ sản phẩm/.test(w)), badGel.join('; '));
 
   const badBot = hookIssues(
@@ -110,7 +107,7 @@ test('hook clarity: flags openings & hookText that fail to identify WHAT product
   assert.deepEqual(
     hookIssues(
       {hookText: '*Đèn dầu pha lê* chỉnh bấc không lem'},
-      ['Đốt đèn dầu pha lê hay lem dầu ra tay, nhớ soi kỹ cái núm chỉnh bấc này nhé!'],
+      ['Đốt đèn dầu pha lê chẳng hề lem tay nhờ núm chỉnh bấc cực tinh tế này!'],
       den,
     ),
     [],
@@ -191,15 +188,15 @@ test('hook v2: flags flat Shopee-label hookText, flat thumbnail.headline, brochu
   assert.ok(weakJob5.some((w) => /thumbnail\.headline nhạt kiểu nhãn hàng/.test(w)), weakJob5.join('; '));
   assert.ok(weakJob5.some((w) => /Hình mở đầu yếu/.test(w)), weakJob5.join('; '));
 
-  // Upgraded sharp, scroll-stopping hooks pass with ZERO warnings:
+  // Upgraded sharp, scroll-stopping, direct-to-product hooks pass with ZERO warnings:
   assert.deepEqual(
     hookIssues(
       {
-        hookText: 'Mua *bát tụ bảo* coi chừng thiếu thỏi vàng!',
-        thumbnail: {headline: 'Đếm thật *150 thỏi vàng* bát tụ bảo?'},
+        hookText: '*Bát tụ bảo* 150 thỏi vàng cực sang!',
+        thumbnail: {headline: '*Bát tụ bảo mini* sắc nét bất ngờ!'},
         clips: [{hook: 'Nhân vật nhìn thẳng ống kính, nâng rõ chiếc bát tụ bảo mini ngang ngực.'}],
       },
-      ['Đặt bát tụ bảo mini nhớ coi kỹ phân loại kẻo về mỗi bát trơn thiếu thỏi vàng!'],
+      ['Cầm bát tụ bảo mini tận tay mới bất ngờ độ nặng tay với từng đường nét cực sắc!'],
       bat,
     ),
     [],
@@ -207,13 +204,80 @@ test('hook v2: flags flat Shopee-label hookText, flat thumbnail.headline, brochu
   assert.deepEqual(
     hookIssues(
       {
-        hookText: '*Bát tụ bảo mini* cầm thật có nhẹ nhựa?',
+        hookText: '*Bát tụ bảo mini* ngoài đời đẹp cỡ nào?',
         thumbnail: {headline: '*Bát tụ bảo mini* có như hình?'},
         clips: [{hook: 'Cận cảnh nhân vật nhìn thẳng ống kính đưa bát tụ bảo sát máy.'}],
       },
-      ['Đặt bát tụ bảo mini trên mạng sợ nhựa rỗng nhẹ tênh, cầm tận tay mới hết hồn!'],
+      ['Bát tụ bảo mini xếp tận trăm rưỡi thỏi vàng lấp lánh, nhìn ngoài đời đã mắt cỡ nào!'],
       bat,
     ),
     [],
   );
+});
+
+test('lintVideo blocks rambling titles/captions, meta test openers, and buying-advice filler', async () => {
+  const {lintVideo} = await import('../scripts/lib/lint.mjs');
+  const character = await testCharacter({gender: 'nam'});
+  const makeVid = (patch = {}) => ({
+    dir: '/tmp',
+    slug: 't',
+    character,
+    recent: [],
+    product: {slug: 'tem-tai-loc', status: 'researched', shortName: 'Tem dán chữ Tài Lộc', title: 'Tem dán chữ Tài Lộc phủ kim tuyến sẵn keo dán trái cây'},
+    productImage: FIXTURE_PORTRAIT,
+    researchFile: FIXTURE_PORTRAIT,
+    outfitImage: null,
+    spec: {
+      product: 'tem-tai-loc',
+      character: 'test',
+      style: 'cinematic',
+      provider: 'muse',
+      duration: 10,
+      title: 'Tem dán chữ Tài Lộc kim tuyến lên dưa hấu cực sang!',
+      caption: 'Tem chữ Tài Lộc phủ kim tuyến sẵn keo, dán lên dưa hấu sáng bừng mâm ngũ quả!',
+      hookText: '*Tem chữ Tài Lộc* dán dưa hấu cực sang!',
+      productVisual: 'Tem dán chữ Tài Lộc phủ kim tuyến đỏ vàng',
+      hashtags: ['#temdantraicay', '#trangtritet'],
+      concept: 'satin-champagne',
+      thumbnail: {headline: '*Tem chữ Tài Lộc* dán dưa hấu sang bất ngờ!'},
+      clips: [{
+        hook: 'Nhân vật nhìn thẳng ống kính, nâng rõ tờ tem chữ Tài Lộc kim tuyến ngang ngực.',
+        scene: 'Bàn gỗ sáng bày quả dưa hấu xanh mướt',
+        action: 'Tay bóc nhẹ miếng tem sẵn keo dán lên vỏ dưa hấu, ánh kim tuyến lấp lánh',
+        setting: 'Bàn bếp sáng nắng tự nhiên',
+        camera: 'Cận mặt hào hứng chuyển cận tay dán tem sắc nét',
+        dialogue: 'Tem chữ Tài Lộc phủ kim tuyến có sẵn keo bóc ra dán phát ăn ngay, lên vỏ dưa hấu nhìn sang bừng cả mâm ngũ quả, bấm giỏ hàng góc trái xem giá của mình nhé.',
+      }],
+      claims: [{text: 'phủ kim tuyến sẵn keo', source: 'mô tả sản phẩm'}],
+      ...patch,
+    },
+  });
+
+  // Clean, direct-to-product script passes with 0 errors and 0 warnings
+  const ok = lintVideo(makeVid());
+  assert.deepEqual(ok.errors, []);
+
+  // Exact bad title/caption reported by user MUST be rejected hard
+  const badTitle = 'Test lột dán trực tiếp tem chữ Tài Lộc lên vỏ dưa hấu, nhớ chọn đủ cả tờ Tài và Lộc đúng cỡ quả nhé.';
+  const rTitle = lintVideo(makeVid({title: badTitle}));
+  assert.ok(rTitle.errors.some((e) => /title quá dài/.test(e)), rTitle.errors.join('; '));
+  assert.ok(rTitle.errors.some((e) => /title mở bằng kiểu kể việc test/.test(e)), rTitle.errors.join('; '));
+  assert.ok(rTitle.errors.some((e) => /Viết lan man \/ dặn dò mua hàng/.test(e)), rTitle.errors.join('; '));
+
+  const rCaption = lintVideo(makeVid({caption: badTitle}));
+  assert.ok(rCaption.errors.some((e) => /caption mở bằng kiểu kể việc test/.test(e)), rCaption.errors.join('; '));
+  assert.ok(rCaption.errors.some((e) => /Viết lan man \/ dặn dò mua hàng/.test(e)), rCaption.errors.join('; '));
+
+  // Meta openers on title/caption ("Bóc thử...", "Rót test...", "Nhớ soi...") MUST be rejected
+  for (const t of ['Bóc thử tem dán trái cây chữ Tài Lộc lên dưa hấu', 'Rót test nước lau sàn 6KG có loãng không?']) {
+    const r = lintVideo(makeVid({title: t}));
+    assert.ok(r.errors.some((e) => /title mở bằng kiểu kể việc test/.test(e)), `expected error for title: ${t}`);
+  }
+  const rAdviceDialogue = lintVideo(makeVid({
+    clips: [{
+      ...makeVid().spec.clips[0],
+      dialogue: 'Tem chữ Tài Lộc dán lên dưa hấu cực đẹp, nhớ chọn đủ cả tờ Tài và Lộc đúng cỡ quả, bấm giỏ hàng góc trái xem nhé.',
+    }],
+  }));
+  assert.ok(rAdviceDialogue.errors.some((e) => /Viết lan man \/ dặn dò mua hàng/.test(e)));
 });
