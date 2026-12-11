@@ -37,6 +37,7 @@ Không viết kịch bản khi chưa có research.md. Đọc `page.txt` (chữ t
 
 ## Review khen thật đáng dùng (điểm hay & điều khách bất ngờ)
 ## Nhân vật hợp: <id> vì <lý do> · Style hợp: <style> vì <lý do>
+## Hợp presenter nào: character | guest | hands | faceless | product vì <lý do> (vd đồ bếp / công nghệ nhỏ → hands; đồ mặc → faceless hoặc nhân vật; đồ trang trí → product)
 ```
 
 Viết xong thì chạy `node scripts/links.mjs set <slug> status=researched visual="<ngoại hình>" refImage=images/NN.jpg`.
@@ -66,6 +67,8 @@ Gắn với nhân vật: dùng tính cách, sở thích và bối cảnh trong `
 **Trang phục**: mỗi video chọn một concept trong `concepts` của `characters/<id>/character.mjs` và ghi khoá vào `concept`. Concept là trọn bộ: trang phục, kiểu tóc, trang điểm. `new-video.mjs` tự chọn sẵn concept: kiểu dáng lâu chưa mặc nhất, hợp sản phẩm (so `fits` với tên và ngành hàng), mỗi video trong một lần chạy một kiểu dáng; giữ nguyên trừ khi rõ ràng không hợp sản phẩm / bối cảnh / vai, đổi thì lấy ở đầu danh sách `node scripts/lint.mjs --recent` (mỗi kiểu dáng một dòng, lâu chưa mặc nhất trước). Concept cùng `family` là một kiểu may nhiều màu (`tre-vai-om-*` 17 màu, `tweed-hai-day-*` 11 màu): người xem thấy là một bộ, nên máy xoay vòng theo kiểu dáng; cùng concept hoặc cùng kiểu dáng trong 3 video gần nhất thì lint chặn, trong 10 video thì cảnh báo. Thêm một kiểu nhiều màu thì đặt cùng `family` cho các màu. Tủ đồ của nhân vật chia nhóm công sở, buổi tối, dạo phố, thể thao, ở nhà, du lịch, và theo `outfitStyle` (phong cách, bảng màu, thứ cần tránh). Hướng chung: xinh đẹp, sexy nhẹ mà vẫn sang (ôm dáng, mỗi bộ một điểm gợi cảm: vai, eo hoặc chân), không hở hang vì Flow chặn prompt gợi cảm và TikTok hạn chế đề xuất. Sản phẩm là đồ mặc/đeo thì vẫn chọn concept (lấy tóc + trang điểm) và ghi câu mô tả bộ đồ có chính sản phẩm vào `outfit`; `outfit` chỉ thay phần quần áo. Thần thái chung (`presence`: ánh mắt, biểu cảm tập trung, dáng, ánh sáng, khung hình khoe trọn bộ đồ) tự thêm vào mọi prompt.
 
 ## 2b. Hook mở đầu RÕ SẢN PHẨM & LÔI CUỐN (giây 0–3): Hiểu ngay món gì — Muốn xem tới cuối
+
+> Có **14 kiểu hook** (bất ngờ, nỗi phiền, hành động trước, câu hỏi, thú nhận, săn deal…) trong kho ở mục 2j; mỗi video chọn một kiểu khác các video gần đây.
 
 Người xem quyết định dừng hay lướt trong **2–3 giây đầu**, thường đang tắt tiếng. Một mở đầu hay phải giải quyết đồng thời **3 việc ngay lập tức** (khóa chặt giữa **hình khung đầu**, **câu nói đầu tiên**, và **dòng chữ to `hookText`**):
 
@@ -134,7 +137,7 @@ Khung chuẩn cho video 20 giây (2 clip × 10 giây); video 30 giây mở rộn
 | 10–14.5 | **1 Điểm hay bất ngờ (Bonus Wow)** | Cận cảnh chi tiết ăn tiền thứ 2 của sản phẩm khi khen rõ trải nghiệm vượt mong đợi / công dụng bất ngờ (ánh mắt sáng thích thú, mỉm cười tự nhiên — **TUYỆT ĐỐI KHÔNG chê, KHÔNG nêu điểm trừ, KHÔNG nói "lưu ý"**) |
 | 14.5–20 | **Phủ định giá mở + CTA Giỏ hàng dứt khoát** (mục 2f) | Trung cảnh tươi tắn thân thiện, ánh mắt sáng nhìn thẳng ống kính đáng tin: **KHÔNG chốt giá cố định / "chưa tới X"** — dùng lối phủ định 3 mốc giảm dần (kẹp trên & dưới giá thật) + *"mỗi tài khoản sẽ thấy một mức giá khác nhau"* rồi chỉ tay gọn xuống góc dưới bên trái mời bấm giỏ hàng xem giá thực tế; nói xong từ cuối thì **khép môi mỉm cười nhẹ thân thiện và gật đầu 1 lần**, không cười khặt khặt thành tiếng |
 
-- **Đổi góc máy hoặc động tác sau mỗi 2.5–3.5 giây** (cận hook → macro tay test → trung cảnh nhận định thẳng), không để nhân vật đứng yên nói cả clip. Mô tả trong `action` theo từng khoảng giây ("0–2.5 giây…, 2.5–7 giây…").
+- **Giữ người xem bằng động tác và nội dung, không bằng cắt cảnh:** mỗi clip là một cú quay liền, nhưng phải có việc để xem (cầm, mở, xoay, thử, đưa sát máy) thay vì đứng yên nói cả clip. Mô tả trong `action` theo từng khoảng giây ("0–2.5 giây…, 2.5–7 giây…"); kiểu máy do `cameraStyle` quyết định (mục 2g).
 - **Câu ngắn, nhịp chắc, một ý mỗi câu.** Cắt mọi chữ không mang thông tin. Số viết bằng chữ.
 - **Một lời hứa ở giây 0, trả lời bằng mắt ở giây 3–15**: câu hỏi hoặc bài test ở hook phải có kết quả thật ngay trong cảnh quay.
 - Cuối video không chào tạm biệt: câu cuối là CTA giỏ hàng, dứt lời là khép môi gọn.
@@ -204,30 +207,38 @@ Thay vì chốt một con số, dùng lối **Phủ định 3 mốc giảm dần
 
 > **Mẹo kiểm soát nhịp:** Trong video 20 giây (2 clip × 10 giây), để Clip 1 đánh trọn **Hook + Killer Proof** (không nói giá), sang Clip 2 nói **1 điểm hay bất ngờ (Bonus Wow)** (10–14 từ) + **1 mẫu phủ định giá + CTA ở trên** (22–25 từ) → tổng Clip 2 đạt ~34–38 từ, vừa đẹp chuẩn Muse (`28–39 từ/clip 10s`), không dư khoảng lặng cuối clip!
 
-## 2g. Đạo diễn Góc quay Điện ảnh, Đa dạng Khung cảnh & Review Rõ Ràng (BẮT BUỘC)
+## 2g. Quay như người thật bằng điện thoại, đa dạng khung cảnh & review rõ ràng (BẮT BUỘC)
 
-Để video review **thật hay, chỉnh chu, xem không nhàm và giữ chân tới giây cuối**, tuyệt đối không quay kiểu đứng yên một góc trong phòng khách / bàn làm việc lặp đi lặp lại. Mọi kịch bản phải xoay vòng **3 trục điện ảnh**:
+Video phải giống **người thật tự quay bằng điện thoại** rồi đăng TikTok, không giống quảng cáo dựng phim. Lý do: video quá bóng bẩy (xoá phông, đổi góc dày, ánh sáng studio, giọng đọc đều đều) là thứ người xem nhận ra là AI và lướt qua. Quy tắc:
+- Mỗi clip là **MỘT cú quay liền** (không cắt dày, không đổi cỡ cảnh mỗi 2–3 giây). Cử động máy là cử động tay người cầm, rung nhẹ.
+- Ánh sáng thật của căn phòng (đèn nhà, cửa sổ), nền thật, hơi bừa nhẹ cũng được. Không "ánh sáng điện ảnh", không "4K", không "máy quay chuyên nghiệp", không xoá phông giả (lint cảnh báo các từ này; riêng style `tvc` và `cinematic` được miễn).
+- Chọn **kiểu quay** (`cameraStyle` trong script.json) và xoay vòng giữa các video:
 
-### 1. Đa dạng Khung cảnh (`setting`) — xoay vòng giữa Trong nhà & Ngoài trời
+| id | kiểu quay | hợp presenter |
+|---|---|---|
+| `selfie_cam_tay` | Người nói cầm điện thoại camera trước ngang tầm mặt, tay hơi rung tự nhiên, khung hình lệch nhẹ; thỉnh thoảng đưa sản phẩm sát ống kính, bị mất nét một nhịp rồi nét lại. | character, guest |
+| `dien_thoai_dung_ban` | Điện thoại dựng trên bàn hoặc kệ, góc hơi thấp, máy đứng yên; người ngồi nói và thao tác với sản phẩm trước máy. | character, guest |
+| `nguoi_khac_quay` | Có người khác cầm điện thoại quay, máy đi theo hơi trễ so với người nói, có lúc lia xuống đôi tay rồi lia lên mặt. | character, guest, faceless |
+| `pov_tay` | Góc nhìn mắt người dùng nhìn xuống đôi tay đang làm, máy rung rất nhẹ theo nhịp thở, không thấy mặt. | hands |
+| `tu_tren_xuong` | Điện thoại chĩa thẳng xuống mặt bàn, đôi tay vào ra khung hình, sản phẩm nằm giữa khung. | hands, product |
+| `guong` | Quay qua gương phòng tắm hoặc phòng ngủ, điện thoại che một phần mặt nên không thấy rõ khuôn mặt. | faceless, guest |
+| `vlog_di_bo` | Vừa đi vừa nói ngoài đường, chợ hoặc hành lang, tay cầm điện thoại camera trước, khung hình lắc nhẹ theo bước chân. | character, guest |
+
+(Bỏ trống `cameraStyle` thì máy lấy kiểu mặc định theo người xuất hiện. `new-video.mjs` tự gợi ý kiểu lâu chưa dùng; `node scripts/lint.mjs --recent` cho thấy các video gần đây.)
+
+### 1. Đa dạng khung cảnh (`setting`) — nhà thật, đời thường, xoay vòng trong nhà và ngoài trời
 Không đặt 2 video liên tiếp cùng kiểu phòng khách / bàn làm việc. Chọn bối cảnh **đúng công năng sản phẩm** và xoay đều 4 nhóm không gian:
 - **Trong nhà đúng công năng:** bếp & bồn rửa sạch sáng (đồ bếp, lọc nước, tẩy rửa), phòng tắm gương lavabo (chăm sóc cá nhân), bàn làm việc có nắng cửa sổ (công nghệ/phụ kiện), bàn trang điểm đèn ấm (mỹ phẩm), lối vào cửa nhà / hành lang (cảnh đi từ phía sau lại), kệ trang trí / phòng khách có nắng xiên.
 - **Ngoài trời / Trên đường / Di chuyển:** vỉa hè con phố cây xanh buổi sáng/chiều nắng đẹp (đồ mặc, phụ kiện, công nghệ mang theo, đồ uống), cạnh xe máy / xe đạp / ô tô đỗ ngoài sân hoặc ven đường thoáng (phụ kiện xe, móc treo, găng tay, thơm xe), quán cà phê sân vườn ngoài trời.
 - **Ban công / Sân vườn / Thiên nhiên:** ban công nhiều cây xanh đầy nắng gió, sân thượng/hiên nhà chiều nắng vàng, công viên / sân vườn mát mẻ, bờ hồ xanh mát (dã ngoại, câu cá, thể thao).
 - *(Lưu ý nối clip: các clip trong **CÙNG 1 video** vẫn giữ chung 1 bối cảnh gốc copy nguyên văn `setting`, chỉ đổi góc máy & cự ly để nối mượt không nhảy cảnh; giữa **video này với video khác** phải đổi hẳn không gian!)*
 
-### 2. 6 kiểu Mở màn & Góc quay Điện ảnh (xoay vòng, KHÔNG lặp 1 kiểu!)
-Mỗi clip 10s (Muse) / 8s (Veo) bắt buộc chia rõ **3–4 nhịp chuyển cỡ cảnh trong `action` và `camera`** (đổi góc máy mỗi **2.5–3.2 giây**, ghi rõ trong trường `camera`):
-1. **Đi từ phía sau / từ xa bước lại gần ống kính (Walk-in Approach):** máy đặt ở hành lang, vỉa hè phố cây xanh hoặc sân vườn; giây 0–2.5 nhân vật bước đi từ phía sau/xa tiến lại gần ống kính (hoặc vừa đi vừa xoay người nhìn thẳng camera giơ rõ sản phẩm) → tạo chuyển động sống động hút mắt ngay giây đầu!
-2. **Cận mặt rõ biểu cảm → Đưa sản phẩm sát camera (Close-Up Face Hook):** giây 0–2 quay **cận mặt** rõ ánh mắt sắc nét, nét mặt tò mò/bất ngờ tự nhiên nói thẳng câu hook, rồi tay đẩy sát sản phẩm vào tiền cảnh → tạo kết nối trực diện cực mạnh với người xem.
-3. **Góc quay lùi theo bước đi ngoài đường (Street Tracking / Walk-and-Talk):** nhân vật vừa bước đi thoải mái trên vỉa hè nắng đẹp / cạnh xe / công viên vừa cầm sản phẩm nói trực diện ống kính, camera lùi mượt theo nhịp bước (handheld nhẹ kiểu vlog chuyên nghiệp).
-4. **Cận cảnh / Macro đôi tay thao tác ngay giây 0 → kéo ra cận mặt (Action-First Macro):** mở thẳng bằng cảnh cận bàn tay đang test thật (đổ nước, bóc dán, bật công tắc, xoay khớp) 1.5–2 giây → kéo máy ra gương mặt nhân vật tươi tắn giải thích.
-5. **Góc nghiêng 45° / Qua vai (OTS) tại đúng chỗ dùng thật:** đứng cạnh bồn rửa, cạnh xe máy, trước gương… máy quay hơi lệch 45° hoặc qua vai cho thấy trọn không gian thật, nhân vật quay nhìn thẳng ống kính tương tác tự nhiên.
-6. **Góc cận 2 tay đối chiếu Cũ vs Mới / Góc trên nhìn xuống (Top-Down):** đặt sản phẩm nổi bật giữa khung hình, tay test so sánh trực tiếp rồi chuyển sang cận mặt phản ứng hài lòng.
+Bối cảnh ưu tiên **nhà người Việt thật**: phòng trọ / căn hộ nhỏ, bàn ăn còn hộp giấy tháo dở, sofa buổi tối, trước cửa nhà hoặc hẻm nhỏ buổi sáng. Tránh "căn phòng bài trí hoàn hảo như tạp chí".
 
 ### 3. Review RÕ RÀNG & Giữ chân xuyên suốt (Clear Review + Open Loop)
 - **Nói rõ ràng từng ý, 1 câu = 1 thông tin dễ hiểu ngay lần nghe đầu:** nêu thẳng sản phẩm giải quyết chuyện gì, cảm giác cầm/dùng thật ra sao, ai nên mua — bỏ hẳn câu dài lê thê hay thuật ngữ quảng cáo sáo rỗng.
 - **Tạo "Vòng tò mò bất ngờ" (Positive Open Loop) ở cuối Clip 1 (giây 8–10):** vừa khoe xong kết quả test ăn tiền, tung ngay vế nối lơ lửng sang một điều hay bất ngờ hơn ở Clip 2 (vd: *"…chưa hết đâu, cái hay bất ngờ nhất còn nằm ngay ở chi tiết này…"* / *"…tưởng vậy là đủ mê rồi, coi tiếp pha test này mới bất ngờ thật sự…"* / *"…đã vậy còn một điểm cực thích nữa mà ít ai để ý…"*) để người xem dính mắt xem hết Clip 2 (**TUYỆT ĐỐI KHÔNG** dẫn sang điểm trừ hay lưu ý tiêu cực)!
-- **Tỉ lệ khung hình chỉnh chu:** có đủ **3 lớp cỡ cảnh** trong 1 video 20s: (1) Mở màn chuyển động / đi lại hoặc cận mặt cuốn mắt → (2) Macro / cận cảnh tay test thật sắc nét chiếm ≥ 45% thời lượng → (3) Cận mặt chốt nhận định hào hứng + trung cảnh chỉ tay góc dưới trái dứt khoát.
+- **Nhịp hình ảnh:** trong 1 video 20s có đủ ba lúc: (1) mở bằng động tác hoặc câu hook ngay khung đầu → (2) tay thao tác thật, nhìn rõ chi tiết sản phẩm, chiếm phần lớn thời lượng → (3) chốt bằng ánh mắt nhìn máy và câu giỏ hàng. Không cần đổi cỡ cảnh liên tục.
 
 ## 2h. Tiêu đề (`title`), Mô tả (`caption`) & Lời thoại — Nói TRỰC TIẾP vào sản phẩm, KHÔNG lan man (BẮT BUỘC)
 
@@ -253,6 +264,91 @@ Trên TikTok, **`caption` là dòng chữ đầu tiên người xem đọc ngay 
 | `"Mua micro không dây UHF sạc pin nhớ soi kỹ hai phân loại"` | Dặn dò mua hàng `"nhớ soi kỹ phân loại"`, không nói điểm ăn tiền của micro | `"Micro không dây UHF bắt giọng trong rõ, sạc pin dùng cực tiện!"` |
 | `"Nhấc thử từng cánh bộ bát đĩa hoa mai gốm sứ Bát Tràng xem có dễ rửa không"` | Quá dài (17 từ), mở bằng `"Nhấc thử…"` lan man | `"Bộ bát đĩa hoa mai 5 cánh tháo rời siêu gọn, bày mâm cực sang!"` |
 
+## 2i. Lời thoại như người nói chuyện, giọng miền Nam (BẮT BUỘC)
+
+Lời thoại phải đọc lên như **văn nói**, không phải văn quảng cáo.
+- Dùng từ đệm tự nhiên: *nè, nha, á, luôn, thiệt, hen, đó*. Câu dài ngắn xen kẽ (một câu 3–4 từ rồi một câu 12–15 từ). Thỉnh thoảng một câu lửng hoặc tự sửa ("cái này nhỏ xíu à… mà thiệt ra không nhỏ đâu").
+- Gọi người xem tự nhiên: "bà con", "mọi người", "cả nhà" (Bé Heo), "anh em" (Vũ Kay). Xưng "tui / mình / em" cho hợp nhân vật.
+- **Viết đúng chính tả chuẩn** trong `dialogue` (không, vậy, rồi), KHÔNG viết phiên âm (hông, dzậy, ròi). Lý do: bước soát lời (`dialogue.mjs`, Whisper) so lời nói với kịch bản theo chữ chuẩn, viết phiên âm sẽ bị báo "nói khác kịch bản". Chất giọng miền Nam do prompt giọng quyết định (`dialect: 'nam'` của nhân vật, `guest.dialect`).
+- Thang giá phủ định vẫn dùng đúng chữ **"không phải X, không phải Y, cũng không phải Z"** (`price-ladder.mjs` nhận dạng chữ `không`, đổi thành "hổng phải" thì lint không còn bắt được).
+- Không dùng từ văn viết / quảng cáo: *trải nghiệm, sở hữu, vượt trội, hoàn hảo, tinh tế, đẳng cấp, sang trọng…* (`rules.writtenStyleWords`, lint cảnh báo). Thay bằng điều mình thấy khi dùng thật.
+- **Mỗi nhân vật có cách nói riêng** (`character.deliveryProfiles`, chọn bằng `voice` trong script.json): `thu_thi` (nói nhỏ, kể riêng), `hao_hung` (sôi nổi), `ke_chuyen` (thong thả có ngập ngừng), `livestream` (nhanh, chốt đơn, chỉ hợp video săn deal). Mỗi video một cách, khác video liền trước.
+- Vẫn cấm: điểm trừ / lưu ý / "ai không nên mua", giá cố định, link, câu cười thành tiếng cuối clip.
+
+Ví dụ đoạn mở + giữa (không có số giá):
+> Ủa, sao cái hộp này nhỏ xíu vầy mà để được cả ba khay luôn á? Mở ra nè… nghe cái bản lề kêu "cạch" chắc chưa. Tui gõ thử vô nhựa luôn, dày thiệt chứ không có mỏng dính đâu nha.
+
+## 2j. Kho hook, kết bài, cách review & ai xuất hiện (xoay vòng, không lặp)
+
+`new-video.mjs` tự gợi ý bộ **lâu chưa dùng** (`node scripts/lint.mjs --recent` in cùng thông tin) và ghi vào script.json: `presenter`, `reviewFormat`, `cameraStyle`, `hookFormula`, `ctaFormula`, `voice`. Danh mục gốc ở `scripts/lib/creative-catalog.mjs` (bảng dưới được tạo từ file đó). Hook và kết bài trong bảng là **ví dụ giọng điệu**: viết lại bằng sản phẩm của mình, đừng chép nguyên.
+
+**Ai xuất hiện** (`presenter`; tỉ lệ mục tiêu `variety.presenterMix`: nhân vật 50%, guest 15%, tay 20%, không lộ mặt 10%, chỉ sản phẩm 5%; cùng một người 3 video liền là lỗi):
+
+| id | người | thấy gì |
+|---|---|---|
+| `character` | Nhân vật của kênh | Nhân vật của kênh (characters/<id>) nói trực tiếp trong clip, khớp môi. |
+| `guest` | Người dùng một lần | Một người thường dùng một lần, tả bằng chữ trong script.json `guest`, nói trực tiếp trong clip, khớp môi. |
+| `faceless` | Người không lộ mặt | Người chỉ thấy từ cổ trở xuống, từ phía sau hoặc qua gương che mặt bằng điện thoại; không ai nói trong clip, lời được lồng sau. |
+| `hands` | Chỉ thấy đôi tay | Chỉ thấy đôi tay (góc nhìn ngôi thứ nhất), không thấy mặt; không ai nói trong clip, lời được lồng sau. |
+| `product` | Chỉ sản phẩm trong nhà thật | Sản phẩm đặt trong nhà thật, tay có thể thoáng qua, không phải cảnh quảng cáo studio; không ai nói, lời được lồng sau. |
+
+- `guest`: ghi `guest` {gender, age, look, outfit, dialect, voice} trong script.json; người thường, mặt khác nhau giữa các video, không giống người nổi tiếng. Mặc định giọng miền Nam.
+- `hands` / `faceless` / `product`: không ai nói trong clip, **lồng giọng SaydiVoice** (nhóm giọng ở `voice.config.mjs` `voicePools`, máy chọn giọng lâu chưa dùng), chạy trên Flow. Muse chưa bật cho các kiểu này (`muse.museFacelessOk`).
+
+**Cách review** (`reviewFormat`):
+
+| id | cách review | mạch nội dung | hợp presenter |
+|---|---|---|---|
+| `test_nhanh` | Thử nhanh | Nói tên sản phẩm, thử ngay một công dụng, phản ứng thật, rồi giỏ hàng. | character, guest, faceless, hands, product |
+| `mo_hop` | Mở hộp | Mở hộp, lấy từng món ra, nhận xét lần đầu cầm. | hands, character, guest |
+| `cu_vs_moi` | Đồ cũ và đồ mới | Đồ cũ phiền chỗ nào, đổi sang món này khác ra sao (quay hai thứ cạnh nhau). | hands, character |
+| `mot_ngay_dung` | Một ngày dùng | Lồng sản phẩm vào thói quen thật (sáng dậy, nấu cơm, đi làm, tối về). | character, guest, faceless |
+| `san_deal` | Săn deal (săn deal) | Năng lượng săn deal: hook giá hời, khoe nhanh hai điểm hay, thang giá phủ định, chốt. | character, guest |
+| `ba_ly_do` | Ba lý do | "Ba lý do tui giữ món này", mỗi lý do một cảnh. | character, guest, faceless, hands, product |
+| `ke_chuyen` | Kể chuyện | Một chuyện nhỏ thật (mua tặng mẹ, bạn cùng phòng mượn hoài) rồi tới sản phẩm. | character, guest |
+| `phan_ung` | Phản ứng trước | Mở bằng phản ứng mặt và giọng trước kết quả, rồi tua lại cách làm. | character, guest |
+| `asmr` | ASMR | Ít lời, âm thanh thao tác (bóc, rót, bấm, xịt) là chính, lời ngắn ở cuối video. | hands, product |
+| `hoi_dap` | Tự hỏi tự đáp | Tự đặt câu hỏi hay gặp về sản phẩm rồi thử để trả lời (không giả làm bình luận của người khác). | character, guest, faceless, hands, product |
+
+**Hook** (`hookFormula`; câu mở đầu vẫn phải gọi rõ tên sản phẩm trong 3 giây đầu, 10–18 từ, mục 2b):
+
+| id | nhóm | ví dụ |
+|---|---|---|
+| `deal_gia_nay` | Săn deal | Giá này mà không mua thì mua giá nào các bạn ơi, [SP] đây nè! |
+| `deal_ne_nhat` | Săn deal | Nể nhất ai gặp giá này mà bỏ qua, [SP] nha mọi người. |
+| `deal_ba_con` | Săn deal | Bà con ơi giá hời tới rồi! [SP] mà giá vầy là hết nói. |
+| `deal_ay_cha` | Săn deal | Ấy chà chà, deal hời tới rồi nè! [SP] luôn nha. |
+| `deal_dung_luot` | Săn deal | Khoan lướt đã, [SP] đang có giá dễ thương lắm nè. |
+| `bat_ngo` | Bất ngờ | Ủa sao [SP] nhỏ xíu vầy mà [điểm hay] được vậy trời? |
+| `noi_dau` | Nỗi phiền | Ai nhà có [vấn đề] thì nhìn [SP] này nè. |
+| `thu_lien` | Hành động trước | Đổ thử [SP] vô nè, coi nó [kết quả]. |
+| `cau_hoi` | Câu hỏi | [SP] có [khả năng] thiệt không? Thử liền cho coi. |
+| `thu_nhan` | Kể / thú nhận | Mua [SP] định tặng mẹ mà giờ tui xài luôn rồi. |
+| `phan_ung` | Phản ứng | Trời đất ơi… [SP] mà [kết quả] luôn hả? |
+| `so_sanh` | Cũ và mới | [Đồ cũ] với [SP] nè, nhìn khác liền. |
+| `bo_tui` | Mẹo | Mẹo nhỏ với [SP] mà nhiều người chưa biết nè. |
+| `asmr_mo` | ASMR | …nghe đã tai chưa, [SP] đó. |
+
+**Kết bài** (`ctaFormula`; vẫn đúng một lần nhắc giỏ hàng):
+
+| id | ví dụ |
+|---|---|
+| `chot_keo_mat` (săn deal) | Chốt ngay kẻo mất deal hời này nhé, giỏ hàng góc trái đó. |
+| `dung_trach_em` (săn deal) | Giá này mà không mua thì lần sau đừng có trách em nhé, bấm giỏ hàng liền đi. |
+| `ung_thi_bam` | Ưng thì bấm giỏ hàng góc trái coi giá của mình liền nha. |
+| `de_san` | Tui để sẵn ở giỏ hàng góc trái rồi đó, vô coi giá của bạn nha. |
+| `moi_tk_mot_gia` | Mỗi tài khoản một giá á, bấm giỏ hàng góc trái coi của bạn bao nhiêu nha. |
+| `ru_ban` | Tag đứa bạn hay than [vấn đề] vô đây, rồi bấm giỏ hàng góc trái nha. |
+| `nhe_nhang` | Ai cần thì giỏ hàng góc trái nha, tui dùng thấy ưng thiệt. |
+| `asmr_cuoi` | Giỏ hàng góc trái nha. |
+
+### Hook & kết bài "săn deal" (an toàn với TikTok Shop)
+Các câu như *"Giá này mà không mua thì mua giá nào các bạn ơi"*, *"Bà con ơi giá hời tới rồi"*, *"Chốt ngay kẻo mất deal hời này nhé"* được phép **chỉ khi**:
+1. Không có con số giá, không "chỉ X", không "chưa tới / dưới X" (mục 2f).
+2. Lời thoại có câu **"mỗi tài khoản sẽ thấy một mức giá khác nhau, bấm giỏ hàng xem giá thực tế của mình"** (lint báo lỗi nếu thiếu), đặt trước câu chốt giỏ hàng.
+3. Chữ "giá hời / deal hời / giá rẻ / giá sốc" chỉ được **nói**, không đặt vào `title`, `caption`, `hookText` hay chữ trên ảnh bìa (`rules.displayPriceHypeWords`).
+4. Tối đa `variety.dealHookMax` (3) trên `variety.dealHookWindow` (10) video gần nhất dùng hook / kết bài / cách review săn deal; vượt thì lint chặn để kênh không thành kênh rao giá.
+
 ## 3. Cấu trúc thời gian
 
 - Style `chot_don` có cấu trúc riêng: 3 clip 10 giây (mục 8).
@@ -272,7 +368,12 @@ Trên TikTok, **`caption` là dòng chữ đầu tiên người xem đọc ngay 
   "duration": 15,                           // 15 | 30
   "theme": "affiliate",
   "title": "Hộp đồ nghề Kapusi 3 khay mở ra gọn bất ngờ!",   // 6–13 từ, ≤65 ký tự (cứng ≤75), nói thẳng vào sản phẩm (CẤM 'Test…/Bóc thử…', CẤM 'nhớ chọn…', KHÔNG giá)
-  "hookFormula": "bất ngờ ngay lần đầu dùng",
+  "presenter": "character",                 // character | guest | faceless | hands | product (mục 2j); bỏ trống = character
+  "reviewFormat": "test_nhanh",             // mục 2j
+  "cameraStyle": "selfie_cam_tay",          // mục 2g
+  "voice": "ke_chuyen",                     // cách nói của nhân vật (character.deliveryProfiles); hands/faceless/product: bỏ trống, giọng lồng ở voiceover.voice
+  "hookFormula": "bat_ngo",                 // id trong kho hook (mục 2j) hoặc ghi công thức của bạn
+  "ctaFormula": "moi_tk_mot_gia",           // id trong kho kết bài
   "hookText": "*Hộp đồ nghề* 3 tầng gọn bất ngờ!",     // dòng chữ to hiện ~3 giây đầu: ≤ 9 từ, *…* tô vàng, nói thẳng sản phẩm + điểm hay/bất ngờ, KHÔNG ghi giá (mục 2b, 2f, 2h)
   "concept": "tre-vai-thanh-lich",          // khoá trong character.concepts: trang phục + kiểu tóc + trang điểm
   "outfit": "",                             // để trống = đồ của concept; ghi câu mô tả khi nhân vật mặc chính sản phẩm
@@ -283,7 +384,7 @@ Trên TikTok, **`caption` là dòng chữ đầu tiên người xem đọc ngay 
       "scene": "Góc bàn làm việc gọn gàng với hộp đồ nghề xếp tầng ngăn nắp — …",
       "action": "0–2.5 giây: nhìn thẳng ống kính nâng hộp đồ nghề lên ngang ngực; 2.5–7 giây: mở rộng ba khay xếp tầng sắc nét, tay gõ nhẹ khoe độ chắc bản lề; 7–10 giây: mắt sáng mỉm cười nhẹ gật đầu.",
       "setting": "Phòng khách nhỏ ấm cúng, nắng vàng buổi chiều qua cửa sổ (warm golden hour glow)…",
-      "camera": "Góc máy cận chuyển động mượt từ đôi tay mở khay hộp sang cận mặt tươi tắn nhìn thẳng ống kính. Màu phim điện ảnh chân thực.",
+      "camera": "Cầm điện thoại bằng một tay, hơi rung nhẹ, từ đôi tay mở khay hộp đưa lên mặt nhìn thẳng ống kính, một cú quay liền.",
       "dialogue": "Hộp đồ nghề ba khay xếp tầng mở ra gọn bất ngờ, nhựa dày bấm cực chắc tay… Bấm vào giỏ hàng góc trái xem giá của mình nhé."    // video thường: nhân vật nói bằng giọng Flow/Muse
     }
   ],

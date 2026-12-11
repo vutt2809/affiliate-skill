@@ -924,3 +924,59 @@ describe('vps-bot HTTP server & Telegram integration', () => {
     }
   });
 });
+
+describe('vps-bot presenter / format hashtags', () => {
+  function makeBot() {
+    const db = new QueueDB(':memory:');
+    const mockTg = createMockTelegramFetch();
+    let n = 0;
+    const telegram = new TelegramBot({
+      token: 'TEST_BOT_TOKEN',
+      db,
+      allowedUserIds: ['777001'],
+      fetchImpl: mockTg.fetchImpl,
+      resolveLinkImpl: async (url) => ({rawUrl: url, finalUrl: url, productId: `17309990001${++n}`, ogTitle: null, hops: 1}),
+      logger: {log() {}, warn() {}, error() {}},
+    });
+    return {db, mockTg, telegram};
+  }
+  const send = (telegram, text, id) =>
+    telegram.handleUpdate({update_id: id, message: {message_id: id, chat: {id: 777001}, from: {id: 777001}, text}});
+
+  it('keeps #khach and #fmt-* in the job payload and shows them on the job card', async () => {
+    const {db, mockTg, telegram} = makeBot();
+    try {
+      await send(telegram, 'Bộ dụng cụ bếp https://vt.tiktok.com/ZSkhach001/ #khach #fmt-mo_hop', 1);
+      const job = db.listJobs?.({limit: 5})?.[0] ?? db.getJob(1);
+      const payload = typeof job.payload === 'string' ? JSON.parse(job.payload) : job.payload;
+      assert.equal(payload.presenterHint, 'guest');
+      assert.equal(payload.formatHint, 'mo_hop');
+      const card = mockTg.calls.filter((c) => c.method === 'sendMessage').at(-1).payload.text;
+      assert.match(card, /người lạ/);
+      assert.match(card, /mo_hop/);
+    } finally {
+      db.close();
+    }
+  });
+
+  it('drops #tay on a Muse job (no narration support) and says why; keeps it on a Flow job', async () => {
+    const {db, mockTg, telegram} = makeBot();
+    try {
+      db.setAiConfig?.({provider: 'muse', duration: 20});
+      await send(telegram, 'Kẹp tóc https://vt.tiktok.com/ZStaymuse01/ #tay', 1);
+      const museJob = db.getJob(1);
+      const musePayload = typeof museJob.payload === 'string' ? JSON.parse(museJob.payload) : museJob.payload;
+      assert.equal(musePayload.presenterHint, undefined);
+      const museCard = mockTg.calls.filter((c) => c.method === 'sendMessage').at(-1).payload.text;
+      assert.match(museCard, /Muse chưa hỗ trợ/);
+
+      await send(telegram, 'Kẹp tóc nhỏ https://vt.tiktok.com/ZStayflow02/ #tay #veo', 2);
+      const flowJob = db.getJob(2);
+      const flowPayload = typeof flowJob.payload === 'string' ? JSON.parse(flowJob.payload) : flowJob.payload;
+      assert.equal(flowPayload.presenterHint, 'hands');
+      assert.equal(flowPayload.provider, 'flow');
+    } finally {
+      db.close();
+    }
+  });
+});

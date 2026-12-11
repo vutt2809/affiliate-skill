@@ -1,6 +1,6 @@
 ---
 name: auto-pipeline
-description: "Nhạc trưởng tự hành trọn gói 1 link TikTok Shop → đánh giá chất lượng & nghiên cứu sản phẩm → tạo video (Muse AI hoặc Google Flow Veo 3.1 - Fast/Lite/Omni theo cài đặt /set-ai) → cổng kiểm định (auto_with_gate) → tự động lên lịch Zernio tràn ngày (10 khung giờ/ngày). Dùng cho Telegram Bot Worker và Dashboard UI, bắt buộc đi qua đúng 3 skill chuyên môn them-link, lam-video-aff và dang-video. Gọi /auto-pipeline <tiktok-url> [--character auto|vukay|be-heo] [--provider muse|flow] [--model veo-fast|veo-lite|omni] [--mode frames|ingredients] [--duration <giây>] [--style <style>] [--force-quality] [--no-schedule]."
+description: "Nhạc trưởng tự hành trọn gói 1 link TikTok Shop → đánh giá chất lượng & nghiên cứu sản phẩm → tạo video (Muse AI hoặc Google Flow Veo 3.1 - Fast/Lite/Omni theo cài đặt /set-ai) → cổng kiểm định (auto_with_gate) → tự động lên lịch Zernio tràn ngày (10 khung giờ/ngày). Dùng cho Telegram Bot Worker và Dashboard UI, bắt buộc đi qua đúng 3 skill chuyên môn them-link, lam-video-aff và dang-video. Gọi /auto-pipeline <tiktok-url> [--character auto|vukay|be-heo] [--provider muse|flow] [--model veo-fast|veo-lite|omni] [--mode frames|ingredients] [--duration <giây>] [--style <style>] [--presenter auto|character|guest|faceless|hands|product] [--format <reviewFormat>] [--force-quality] [--no-schedule]."
 disable-model-invocation: true
 ---
 
@@ -13,7 +13,7 @@ Yêu cầu: $ARGUMENTS
 Cú pháp:
 
 ```text
-<tiktok-url> [--character auto|vukay|be-heo] [--provider muse|flow] [--model veo-fast|veo-lite|omni] [--mode frames|ingredients] [--duration <giây>] [--style <style>] [--force-quality] [--no-schedule]
+<tiktok-url> [--character auto|vukay|be-heo] [--provider muse|flow] [--model veo-fast|veo-lite|omni] [--mode frames|ingredients] [--duration <giây>] [--style <style>] [--presenter auto|character|guest|faceless|hands|product] [--format <reviewFormat>] [--force-quality] [--no-schedule]
 ```
 
 - `<tiktok-url>`: link sản phẩm TikTok Shop (bắt buộc; nếu thiếu hoặc không phải link TikTok thì dừng và in `PIPELINE_RESULT` trạng thái `"error"`).
@@ -23,6 +23,8 @@ Cú pháp:
 - `--mode frames|ingredients`: chế độ gắn ảnh của Google Flow (`frames` = Khung hình Start/End cho Veo 3.1, tự tạo ảnh Start Frame 9:16 bằng Nano Banana 0 credit rồi nối khung cuối clip trước cho clip sau; `ingredients` = Thành phần).
 - `--duration <giây>`: thời lượng video hợp lệ theo AI đang chọn — Muse: `20` (mặc định) hoặc `30`; Flow Veo 3.1: `24` (3 clip × 8s, mặc định) hoặc `16` (2 clip × 8s); Flow Omni: `15` (mặc định) hoặc `30`.
 - `--style <style>`: tùy chọn; bỏ trống thì tự chọn theo `research.md` và khác 2 video gần nhất.
+- `--presenter auto|character|guest|faceless|hands|product`: ai xuất hiện trong video (mặc định `auto`: `new-video.mjs` chọn theo `variety.presenterMix`, tránh người đã xuất hiện 3 video liền; Telegram hashtag `#nhanvat #khach #khongmat #tay #sanpham`). `faceless` / `hands` / `product` lồng giọng SaydiVoice và cần `--provider flow` (Muse chưa bật cho các kiểu này; với Muse thì `auto` không chọn chúng, chỉ định rõ thì `new-video.mjs` báo lỗi: chuyển sang `character` hoặc `guest`).
+- `--format <reviewFormat>`: cách review (`test_nhanh`, `mo_hop`, `cu_vs_moi`, `mot_ngay_dung`, `san_deal`, `ba_ly_do`, `ke_chuyen`, `phan_ung`, `asmr`, `hoi_dap`; Telegram hashtag `#fmt-<id>`); bỏ trống = tự chọn kiểu lâu chưa dùng.
 - `--force-quality`: bỏ qua cổng từ chối chất lượng ở Bước 1 (chỉ dùng khi chủ kênh đã chủ động duyệt sản phẩm).
 - `--no-schedule`: chạy xong Bước 1 + Bước 2 + soát chất lượng, **không** đẩy lên Zernio (trả trạng thái `"ready"` hoặc `"needs_review"`).
 
@@ -87,24 +89,25 @@ Trước khi thực thi từng bước, **đọc trực tiếp** 3 file hướng
 
 ## Bước 2 — Tạo video theo AI đã chọn (Muse AI hoặc Google Flow Veo 3.1, theo `.agents/skills/lam-video-aff/SKILL.md`)
 
-Đọc và tuân thủ toàn bộ quy trình trong `.agents/skills/lam-video-aff/SKILL.md` và [docs/kich-ban.md](../../../docs/kich-ban.md) (mục 2b, 2c, 2d, 2e, 2f, 4–6):
+Đọc và tuân thủ toàn bộ quy trình trong `.agents/skills/lam-video-aff/SKILL.md` và [docs/kich-ban.md](../../../docs/kich-ban.md) (mục 2b, 2c, 2d, 2e, 2f, 2g, 2i, 2j, 4–6):
 
 1. **Chọn nhân vật & kiểm tra chống trùng lặp:**
    - Nếu `--character auto` (mặc định), chọn nhân vật hợp nhất với nhóm sản phẩm:
      - **`be-heo`** (Nữ — Bé Heo): làm đẹp, mỹ phẩm, chăm sóc da/tóc/cá nhân, đồ bếp xinh, đồ trang trí/decor, thời trang/phụ kiện nữ.
      - **`vukay`** (Nam — Vũ Kay): công nghệ, điện tử, gia dụng, dụng cụ sửa chữa, tẩy rửa, BBQ/dã ngoại, đồ nam giới.
    - Đọc `characters/<id>/character.mjs` để bám sát tính cách, giọng điệu và tủ đồ.
+   - **Người xuất hiện & cách review:** để `new-video.mjs` tự chọn (nó in `người xuất hiện`, `cách review`, `kiểu quay`, hook / kết bài gợi ý và ghi vào `script.json`); chỉ truyền `--presenter` / `--format` khi job có hashtag chỉ định. Người xuất hiện là `guest` thì điền `guest` (người thường, giọng miền Nam); `hands` / `faceless` / `product` thì viết `voiceover.segments` thay `dialogue` (SaydiVoice). Hook và kết bài lấy từ kho ở docs/kich-ban.md mục 2j; kiểu "săn deal" phải kèm câu "mỗi tài khoản một mức giá" và tối đa 3 trên 10 video gần nhất (lint chặn).
    - Chạy `node scripts/lint.mjs --recent`: chọn `--style` (nếu không được chỉ định) **khác 2 video gần nhất**, khác công thức hook, kiểu mở đầu tiêu đề, bối cảnh, concept/kiểu dáng trang phục của các video gần đây.
 
 2. **Tạo thư mục video đúng AI & thời lượng, rồi viết `script.json`:**
    - Nếu dùng **Muse AI** (mặc định khi không truyền `--provider`):
      ```bash
-     node scripts/new-video.mjs <slug> --style <style> --duration 20 --character <id> --provider muse
+     node scripts/new-video.mjs <slug> --style <style> --duration 20 --character <id> --provider muse [--presenter <id>] [--format <id>]
      ```
      (hoặc `--duration <duration>` nếu có truyền `30`).
    - Nếu dùng **Google Flow** (`--provider flow`, vd Telegram đang bật `/set-ai flow`, `/set-ai veo`, `/set-ai veo-lite`, `/set-ai omni`):
      ```bash
-     node scripts/new-video.mjs <slug> --style <style> --character <id> --provider flow --model <veo-fast|veo-lite|omni> --mode <frames|ingredients> --duration <24|16|15|30>
+     node scripts/new-video.mjs <slug> --style <style> --character <id> --provider flow --model <veo-fast|veo-lite|omni> --mode <frames|ingredients> --duration <24|16|15|30> [--presenter <id>] [--format <id>]
      ```
      (Mặc định của Flow Veo là `--model veo-fast --mode frames --duration 24` = 3 clip × 8s ở chế độ `Khung hình`, 9:16, x1, 20 credit/clip; hoặc `16` = 2 clip × 8s.)
    - Viết `videos/<videoSlug>/script.json` khớp số clip của AI đang chọn:
@@ -117,7 +120,8 @@ Trước khi thực thi từng bước, **đọc trực tiếp** 3 file hướng
        - Với **Muse 20s (2 clip × 10s)** hoặc **Flow Veo 16s (2 clip × 8s)**: Clip 1 = Hook rõ sản phẩm gây tò mò bất ngờ (0–3s) + 1 Điểm chí mạng (Killer Proof, cận cảnh tay test sản phẩm) → Clip 2 = **1 Điểm hay bất ngờ (Bonus Wow — khen thêm ưu điểm/chi tiết bất ngờ ăn tiền)** + Phủ định giá mở 3 mốc + CTA Giỏ hàng (`ctaArrow: true`, nhắc "giỏ hàng" tối đa 1 lần ở cuối clip cuối).
        - Với **Flow Veo 24s (3 clip × 8s)**: Clip 1 = Hook rõ sản phẩm + mở Killer Proof → Clip 2 = Cận cảnh Killer Proof + **1 Điểm hay bất ngờ (Bonus Wow)** → Clip 3 = Khen chốt trải nghiệm cực ưng + Phủ định giá mở 3 mốc + Mỗi tài khoản một mức giá + CTA Giỏ hàng ở cuối clip 3.
      - **Review RÕ RÀNG, cuốn hút tới giây cuối (Open Loop bất ngờ) & tích cực 100%:** đi đúng mạch **Hook rõ sản phẩm + mở điều bất ngờ (0–3s) → 1 Killer Proof cận cảnh/macro tay test cực đã mắt (3–7.5s) → Câu mở vòng tò mò giữ chân nối sang Clip 2 (7.5–10s: *"chưa hết đâu, cái hay bất ngờ nhất còn nằm ở chi tiết này…"* / *"tưởng vậy là đủ đã rồi, coi tiếp pha test này mới bất ngờ…"*) → 1 Điểm hay bất ngờ Bonus Wow (10–14.5s, khen rõ thêm lợi ích/trải nghiệm vượt mong đợi) → Phủ định giá mở & CTA giỏ hàng (14.5–20s)**. Lời thoại mạch lạc rõ từng ý, câu ngắn tự nhiên, năng lượng hào hứng.
-     - **Đa dạng Góc quay điện ảnh & Khung cảnh (`docs/kich-ban.md` mục 2g):** xoay vòng bối cảnh thực tế theo công năng giữa **trong nhà** (bếp/bồn rửa, phòng tắm, bàn làm việc, hành lang/lối vào, ban công) và **ngoài trời / trên đường** (vỉa hè phố cây xanh, cạnh xe máy/ô tô, quán cà phê ngoài trời, công viên/bờ hồ) — không lặp phòng khách/bàn review 2 video liền. Bắt buộc ghi rõ trong `camera` & `action` **3–4 nhịp đổi góc máy mỗi clip** (mỗi 2.5–3.2s): kết hợp **đi từ phía sau/xa bước lại gần ống kính**, **cận mặt rõ biểu cảm**, **macro đôi tay test thật**, **tracking theo bước đi / góc nghiêng 45° / qua vai** — cấm đứng đơ 1 góc máy tĩnh!
+     - **Quay như người thật bằng điện thoại & đa dạng khung cảnh (`docs/kich-ban.md` mục 2g):** mỗi clip là MỘT cú quay liền, không cắt dày, không "điện ảnh / 4K / studio / xoá phông"; dùng `cameraStyle` đã gợi ý (selfie cầm tay, điện thoại dựng trên bàn, người khác quay, góc nhìn đôi tay, từ trên xuống, qua gương, vừa đi vừa nói) và ghi `camera` đúng kiểu đó. Bối cảnh là nhà / chỗ thật của người Việt (phòng trọ, bàn ăn, sofa buổi tối, trước cửa nhà, vỉa hè, ban công…), xoay vòng giữa các video, giữ nguyên văn `setting` giữa các clip của cùng video.
+     - **Lời thoại như người nói chuyện, giọng miền Nam (`docs/kich-ban.md` mục 2i):** văn nói (nè, nha, á, luôn, thiệt), câu dài ngắn xen kẽ, thỉnh thoảng câu lửng, viết đúng chính tả chuẩn (không viết phiên âm), thang giá vẫn "không phải X, không phải Y, cũng không phải Z", tránh từ văn quảng cáo (trải nghiệm, sở hữu, vượt trội, hoàn hảo, tinh tế…).
      - **Chống gậy "Vi phạm về giá gây hiểu lầm" (`docs/kich-ban.md` mục 2f):** TUYỆT ĐỐI không ghi giá tiền vào `title`, `caption`, `hookText`, `thumbnail.*`, `hashtags` hay mô tả cảnh (tool đã tắt giá trên video & ảnh bìa). Trong lời thoại: **CẤM** nói giá cố định (*"chỉ 57K"*, *"57 nghìn"*, *"57.000đ"*) và **CẤM** hứa *"chưa tới X"* / *"dưới X"* / *"chỉ từ X"*; dùng lối **phủ định 3 mốc giảm dần kẹp trên & dưới giá thật viết bằng chữ** (vd SP ~57K: *"không phải một trăm, không phải sáu mươi, cũng không phải năm mươi nghìn đâu. Mỗi tài khoản sẽ thấy một mức giá khác nhau, bạn bấm giỏ hàng góc trái xem giá thực tế của mình nhé"*) hoặc không nhắc con số giá nào và chỉ nhấn mỗi tài khoản có mức trợ giá riêng.
      - **Diễn xuất vui vẻ, tươi cười tự nhiên vừa phải — KHÔNG há miệng to/trợn mắt, KHÔNG lố, KHÔNG cười khặt khặt cuối clip:** tả nhân vật cởi mở, thân thiện, khẩu hình nói vừa tầm mềm mại (tránh mặt nghiêm nghị cứng nhắc và tránh há miệng quá to/trợn mắt/chu môi lố trên Veo 3.1; mỗi clip đều có thay đổi góc máy hoặc động tác tay thật trên sản phẩm; cuối clip khép môi mỉm cười nhẹ và gật đầu). Cấm các từ gây biểu cảm lố hoặc cười thành tiếng (`cười khặt khặt`, `cười khúc khích`, `cười toe toét`, `cười phá lên`, `haha`, `hihi`, `làm mặt lố`, `tếu táo`, `lầy lội`) trong `hook`, `action`, `camera`, `scene`.
      - **Mật độ thoại theo từng AI:**
@@ -160,6 +164,7 @@ Trước khi thực thi từng bước, **đọc trực tiếp** 3 file hướng
 1. **Cổng kiểm định chất lượng tự động (`auto_with_gate`):**
    Chặn lên lịch nếu xảy ra **bất kỳ** điều kiện nào sau đây:
    - `render.json` có `dialogue.ok === false` (lỗi lời thoại nghiêm trọng: nhân vật nói lặp, thiếu câu hoặc nói sai lệch kịch bản).
+   - Soi `check.jpg` thấy video **trông rõ rệt như quảng cáo AI bóng bẩy** thay vì clip người thật quay bằng điện thoại: da nhựa không lỗ chân lông, nền xoá phông giả, ánh sáng studio, căn phòng như tạp chí, cử chỉ cứng như người máy (đánh giá khắt khe nhưng chỉ chặn khi rõ rệt).
    - Soi `check.jpg` hoặc `thumbnail.jpg` thấy **hỏng nặng hoặc vi phạm chính sách giá**: xuất hiện bất kỳ **giá tiền / nhãn giá** nào trên ảnh bìa, thẻ sản phẩm, `hookText` hoặc ảnh sản phẩm gốc (nguy cơ gậy "Vi phạm về giá gây hiểu lầm" TikTok Shop); sai khuôn mặt rõ rệt so với ảnh chân dung; sai hoặc biến dạng sản phẩm nặng; méo tay/người nặng; xuất hiện chữ rác/watermark/mã QR lớn trên hình; hoặc ảnh bìa lỗi nặng.
 
    Khi **KHÔNG đạt cổng kiểm định**:

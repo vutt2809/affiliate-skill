@@ -24,7 +24,7 @@ import rules from '../rules.config.mjs';
 import {renderCtaImages, renderProductSpotlight} from './lib/cta-overlay.mjs';
 import {renderSfxTrack} from './lib/sfx.mjs';
 import {ctaWindows, fitInserts, trimPlan} from './lib/timeline.mjs';
-import {clipCount, clipSecondsOf, ctaArrowOn, isProductOnly, loadVideo, providerOf, styleOption, subtitlesOn, trimsToSpeech, tvcInsertsOf, usesVoiceover} from './lib/video.mjs';
+import {clipCount, clipSecondsOf, ctaArrowOn, isFaceless, isProductOnly, loadVideo, providerOf, styleOption, subtitlesOn, trimsToSpeech, tvcInsertsOf, usesVoiceover} from './lib/video.mjs';
 
 const MUSIC_BY_STYLE = {
   motion: ['funny', 'upbeat'], hai_huoc: ['funny'], drama: ['mystery', 'epic'], cinematic: ['epic', 'chill'],
@@ -104,7 +104,7 @@ function coverLook(video, {fresh = false} = {}) {
     recent: recentLooks({exclude: video.slug, limit: 6}),
     seed: [...video.slug].reduce((s, c) => s + c.charCodeAt(0), 0),
     // A speech bubble needs someone to speak: not for product-only videos.
-    rotation: isProductOnly(video.spec) ? (cfg.layouts ?? AUTO_LAYOUTS).filter((k) => k !== 'bong-thoai') : cfg.layouts,
+    rotation: isProductOnly(video.spec) || isFaceless(video.spec) ? (cfg.layouts ?? AUTO_LAYOUTS).filter((k) => k !== 'bong-thoai') : cfg.layouts,
     avoid: cfg.avoidRecent,
     fresh,
   });

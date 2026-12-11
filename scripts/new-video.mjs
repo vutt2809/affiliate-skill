@@ -1,6 +1,10 @@
 // Tạo thư mục video mới cho một sản phẩm, với script.json khung để Claude điền phần sáng tạo.
 //
 //   node scripts/new-video.mjs <product-slug> [--style motion] [--duration 15|30|20|16|24] [--character vukay] [--count N] [--tvc] [--provider flow|muse|veo|veo-fast|veo-lite] [--model veo-fast|veo-lite|omni] [--mode frames|ingredients]
+//                              [--presenter auto|character|guest|faceless|hands|product] [--format <reviewFormat>] [--camera <cameraStyle>]
+//       --presenter (mặc định auto): ai xuất hiện; auto chọn người đang thiếu so với variety.presenterMix. Cùng với --format /
+//              --camera, máy gợi ý hook, kết bài, giọng lâu chưa dùng (in ra stderr, ghi 1 gợi ý đầu vào script.json).
+//              --character chỉ có tác dụng khi presenter là character. Danh mục: scripts/lib/creative-catalog.mjs
 //       in ra đường dẫn videos/<yyyy-mm-dd>-<product>-<n>/ (mỗi --count một thư mục)
 //       --tvc: thêm khung tvcInsert (chèn 2–4 giây clip TVC của sản phẩm vào giữa video có nhân vật);
 //              sản phẩm phải có clip TVC nguồn (node scripts/tvc.mjs new <product-slug>)
@@ -13,9 +17,10 @@ import {getProduct, productQualityIssues, updateProduct} from './lib/products.mj
 import {P, main, parseArgs, withFileLock, writeJson} from './lib/util.mjs';
 import {cleanPhotos, imageSize, isPortrait} from './lib/product-images.mjs';
 import {tvcClips} from './lib/tvc.mjs';
-import {pickConcept, wardrobeRotation} from './lib/variety.mjs';
+import {pickConcept, recentLooks, wardrobeRotation} from './lib/variety.mjs';
+import {planCreative} from './lib/creative-plan.mjs';
 import rules from '../rules.config.mjs';
-import {SALES_AXES, clipSecondsOf, defaultDurationOf, durationsOf, flowInputModeOf, isProductOnly, normalizeFlowModel, providerOf, resolveCharacterId, styleOption} from './lib/video.mjs';
+import {SALES_AXES, clipSecondsOf, defaultDurationOf, durationsOf, flowInputModeOf, isProductOnly, loadCharacter, normalizeFlowModel, providerOf, resolveCharacterId, styleOption} from './lib/video.mjs';
 
 /**
  * Draft cuts for a sales-host video: two scene images (free) and one B-roll clip of the product,
@@ -35,7 +40,7 @@ function insertsDraft(slug) {
 const today = () => new Intl.DateTimeFormat('en-CA', {timeZone: 'Asia/Ho_Chi_Minh'}).format(new Date());
 
 main(async () => {
-  const {flags, positional} = parseArgs(process.argv.slice(2), ['style', 'duration', 'character', 'count', 'provider', 'model', 'mode']);
+  const {flags, positional} = parseArgs(process.argv.slice(2), ['style', 'duration', 'character', 'count', 'provider', 'model', 'mode', 'presenter', 'format', 'camera']);
   const product = getProduct(positional[0]);
   const quality = productQualityIssues(product);
   if (quality.errors.length && !flags.force) {
@@ -108,6 +113,13 @@ main(async () => {
       return {character: wearer.id, concept: concept ?? 'TODO: nhân vật chưa có concepts trong character.mjs', outfit: ''};
     };
     const out = [];
+    // Creative formula (presenter, review format, camera, hook, CTA, voice): only for ordinary character videos;
+    // tvc (product only) and chot_don (sales host) keep their own looks.
+    const allowFaceless = provider !== 'muse' || config.muse?.museFacelessOk === true;
+    const creative = !isProductOnly({style: flags.style}) && !salesHost;
+    const batch = [];
+    const recentBase = creative ? recentLooks({limit: rules.variety?.recent ?? 12}) : [];
+    const productText = [product.shortName, product.title, product.category].filter(Boolean).join(' ');
     for (let k = 0; k < count; k++) {
       const prefix = `${today()}-${product.slug}`;
       const used = new Set(readdirSync(P.videos));
@@ -115,11 +127,28 @@ main(async () => {
       while (used.has(`${prefix}-${n}`)) n++;
       const slug = `${prefix}-${n}`;
       const dir = path.join(P.videos, slug);
-      const look = lookFor();
+      let plan = null;
+      let planChar = null;
+      if (creative) {
+        // Videos of this batch count as recent for the next one (newest first), so a batch never repeats itself.
+        const recentNow = [...batch, ...recentBase];
+        const firstPass = planCreative({recent: recentNow, presenter: flags.presenter ?? 'auto', format: flags.format ?? null, camera: flags.camera ?? null, productText, allowFaceless});
+        const charId = firstPass.presenter === 'character' ? (wearer?.id ?? character) : null;
+        planChar = charId ? await loadCharacter(charId).catch(() => null) : null;
+        plan = planCreative({recent: recentNow, presenter: flags.presenter ?? 'auto', format: flags.format ?? null, camera: flags.camera ?? null, productText, allowFaceless, deliveryProfiles: Object.keys(planChar?.deliveryProfiles ?? {})});
+        batch.unshift({presenter: plan.presenter, reviewFormat: plan.reviewFormat, cameraStyle: plan.cameraStyle, hookFormula: plan.hookFormula, ctaFormula: plan.ctaFormula, voice: plan.voiceProfile ?? plan.poolVoice ?? null, deal: Boolean(plan.reviewFormat === 'san_deal')});
+        console.error(`  ↳ ${slug}: người xuất hiện ${plan.presenter}${plan.forced ? ' (chỉ định)' : ''} · cách review ${plan.reviewFormat} · kiểu quay ${plan.cameraStyle ?? '-'}${plan.voiceProfile ? ` · cách nói ${plan.voiceProfile}` : ''}${plan.poolVoice ? ` · giọng lồng ${plan.poolVoice}` : ''}`);
+        console.error(`    hook gợi ý: ${plan.hookChoices.join(', ')} · kết bài gợi ý: ${plan.ctaChoices.join(', ')} (ví dụ câu trong scripts/lib/creative-catalog.mjs; đã ghi gợi ý đầu tiên, đổi được)`);
+      }
+      const look = !plan || plan.presenter === 'character' ? lookFor() : {};
       mkdirSync(dir, {recursive: true});
       writeJson(path.join(dir, 'script.json'), {
         product: product.slug,
         ...(look.character ? {character: look.character} : {}),
+        ...(plan ? {presenter: plan.presenter, ...(plan.forced ? {presenterForced: true} : {})} : {}),
+        ...(plan?.presenter === 'guest' ? {guest: {gender: 'TODO: nam | nữ', age: 'TODO: số tuổi', look: 'TODO: dáng người, kiểu tóc, nét mặt (người thường, không giống người nổi tiếng)', outfit: 'TODO: đồ mặc thường ngày', dialect: 'nam', voice: 'TODO: giọng (mặc định miền Nam), tuổi, tốc độ nói, vd "giọng nữ miền Tây ngoài 30, nói chậm, ấm"'}} : {}),
+        ...(plan?.presenter === 'faceless' ? {faceless: {outfit: 'TODO: đồ mặc của người không lộ mặt (chỉ thấy từ cổ trở xuống / từ phía sau)'}} : {}),
+        ...(plan ? {reviewFormat: plan.reviewFormat, ...(plan.cameraStyle ? {cameraStyle: plan.cameraStyle} : {}), ...(plan.voiceProfile ? {voice: plan.voiceProfile} : {})} : {}),
         style: style ?? `TODO: ${config.styles.filter((s) => !(config.manualStyles ?? []).includes(s)).join('|')}`,
         provider,
         ...(provider === 'flow' && flowModel ? {flowModel} : {}),
@@ -127,7 +156,8 @@ main(async () => {
         duration,
         theme: 'affiliate',
         title: 'TODO: 6–13 từ (≤65 ký tự, cứng ≤75), nói thẳng vào sản phẩm + điểm hay/bất ngờ nhất (CẤM "Test…/Bóc thử…/Review…", CẤM "nhớ chọn…", KHÔNG ghi giá)',
-        hookFormula: 'TODO',
+        hookFormula: plan?.hookFormula ?? 'TODO',
+        ...(plan?.ctaFormula ? {ctaFormula: plan.ctaFormula} : {}),
         hookText: 'TODO: ≤ 9 từ, *…* tô vàng — gọi thẳng tên sản phẩm + điểm hay/bất ngờ (KHÔNG "Test…/Coi chừng…", KHÔNG giá, KHÔNG điểm trừ/lưu ý)',
         ...(salesHost
           ? {
@@ -150,7 +180,7 @@ main(async () => {
         })),
         ...(tvcInsert ? {tvcInsert} : {}),
         ...(salesHost ? {tvcInserts: insertsDraft(product.slug)} : {}),
-        voiceover: {enabled: null, voice: null, segments: []},
+        voiceover: {enabled: null, voice: plan?.poolVoice ?? null, segments: []},
         claims: [],
         caption: 'TODO: ĐÚNG 1 câu ngắn ≤80 ký tự (cứng ≤100) nói thẳng vào sản phẩm + điểm hay/bất ngờ (CẤM "Test…/Review…", CẤM "nhớ chọn…", KHÔNG ghi giá, KHÔNG link)',
         thumbnail: {headline: 'TODO: ≤9 từ nói thẳng sản phẩm + điểm hay/bất ngờ (KHÔNG "Test…/Coi chừng…", KHÔNG ghi giá), *…* quanh cụm cần tô màu'},

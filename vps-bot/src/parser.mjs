@@ -43,8 +43,32 @@ function cleanUrl(raw) {
     .replace(TRAILING_PUNCT_RE, '');
 }
 
+// Ai xuất hiện trong video và cách review (scripts/lib/creative-catalog.mjs). vps-bot chạy độc lập nên chép danh sách id
+// sang đây; test/vps-bot.test.mjs so khớp với danh mục để hai nơi không lệch nhau.
+export const PRESENTER_TAGS = {
+  nhanvat: 'character',
+  khach: 'guest',
+  khongmat: 'faceless',
+  tay: 'hands',
+  sanpham: 'product',
+};
+export const REVIEW_FORMAT_IDS = [
+  'test_nhanh', 'mo_hop', 'cu_vs_moi', 'mot_ngay_dung', 'san_deal', 'ba_ly_do', 'ke_chuyen', 'phan_ung', 'asmr', 'hoi_dap',
+];
+
 const DIRECTIVE_HASHTAGS_RE =
-  /#(?:nu|nữ|beheo|be-heo|béheo|nam|vukay|vu-kay|vũkay|top|gap|gấp|uutien|ưu_tiên|force|forcequality|ep|ép|veo-fast|veofast|veo-lite|veolite|muse|flow|veo|omni)(?=$|[\s,.;:|/\-–—)\]])/giu;
+  /#(?:nu|nữ|beheo|be-heo|béheo|nam|vukay|vu-kay|vũkay|top|gap|gấp|uutien|ưu_tiên|force|forcequality|ep|ép|veo-fast|veofast|veo-lite|veolite|muse|flow|veo|omni|nhanvat|nhân_vật|khach|khách|khongmat|không_mặt|tay|sanpham|sản_phẩm|fmt-[a-z_]+)(?=$|[\s,.;:|/\-–—)\]])/giu;
+
+const PRESENTER_TAG_RE =
+  /(?:^|[\s,.;:|/\-–—(\[])#(nhanvat|nhân_vật|khach|khách|khongmat|không_mặt|tay|sanpham|sản_phẩm)(?=$|[\s,.;:|/\-–—)\]])/iu;
+
+const FORMAT_TAG_RE =
+  /(?:^|[\s,.;:|/\-–—(\[])#fmt-([a-z_]+)(?=$|[\s,.;:|/\-–—)\]])/iu;
+
+const PRESENTER_ALIASES = {
+  nhanvat: 'nhanvat', nhân_vật: 'nhanvat', khach: 'khach', khách: 'khach',
+  khongmat: 'khongmat', không_mặt: 'khongmat', tay: 'tay', sanpham: 'sanpham', sản_phẩm: 'sanpham',
+};
 
 const AI_TAG_RE =
   /(?:^|[\s,.;:|/\-–—(\[])#(veo-fast|veofast|veo-lite|veolite|muse|flow|veo|omni)(?=$|[\s,.;:|/\-–—)\]])/iu;
@@ -128,8 +152,13 @@ function parseDirectives(prefixText = '', suffixText = '') {
   const forceQuality = FORCE_RE.test(combined);
   const aiMatch = combined.match(AI_TAG_RE);
   const aiOverride = aiMatch ? aiMatch[1].toLowerCase() : null;
+  const presenterMatch = combined.match(PRESENTER_TAG_RE);
+  const presenterHint = presenterMatch ? PRESENTER_TAGS[PRESENTER_ALIASES[presenterMatch[1].toLowerCase()]] ?? null : null;
+  const formatMatch = combined.match(FORMAT_TAG_RE);
+  const formatId = formatMatch ? formatMatch[1].toLowerCase() : null;
+  const formatHint = formatId && REVIEW_FORMAT_IDS.includes(formatId) ? formatId : null;
 
-  return {characterHint, priority, forceQuality, aiOverride};
+  return {characterHint, priority, forceQuality, aiOverride, presenterHint, formatHint};
 }
 
 function isDirectiveOnlyLine(line) {
@@ -210,6 +239,8 @@ export function extractTikTokItems(text = '', caption = '') {
         priority: directives.priority,
         forceQuality: directives.forceQuality,
         ...(directives.aiOverride ? {aiOverride: directives.aiOverride} : {}),
+        ...(directives.presenterHint ? {presenterHint: directives.presenterHint} : {}),
+        ...(directives.formatHint ? {formatHint: directives.formatHint} : {}),
       },
     ];
   }
@@ -255,6 +286,8 @@ export function extractTikTokItems(text = '', caption = '') {
     const priority = directives.priority || trailingGlobalDirectives?.priority || 0;
     const forceQuality = directives.forceQuality || Boolean(trailingGlobalDirectives?.forceQuality);
     const aiOverride = directives.aiOverride ?? trailingGlobalDirectives?.aiOverride ?? null;
+    const presenterHint = directives.presenterHint ?? trailingGlobalDirectives?.presenterHint ?? null;
+    const formatHint = directives.formatHint ?? trailingGlobalDirectives?.formatHint ?? null;
 
     const titleHint = cleanTitleHint(prefix) || cleanTitleHint(effectiveSuffix);
 
@@ -266,6 +299,8 @@ export function extractTikTokItems(text = '', caption = '') {
       priority,
       forceQuality,
       ...(aiOverride ? {aiOverride} : {}),
+      ...(presenterHint ? {presenterHint} : {}),
+      ...(formatHint ? {formatHint} : {}),
     });
   }
 

@@ -30,10 +30,10 @@ export default {
     'Nhân vật KHÔNG đeo kính trong suốt mọi khung hình; giữ đúng gương mặt nữ V-line thanh tú 23 tuổi, làn da trắng sứ và mái tóc rất dài màu nâu đen uốn sóng lơi bồng bềnh như ảnh chân dung.',
   body: 'Dáng người nữ tính cực đẹp và gợi cảm, vòng một đầy đặn quyến rũ, vòng eo con kiến thon gọn, bờ vai trần mảnh mai và xương quai xanh sắc nét.',
   presence:
-    'Thần thái reviewer chuyên nghiệp, vui vẻ, tươi tắn, duyên dáng và gần gũi đáng tin: nói rõ chữ mạch lạc truyền cảm, gương mặt sáng cởi mở, ánh mắt có hồn giao tiếp trực diện ống kính như đang hào hứng mách món đồ hay cho một người bạn thân, ' +
-    'mỉm cười nhẹ tự nhiên đúng lúc khi khoe điểm ăn tiền hoặc thấy kết quả test ưng ý; biểu cảm sinh động vừa phải theo đúng nội dung ' +
-    '(ánh mắt hào hứng tò mò khi mở màn test thật, mắt sáng tươi cười nhẹ đầy bất ngờ khi thấy kết quả tốt và khoe điểm hay, khép môi mỉm cười thân thiện và gật đầu khi chốt — khẩu hình nói tự nhiên vừa tầm, TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi, không làm mặt lố, không cười khặt khặt hay khúc khích cuối clip), di chuyển nhẹ nhàng và thao tác tay nhanh nhẹn dứt khoát theo từng cỡ cảnh (bước từ xa lại gần, quay cận mặt biểu cảm sắc nét, giơ sát test sản phẩm thật); ' +
-    'ánh sáng tự nhiên trong trẻo chuẩn điện ảnh có chiều sâu trường ảnh đẹp tôn làn da trắng mịn và làm nổi bật sắc nét từng chi tiết sản phẩm ở tiền cảnh.',
+    'Thần thái vui vẻ, tươi tắn, duyên dáng và gần gũi như cô bạn thân đang hào hứng mách món đồ hay: nói rõ chữ truyền cảm nhưng tự nhiên, gương mặt sáng cởi mở, ánh mắt có hồn nhìn thẳng ống kính, ' +
+    'mỉm cười nhẹ tự nhiên đúng lúc khi khoe điểm ăn tiền hoặc thấy kết quả ưng ý; biểu cảm sinh động vừa phải theo đúng nội dung ' +
+    '(tò mò khi mở ra thử, mắt sáng bất ngờ khi thấy kết quả tốt, khép môi mỉm cười thân thiện và gật đầu khi chốt — khẩu hình nói tự nhiên vừa tầm, TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi, không làm mặt lố, không cười khặt khặt hay khúc khích cuối clip), ' +
+    'cử động tay nhẹ nhàng thoải mái như người thật vừa nói vừa cầm đồ (đưa sát sản phẩm trước ống kính, xoay qua lại, thỉnh thoảng vén tóc mai), có lúc ngập ngừng nhẹ, ánh sáng tự nhiên của căn phòng, da có độ bóng và lỗ chân lông thật.',
 
   personality: ['vui vẻ', 'tươi tắn', 'chân thật', 'gần gũi'],
   hobbies: ['săn đồ tiện ích xinh xắn', 'làm đẹp', 'trang trí nhà cửa', 'dã ngoại nhẹ nhàng'],
@@ -52,6 +52,10 @@ export default {
     'bên cạnh xe máy / xe đạp trên con đường thoáng sạch có hàng cây xanh',
     'bờ hồ xanh mát buổi chiều nắng nhẹ lấp lánh mặt nước',
     'góc cửa sổ phòng ngủ tối giản rèm voan trắng ánh nắng nhẹ',
+    'ngồi trên giường / thảm trong phòng ngủ, gối và chăn hơi nhăn tự nhiên, đèn ngủ vàng ấm',
+    'bàn ăn trong nhà, hộp giấy tháo dở còn nằm trên bàn',
+    'trước cửa nhà / hẻm nhỏ buổi sáng, vài chậu cây, xe máy dựng cạnh tường',
+    'ngồi sofa phòng khách buổi tối, ánh đèn vàng ấm, tivi tắt phía sau',
   ],
 
   // Tủ đồ: gợi cảm quyến rũ, ưu tiên áo sát nách / hai dây cổ sâu ôm dáng tôn vòng một, bờ vai và eo thon,
@@ -113,18 +117,25 @@ export default {
   },
 
   // Cách nói trong clip Muse / Flow (giọng nói do nền tảng tạo, khớp môi).
-  voiceStyle: 'giọng nữ trẻ trong trẻo, vui vẻ thân thiện, rõ chữ, nhịp nói nhanh gọn hào hứng vừa phải và chân thật đáng tin như đang hào hứng mách nhỏ cho một người bạn',
+  dialect: 'nam',
+  voiceStyle: 'giọng nữ trẻ miền Nam (giọng Sài Gòn / miền Tây tự nhiên), trong trẻo, vui vẻ thân thiện, rõ chữ, nhịp nói thoải mái như đang mách nhỏ cho một người bạn, không giọng phát thanh viên',
   delivery:
-    'nhịp nhanh gọn, vui vẻ thân thiện ngay từ khung hình 0 giây, cởi mở tự nhiên không rề rà; ' +
-    '2 giây đầu đưa sát sản phẩm vào ống kính bật câu hook sắc bén, sau đó đôi tay liên tục thao tác mở/xoay/thử trực tiếp sản phẩm, ' +
-    'đổi góc máy linh hoạt mỗi 2.5 đến 3.5 giây (cận mặt hook cùng sản phẩm → cận cảnh macro đôi tay test chi tiết sản phẩm → trung cảnh phản ứng hài lòng tươi cười nhẹ), ' +
-    'gương mặt tươi tắn tự nhiên vừa phải (không nghiêm nghị cứng nhắc, không làm mặt lố), dứt câu là khép môi mỉm cười nhẹ và gật đầu thân thiện, không cười khúc khích cuối clip',
+    'nói thoải mái vui vẻ ngay từ khung hình 0 giây, cởi mở tự nhiên không rề rà; ' +
+    '2 giây đầu đưa sát sản phẩm vào ống kính bật câu hook, sau đó vừa nói vừa cầm, mở, xoay, thử sản phẩm, ' +
+    'nhịp nói có nhanh có chậm tuỳ ý, gương mặt tươi tắn tự nhiên vừa phải (không nghiêm nghị cứng nhắc, không làm mặt lố), dứt câu là khép môi mỉm cười nhẹ và gật đầu thân thiện, không cười khúc khích cuối clip',
+  // Cách nói theo từng kiểu video (script.json `voice`): đổi giữa các video để kênh không một giọng một điệu.
+  deliveryProfiles: {
+    thu_thi: 'nói nhỏ nhẹ, hơi nghiêng người lại gần máy như đang mách riêng cho bạn thân, nhịp chậm ấm áp, câu ngắn',
+    hao_hung: 'nói sôi nổi, giọng hơi cao lên ở điểm bất ngờ, mắt sáng, tay chỉ vào sản phẩm, nhịp nhanh nhưng vẫn rõ từng chữ',
+    ke_chuyen: 'nói thong thả như đang kể chuyện vừa xảy ra, có đoạn ngập ngừng nhớ lại, nhịp lúc nhanh lúc chậm, thỉnh thoảng bật cười nhẹ trước khi nói tiếp (không cười lớn)',
+    livestream: 'nói liên tục hơi nhanh kiểu chốt đơn livestream, rôm rả thân mật, gọi người xem bằng "cả nhà", nhưng không gào',
+  },
 
   // Cách nói chuyện, đưa vào lời thoại.
   speakingStyle:
-    'nhanh gọn, sắc sảo, gần gũi đáng tin, bật thẳng điểm ăn tiền ngay câu đầu tiên, nhấn giọng chắc chắn vào bằng chứng thật và cả điểm lưu ý của sản phẩm; ' +
-    'nói thật, câu ngắn gãy gọn, không ngân nga chậm chạp',
-  catchphrases: ['Bé Heo mách nhỏ nè', 'nghe Bé Heo nói này', 'tiện lắm luôn đó'],
+    'nói như văn nói miền Nam đời thường (nè, nha, á, luôn, thiệt), gần gũi đáng tin, bật thẳng điểm ăn tiền ngay câu đầu tiên, nhấn giọng chắc chắn vào bằng chứng thật; ' +
+    'chỉ nói cái hay và điều bất ngờ tích cực, câu dài ngắn xen kẽ, không ngân nga chậm chạp',
+  catchphrases: ['Bé Heo mách nhỏ nè', 'nghe Bé Heo nói nè', 'tiện lắm luôn á'],
 
   // Nhóm sản phẩm hợp với nhân vật: AI ưu tiên chọn nhân vật này khi để `auto`.
   fitsCategories: ['làm đẹp', 'thời trang', 'nước hoa', 'chăm sóc cá nhân', 'trang trí', 'đồ bếp', 'quà tặng', 'dã ngoại', 'câu cá'],

@@ -393,12 +393,36 @@ async function submit(page, box) {
   throw new MuseError('error', 'Muse không nhận tin nhắn (prompt vẫn còn trong ô nhập sau khi bấm gửi)');
 }
 
+const ANIMATED_VIDEO_CARD_SELECTOR = '[aria-label^="Open animated video"]';
+
 const snapshot = (page) =>
-  page.evaluate(() => ({
+  page.evaluate((cardSel) => ({
     text: document.body.innerText.replace(/\n+/g, ' | '),
     busy: Boolean(document.querySelector('[role="progressbar"], [aria-busy="true"]')),
     videos: [...document.querySelectorAll('video')].map((v, i) => ({i, w: v.videoWidth, h: v.videoHeight, d: v.duration || 0, src: v.currentSrc})),
-  }));
+    cards: document.querySelectorAll(cardSel).length,
+  }), ANIMATED_VIDEO_CARD_SELECTOR);
+
+/**
+ * Finds an already-mounted generated `<video>`, or clicks Muse's newer thumbnail card
+ * (`Open animated video ...`) to mount the lightbox `<video>` player and returns its index.
+ */
+async function resolveGeneratedVideo(page, s, initialCards) {
+  const inline = s.videos.find((v) => v.d >= 3 && Math.max(v.w, v.h) >= 640);
+  if (inline) return inline;
+  if (s.busy || s.cards <= initialCards) return null;
+  const card = page.locator(ANIMATED_VIDEO_CARD_SELECTOR).nth(s.cards - 1);
+  if (!(await card.count().catch(() => 0))) return null;
+  await card.click({force: true}).catch(() => {});
+  for (let t = 0; t < 24; t++) {
+    await sleep(500);
+    const cur = await snapshot(page);
+    const ready = cur.videos.find((v) => v.d >= 3 && Math.max(v.w, v.h) >= 640);
+    if (ready) return ready;
+  }
+  await page.keyboard.press('Escape').catch(() => {});
+  return null;
+}
 
 /** The page's own video blob → Buffer (chunked: a clip is a few MB). */
 async function downloadBlob(page, index) {
@@ -455,6 +479,7 @@ export async function renderMuseClip({prompt, images = {}, outFile, order = 1, m
     const box = page.locator('textarea').first();
     await box.fill(prompt);
     const typed = (await box.inputValue().catch(() => '')) || prompt;
+    const initialCards = await page.locator(ANIMATED_VIDEO_CARD_SELECTOR).count().catch(() => 0);
     await submit(page, box);
     let anchor = typed.split('\n').at(-1).slice(-35); // marks where our latest message ends in the page text
     log(`    · đã gửi cho Muse (${files.length} ảnh đính kèm)`);
@@ -479,7 +504,7 @@ export async function renderMuseClip({prompt, images = {}, outFile, order = 1, m
         continue;
       }
       // The page also plays Muse's 480x480 avatar loop: a generated clip is at least 640 px on its long side.
-      const ready = s.videos.find((v) => v.d >= 3 && Math.max(v.w, v.h) >= 640);
+      const ready = await resolveGeneratedVideo(page, s, initialCards);
       if (ready) {
         writeFileSync(outFile, await downloadBlob(page, ready.i));
         const info = probeVideo(outFile);

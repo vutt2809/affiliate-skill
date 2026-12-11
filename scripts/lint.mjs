@@ -13,6 +13,7 @@ import {lintVideo} from './lib/lint.mjs';
 import rules from '../rules.config.mjs';
 import {main} from './lib/util.mjs';
 import {recentLooks, wardrobeRotation} from './lib/variety.mjs';
+import {dealCount, planCreative, presenterDeficit} from './lib/creative-plan.mjs';
 import {buildPrompts, loadVideo} from './lib/video.mjs';
 
 export async function lintAndWritePrompts(arg, {quiet = false} = {}) {
@@ -40,7 +41,14 @@ if (import.meta.url === `file://${process.argv[1]}`) {
       for (const l of looks) {
         const cover = l.thumbLayout ? `${l.thumbLayout}/${l.thumbPalette}` : '?';
         console.log(`  ${l.slug}\n    style ${l.style ?? '?'} · hook ${l.hookFormula ?? '?'} · tiêu đề "${l.titleStart ?? '?'}…" · concept ${l.concept ?? '-'} · ảnh bìa ${cover}`);
+        console.log(`    người ${l.presenter ?? '?'} · cách review ${l.reviewFormat ?? '?'} · kiểu quay ${l.cameraStyle ?? '?'} · giọng ${l.voice ?? '?'} · kết bài ${l.ctaFormula ?? '?'}${l.deal ? ' · SĂN DEAL' : ''}`);
       }
+      // Gợi ý công thức cho video tiếp theo (new-video.mjs làm đúng như vậy khi để --presenter auto).
+      const plan = planCreative({recent: looks});
+      const mixText = presenterDeficit(looks).map((d) => `${d.id} ${Math.round(d.have * 100)}%/${Math.round(d.want * 100)}%`).join(', ');
+      console.log(`Người xuất hiện (đang có/mục tiêu): ${mixText}`);
+      console.log(`Video săn deal trong ${rules.variety?.dealHookWindow ?? 10} video gần nhất: ${dealCount(looks)}/${rules.variety?.dealHookMax ?? '-'} (hết chỗ thì hook/kết bài/cách review săn deal bị lint chặn)`);
+      console.log(`Gợi ý cho video tiếp theo: người ${plan.presenter} · cách review ${plan.reviewFormat} · kiểu quay ${plan.cameraStyle ?? '-'} · hook ${plan.hookChoices.join(' | ')} · kết bài ${plan.ctaChoices.join(' | ')}`);
       for (const {id, concepts, families} of await wardrobeRotation()) {
         // One line per look family (a cut made in several colours counts once), freshest first.
         const colours = (key) => {

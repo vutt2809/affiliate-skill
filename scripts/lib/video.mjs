@@ -9,6 +9,7 @@ import voiceConfig from '../../voice.config.mjs';
 import {getProduct, productDir, productImages} from './products.mjs';
 import {cleanPhotos} from './product-images.mjs';
 import {approvedOutfit, approvedWardrobe} from './outfit.mjs';
+import {CAMERA_STYLES, DEFAULT_CAMERA_BY_PRESENTER, DEFAULT_CAMERA_STYLE, DIALECTS, PRESENTERS, FACELESS_PRESENTERS} from './creative-catalog.mjs';
 import {museAttachments, museWrap} from './muse-prompt.mjs';
 import {phraseTiming} from './speech.mjs';
 import {P, readJson} from './util.mjs';
@@ -52,11 +53,55 @@ export async function loadCharacter(input) {
 /** Product-only styles (e.g. 'tvc'): no character in frame, no portrait sent to Flow, no outfit concept. */
 export const isProductOnly = (spec) => (config.productOnlyStyles ?? []).includes(spec?.style);
 
+/**
+ * Who is in the frame (creative-catalog PRESENTERS): script.json `presenter`, else the channel's
+ * character (older scripts). Product-only styles ignore it (nobody is in the frame at all).
+ */
+export const presenterOf = (spec) => (PRESENTERS[spec?.presenter] ? spec.presenter : 'character');
+
+/** Hands / faceless / product presenters: nobody speaks on screen, SaydiVoice narrates, no portrait is sent. */
+export const isFaceless = (spec) => !isProductOnly(spec) && FACELESS_PRESENTERS.includes(presenterOf(spec));
+
+/** A one-time guest (no portrait): the description of script.json `guest`, string or {gender, age, look, outfit}. */
+export function guestDescription(guest) {
+  if (!guest) return '';
+  if (typeof guest === 'string') return guest.trim();
+  const bits = [guest.gender, guest.age ? `khoảng ${guest.age} tuổi` : '', guest.look, guest.outfit ? `mặc ${guest.outfit}` : '', guest.hair ? `tóc ${guest.hair}` : ''];
+  return bits.map((b) => String(b ?? '').trim()).filter(Boolean).join(', ');
+}
+
+/** Speech region line for the voice of the person speaking (character.dialect, or guest.dialect, default 'nam' for guests). */
+export function dialectLineOf(spec, character) {
+  const key = character?.dialect ?? (presenterOf(spec) === 'guest' ? spec.guest?.dialect ?? 'nam' : null);
+  return DIALECTS[key] ?? '';
+}
+
+/** How the person speaks: the character's delivery profile named by script.json `voice`, else the character's `delivery`. */
+export function deliveryOf(spec, character) {
+  const profile = spec?.voice && character?.deliveryProfiles?.[spec.voice];
+  return (typeof profile === 'string' ? profile : profile?.describe) || character?.delivery || '';
+}
+
+/** Camera style `describe` of this video (script.json `cameraStyle`), else the default of a person filming themselves. */
+export const cameraStyleOf = (spec) =>
+  (CAMERA_STYLES[spec?.cameraStyle] ?? CAMERA_STYLES[DEFAULT_CAMERA_BY_PRESENTER[presenterOf(spec)]] ?? CAMERA_STYLES[DEFAULT_CAMERA_STYLE]).describe;
+
+/** Who the clip of a faceless presenter shows (goes to the prompt in place of the character lines). */
+export function presenceLineOf(spec) {
+  const who = presenterOf(spec);
+  if (who === 'hands') return 'Chỉ thấy đôi tay (góc nhìn ngôi thứ nhất), không thấy mặt ai, tay đủ 5 ngón tự nhiên.';
+  if (who === 'faceless') {
+    const outfit = typeof spec.faceless === 'string' ? spec.faceless : spec.faceless?.outfit;
+    return `Một người không lộ mặt${outfit ? `, mặc ${outfit}` : ''}: chỉ thấy từ cổ trở xuống hoặc từ phía sau, tuyệt đối không thấy khuôn mặt.`;
+  }
+  return 'Không có người trong khung hình; đôi tay chỉ thoáng qua khi cần thao tác, không thấy mặt ai.';
+}
+
 export async function loadVideo(arg) {
   const dir = resolveVideoDir(arg);
   const spec = readJson(path.join(dir, 'script.json'));
   const product = spec.product ? getProduct(spec.product) : null;
-  const character = spec.character && !isProductOnly(spec) ? await loadCharacter(spec.character) : null;
+  const character = spec.character && !isProductOnly(spec) && presenterOf(spec) === 'character' ? await loadCharacter(spec.character) : null;
   // Prefer an explicit clean product reference over raw 01.webp (which often has shop promo text/badges).
   const pDir = product ? productDir(product.slug) : '';
   const explicitImg = spec.productImage
@@ -178,7 +223,7 @@ export function tvcInsertsOf(video, words = null) {
 export const tvcInsertOf = (video, words = null) => tvcInsertsOf(video, words)[0] ?? null;
 
 /** Whether this video's narration comes from SaydiVoice (vs. the character speaking inside the Flow clip). */
-export const usesVoiceover = (spec) => spec.voiceover?.enabled ?? voiceConfig.voiceoverStyles.includes(spec.style);
+export const usesVoiceover = (spec) => spec.voiceover?.enabled ?? (voiceConfig.voiceoverStyles.includes(spec.style) || PRESENTERS[presenterOf(spec)].voiceover);
 
 export const FLOW_MODEL_KEYS = Object.freeze(['veo-fast', 'veo-lite', 'omni', 'keep']);
 
@@ -241,7 +286,7 @@ export function clipSecondsOf(spec) {
  * clips (Muse only handles talking-character clips), else config.provider ('flow' | 'muse').
  */
 export const providerOf = (spec) =>
-  spec?.provider ?? (isProductOnly(spec) || spec?.purpose === 'tvc-source' ? 'flow' : config.provider ?? 'flow');
+  spec?.provider ?? (isProductOnly(spec) || isFaceless(spec) || spec?.purpose === 'tvc-source' ? 'flow' : config.provider ?? 'flow');
 
 /** Video lengths allowed for the video's provider (and Flow model), and the default one. */
 export function durationsOf(spec) {
@@ -309,9 +354,25 @@ function render(template, vars) {
 export function buildPrompts(video) {
   const prompts = buildFlowPrompts(video);
   if (providerOf(video.spec) !== 'muse') return prompts;
-  const base = {portrait: isProductOnly(video.spec) ? null : video.character?.portrait, product: video.productImage, outfit: video.outfitImage};
+  const {spec, character} = video;
+  const base = {portrait: isProductOnly(spec) ? null : character?.portrait, product: video.productImage, outfit: video.outfitImage};
+  const guest = presenterOf(spec) === 'guest' ? spec.guest : null;
   // Clips after the first also get the last frame of the clip before them (renderVideoMuse attaches the real file).
-  return prompts.map((p, i) => museWrap(p, {seconds: clipSecondsOf(video.spec), attachments: museAttachments({...base, previous: i > 0 ? 'khung-hinh-cuoi-clip-truoc' : null}), talking: !usesVoiceover(video.spec), gender: video.character?.gender, characterName: video.character?.name, faceLock: video.character?.faceLock ?? '', voiceStyle: video.character?.voiceStyle, delivery: video.character?.delivery, index: i + 1, total: prompts.length}));
+  return prompts.map((p, i) => museWrap(p, {
+    seconds: clipSecondsOf(spec),
+    attachments: museAttachments({...base, previous: i > 0 ? 'khung-hinh-cuoi-clip-truoc' : null}),
+    talking: !usesVoiceover(spec),
+    gender: character?.gender ?? guest?.gender,
+    characterName: character?.name,
+    faceLock: character?.faceLock ?? '',
+    voiceStyle: character?.voiceStyle ?? guest?.voice,
+    delivery: deliveryOf(spec, character),
+    cameraStyle: cameraStyleOf(spec),
+    guest: guestDescription(guest),
+    dialect: dialectLineOf(spec, character),
+    index: i + 1,
+    total: prompts.length,
+  }));
 }
 
 /**
@@ -332,18 +393,31 @@ export function buildStartFramePrompt(video) {
       'Không có người, không có chữ, không có giá tiền, không có nhãn giá, không có icon hay watermark.',
     ].filter(Boolean).join(' ');
   }
+  if (isFaceless(spec)) {
+    return [
+      'Ảnh khung hình mở đầu video review dọc 9:16, chụp như quay bằng điện thoại, sắc nét tự nhiên, ánh sáng cửa sổ hoặc đèn phòng bình thường.',
+      `Sản phẩm chính (giữ giống hệt 100% ảnh sản phẩm tham chiếu về hình dáng, tỉ lệ, màu sắc, chất liệu và nhãn): ${productVisual}.`,
+      presenceLineOf(spec),
+      `Bối cảnh nhà thật, đồ đạc đời thường: ${clip1.setting ?? ''}.`,
+      `Khoảnh khắc mở đầu: ${clip1.hook || clip1.scene || ''}.`,
+      'TUYỆT ĐỐI không thấy khuôn mặt ai, không có chữ, không có giá tiền, không có nhãn giá, không có icon hay watermark trên ảnh.',
+    ].filter(Boolean).join(' ');
+  }
+  const guest = presenterOf(spec) === 'guest' ? guestDescription(spec.guest) : '';
   const look = lookOf(spec, character);
   const outfitLine = video.outfitImage
     ? `mặc đúng bộ trang phục trong ảnh tham chiếu bộ đồ kèm theo (${look.outfit})`
     : look.outfit;
   return [
-    'Ảnh khung hình mở đầu (Scroll-Stopping Opening Frame) cho video review dọc 9:16, chụp thật tự nhiên sắc nét 4K, ánh sáng điện ảnh trong trẻo.',
-    `Nhân vật (giữ khuôn mặt, độ tuổi, kiểu tóc và phụ kiện kính giống hệt 100% ảnh chân dung tham chiếu): ${characterLine(character)} ${character?.faceLock ?? ''}`.trim(),
+    'Ảnh khung hình mở đầu (Scroll-Stopping Opening Frame) cho video review dọc 9:16, chụp như quay bằng điện thoại, sắc nét tự nhiên, ánh sáng cửa sổ hoặc đèn phòng bình thường.',
+    guest
+      ? `Người trong khung hình (một người thường, không phải người nổi tiếng): ${guest}.`
+      : `Nhân vật (giữ khuôn mặt, độ tuổi, kiểu tóc và phụ kiện kính giống hệt 100% ảnh chân dung tham chiếu): ${characterLine(character)} ${character?.faceLock ?? ''}`.trim(),
     outfitLine ? `Trang phục: ${outfitLine}.` : '',
     look.hair ? `Kiểu tóc: ${look.hair}.` : '',
     'Bố cục khung hình mở đầu BẮT BUỘC: khung trung cận (medium close-up) từ ngang eo/ngực trên đến đỉnh đầu, chừa thoáng khoảng không phía trên đỉnh đầu (~16% khung) để không bao giờ bị cắt trán; nhân vật NHÌN THẲNG TRỰC TIẾP VÀO ỐNG KÍNH (direct eye contact, TUYỆT ĐỐI không cúi mặt hay nhìn xuống kệ/bàn), gương mặt tươi tắn tự nhiên đầy tò mò, môi mỉm cười nhẹ vừa phải (không há miệng to, không trợn mắt).',
     `Sản phẩm là tâm điểm ngay giây đầu: nhân vật nâng rõ sản phẩm ở vùng ngang ngực đưa hơi tiến gần ống kính cho thấy to rõ chi tiết, ánh sáng bắt đẹp vào bề mặt sản phẩm (giữ giống hệt 100% ảnh sản phẩm tham chiếu về hình dáng, màu sắc, tỉ lệ, chi tiết; tay cầm tự nhiên đủ 5 ngón, không để sản phẩm bé tẹo ở góc thấp): ${productVisual}.`,
-    `Bối cảnh: ${[SALES_AXES.pose[spec.pose] ?? '', clip1.setting ?? ''].filter(Boolean).join(' ')}.`,
+    `Bối cảnh nhà hoặc nơi ở thật: ${[SALES_AXES.pose[spec.pose] ?? '', clip1.setting ?? ''].filter(Boolean).join(' ')}.`,
     `Khoảnh khắc mở đầu: ${clip1.hook || clip1.scene || 'nhân vật nhìn thẳng ống kính mỉm cười tươi tắn, giơ rõ sản phẩm trước ngực sẵn sàng kiểm chứng'}.`,
     'TUYỆT ĐỐI không có chữ, không có phụ đề, không có giá tiền, không có nhãn giá, không có icon giỏ hàng, không có logo hay watermark trên ảnh.',
   ].filter(Boolean).join(' ');
@@ -352,32 +426,41 @@ export function buildStartFramePrompt(video) {
 function buildFlowPrompts(video) {
   const {spec, character} = video;
   const productOnly = isProductOnly(spec);
-  const template = readFileSync(path.join(P.templates, productOnly ? 'flow-prompt-product.md' : 'flow-prompt.md'), 'utf8');
+  const faceless = isFaceless(spec);
+  const guestMode = !productOnly && !faceless && presenterOf(spec) === 'guest';
+  const templateName = productOnly ? 'flow-prompt-product.md' : faceless ? 'flow-prompt-faceless.md' : guestMode ? 'flow-prompt-guest.md' : 'flow-prompt.md';
+  const template = readFileSync(path.join(P.templates, templateName), 'utf8');
   const voiceover = usesVoiceover(spec);
+  const dialect = dialectLineOf(spec, character);
+  const profile = spec.voice ? deliveryOf(spec, character) : '';
+  // Only an explicit cameraStyle (or a faceless presenter) adds the "Kiểu quay" line, so older prompts stay as they were.
+  const cameraLine = spec.cameraStyle || faceless ? cameraStyleOf(spec) : '';
   // A B-roll source clip with hands / blurred people (tvc.mjs --kind) has its own rules.
   const broll = productOnly && HANDS_KINDS.has(spec.kind);
-  const coreRules = ((broll && rules.coreRulesBroll) || (productOnly && rules.coreRulesProductOnly) || rules.coreRules).map((r, i) => `${i + 1}. ${r}`).join('\n');
+  const coreRules = ((broll && rules.coreRulesBroll) || (productOnly && rules.coreRulesProductOnly) || (faceless && rules.coreRulesFaceless) || rules.coreRules).map((r, i) => `${i + 1}. ${r}`).join('\n');
   // Sales-host style: talks from the first frame, fast and without pauses, like a livestream seller.
   const fastTalk = styleOption(spec, 'fastTalk', false);
   const total = spec.clips.length;
   const framesMode = providerOf(spec) === 'flow' && flowInputModeOf(spec) === 'frames';
-  const sameAsBefore = productOnly ? 'cùng sản phẩm, cùng bối cảnh và ánh sáng' : 'cùng nhân vật, cùng trang phục và kiểu tóc, cùng bối cảnh và ánh sáng';
+  const sameAsBefore = productOnly || faceless ? 'cùng sản phẩm, cùng bối cảnh và ánh sáng' : guestMode ? 'cùng người đó, cùng trang phục và kiểu tóc, cùng bối cảnh và ánh sáng' : 'cùng nhân vật, cùng trang phục và kiểu tóc, cùng bối cảnh và ánh sáng';
   return spec.clips.map((clip, i) => {
     const dialogue = productOnly
       ? 'Không có lời thoại, không có giọng nói (giọng đọc được lồng sau). Chỉ có tiếng động tự nhiên của cảnh.'
       : voiceover
-        ? 'Nhân vật không nói, không nhép miệng (giọng đọc được lồng sau). Chỉ có âm thanh môi trường tự nhiên của hành động.'
+        ? faceless
+          ? 'Không ai nói trong clip (giọng đọc được lồng sau). Chỉ có tiếng thao tác thật và âm thanh tự nhiên của căn phòng.'
+          : 'Nhân vật không nói, không nhép miệng (giọng đọc được lồng sau). Chỉ có âm thanh môi trường tự nhiên của hành động.'
         : clip.dialogue
           ? // Without the closing instruction Flow keeps the mouth busy once the lines run out: it
             // repeats earlier words as garbled speech until the clip ends.
             fastTalk
-            ? `Nhân vật nói bằng tiếng Việt, giọng chốt đơn livestream: nhanh, vui vẻ hào hứng, rõ chữ, đáng tin: "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên, nói liền mạch không ngập ngừng, khẩu hình nói tự nhiên vừa tầm (TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi lố), chỉ nói đúng lời thoại này một lần; không lặp lại, không nói thêm câu nào khác; nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt giữ vững nhìn máy, gật đầu nhẹ, không phát ra tiếng cười thừa.`
-            : `Nhân vật nói bằng tiếng Việt (${character?.speakingStyle ?? 'nhanh gọn, vui vẻ, chân thật'}): "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên với nhịp nhanh gọn, tự nhiên như đang trò chuyện gần gũi với bạn thân, khẩu hình nói vừa tầm mềm mại (TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi hay biểu cảm cường điệu lố), nhấn nhá rõ ràng vào bằng chứng và chi tiết thật của sản phẩm; chỉ nói đúng lời thoại này một lần, không ngân nga rề rà, không lặp lại, không nói thêm câu nào khác; nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt nhìn thẳng máy, gật đầu nhẹ, không phát ra tiếng cười thừa.`
+            ? `Nhân vật nói bằng tiếng Việt${dialect ? `, ${dialect}` : ''}, giọng chốt đơn livestream: nhanh, vui vẻ hào hứng, rõ chữ, đáng tin: "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên, nói liền mạch không ngập ngừng, khẩu hình nói tự nhiên vừa tầm (TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi lố), chỉ nói đúng lời thoại này một lần; không lặp lại, không nói thêm câu nào khác; nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt giữ vững nhìn máy, rồi gật nhẹ hoặc nhướn mày hoặc đưa sản phẩm lại gần máy, không phát ra tiếng cười thừa.`
+            : `Nhân vật nói bằng tiếng Việt${dialect ? `, ${dialect}` : ''} (${[character?.speakingStyle ?? 'nhanh gọn, vui vẻ, chân thật', profile].filter(Boolean).join('; ')}): "${clip.dialogue.trim()}" Bắt đầu nói ngay từ khung hình đầu tiên với nhịp gọn, tự nhiên như đang trò chuyện gần gũi với bạn thân, khẩu hình nói vừa tầm mềm mại (TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi hay biểu cảm cường điệu lố), nhấn nhẹ vào chi tiết thật của sản phẩm; chỉ nói đúng lời thoại này một lần, không ngân nga rề rà, không lặp lại, không nói thêm câu nào khác; nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt nhìn thẳng máy, rồi gật nhẹ hoặc nhướn mày hoặc đưa sản phẩm lại gần máy, không phát ra tiếng cười thừa.`
           : 'Không có lời thoại. Chỉ có âm thanh môi trường tự nhiên.';
     const frameContinuity = framesMode
       ? i === 0
-        ? 'Chuyển động sống động ngay từ 0.0 giây từ khung hình đầu (Start Frame) kèm theo: giữ nguyên 100% khuôn mặt, trang phục, sản phẩm và bối cảnh; mở màn nhìn thẳng ống kính rồi chuyển mượt sang góc cận tay thao tác kiểm chứng trực tiếp sản phẩm sau 2.5–3 giây (không đứng im một tư thế).'
-        : `Đây là clip ${i + 1}/${total}, chuyển động nối tiếp liền mạch ngay từ khung hình cuối của clip trước (Start Frame kèm theo): ${sameAsBefore}. Chủ động đổi nhịp máy và hành động tay thật lên sản phẩm (đưa sát kiểm chứng/xoay cận chi tiết rồi lùi trung cảnh chốt gọn), KHÔNG đứng im một góc máy suốt clip.`
+        ? `Chuyển động tự nhiên ngay từ 0.0 giây từ khung hình đầu (Start Frame) kèm theo: giữ nguyên 100% ${faceless ? 'sản phẩm, đôi tay' : 'khuôn mặt, trang phục, sản phẩm'} và bối cảnh; một cú quay liền, mở đầu rõ sản phẩm rồi thao tác thật với sản phẩm bằng đôi tay (không đứng im một tư thế, không cắt cảnh).`
+        : `Đây là clip ${i + 1}/${total}, chuyển động nối tiếp liền mạch ngay từ khung hình cuối của clip trước (Start Frame kèm theo): ${sameAsBefore}. Tiếp tục một cú quay liền: thao tác tay thật lên sản phẩm (đưa sát cho thấy chi tiết, xoay, thử rồi chốt gọn), KHÔNG đứng im một tư thế suốt clip.`
       : total > 1 && i > 0
         ? `Đây là clip ${i + 1}/${total}, nối tiếp liền mạch clip trước: ${sameAsBefore}.`
         : '';
@@ -389,6 +472,9 @@ function buildFlowPrompts(video) {
           ? `Quảng cáo sản phẩm, không có người: ${BROLL_KINDS[spec.kind] ?? spec.kind}.`
           : 'Quảng cáo sản phẩm, không có người.',
       character: characterLine(character),
+      guest: guestDescription(spec.guest),
+      presence_line: presenceLineOf(spec),
+      camera_style: cameraLine,
       face_lock: character?.faceLock ?? '',
       ...((look) => (video.outfitImage
         // The outfit picture fixes colours and details; the words only name the pieces.

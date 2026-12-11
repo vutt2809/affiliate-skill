@@ -176,9 +176,9 @@ test('outfit picture: prompt shows only clothes, clips are told to wear exactly 
 test('chot_don axes: pose and opening go into the prompts, unknown values are errors', async () => {
   const [p1, p2] = buildPrompts(await salesVideo({pose: 'ngoi-ban', opening: 'can-sat'}));
   assert.match(p1, /ngồi sau một chiếc bàn/);
-  assert.match(p1, /đưa sản phẩm sát ống kính/);
+  assert.match(p1, /nhân vật đưa sản phẩm sát ống kính cho thấy rõ chi tiết/);
   assert.match(p2, /ngồi sau một chiếc bàn/);
-  assert.doesNotMatch(p2, /đưa sản phẩm sát ống kính/); // the opening shot is clip 1 only
+  assert.doesNotMatch(p2, /nhân vật đưa sản phẩm sát ống kính cho thấy rõ chi tiết/); // the opening shot is clip 1 only
   assert.ok(lintVideo(await salesVideo({pose: 'nam'})).errors.some((e) => /pose "nam" không có/.test(e)));
 });
 

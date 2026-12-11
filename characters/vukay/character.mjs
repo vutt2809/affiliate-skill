@@ -29,10 +29,10 @@ export default {
     'Nhân vật LUÔN đeo đúng cặp kính cận gọng vuông màu đen như ảnh chân dung trong suốt mọi khung hình từ đầu tới cuối clip (tuyệt đối không bỏ kính, không đổi kiểu kính, không đeo kính râm); giữ đúng gương mặt nam 25 tuổi và kiểu tóc đen ngắn hai bên cạo sát.',
   body: 'Dáng người cao ráo, vai rộng, thân hình săn gọn khỏe khoắn.',
   presence:
-    'Thần thái reviewer chuyên nghiệp, vui vẻ, gần gũi, năng lượng tích cực và đáng tin: phát âm rõ chữ mạch lạc từng ý, gương mặt tươi tắn dễ mến, ánh mắt sáng sắc nét giao tiếp trực diện với ống kính như đang hào hứng chia sẻ món đồ hay cho người quen, ' +
-    'mỉm cười nhẹ tự nhiên đúng lúc khi giới thiệu điểm ăn tiền hoặc thấy kết quả test ưng ý; biểu cảm linh hoạt vừa phải theo đúng nội dung ' +
-    '(ánh mắt hào hứng tò mò khi mở màn test thật, mắt sáng tươi cười nhẹ đầy bất ngờ khi thấy kết quả tốt và khoe điểm hay, khép môi mỉm cười thân thiện và gật đầu khi chốt — khẩu hình nói tự nhiên vừa tầm, TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi, không làm mặt lố, không cười khặt khặt cuối clip), ' +
-    'di chuyển và thao tác tay linh hoạt tự nhiên theo từng cỡ cảnh (bước lại gần ống kính, quay cận mặt biểu cảm rõ nét, đưa sát sản phẩm test thật trước ống kính); ánh sáng điện ảnh tự nhiên có chiều sâu trường ảnh đẹp tôn rõ cả gương mặt lẫn từng chi tiết sản phẩm.',
+    'Thần thái vui vẻ, gần gũi, năng lượng tích cực và đáng tin như một người bạn đang nhiệt tình khoe món đồ hay: nói rõ chữ nhưng tự nhiên, gương mặt tươi tắn dễ mến, ánh mắt sáng nhìn thẳng ống kính, ' +
+    'mỉm cười nhẹ tự nhiên đúng lúc khi khoe điểm ăn tiền hoặc thấy kết quả ưng ý; biểu cảm linh hoạt vừa phải theo đúng nội dung ' +
+    '(tò mò khi mở ra thử, mắt sáng bất ngờ khi thấy kết quả tốt, khép môi mỉm cười thân thiện và gật đầu khi chốt — khẩu hình nói tự nhiên vừa tầm, TUYỆT ĐỐI không há miệng quá to, không trợn mắt, không chu môi, không làm mặt lố, không cười khặt khặt cuối clip), ' +
+    'cử động tay thoải mái như người thật đang vừa nói vừa cầm đồ (đưa sát sản phẩm trước ống kính, xoay qua lại, thỉnh thoảng gãi mũi hay chỉnh áo), có lúc ngập ngừng nhẹ, ánh sáng tự nhiên của căn phòng, da có độ bóng và lỗ chân lông thật.',
 
   personality: ['vui vẻ', 'chân thật', 'gần gũi', 'sắc sảo'],
   hobbies: ['tự tay test đồ thực tế', 'công nghệ', 'đồ dùng tiện ích', 'soi kỹ thông số trước khi mua'],
@@ -51,6 +51,10 @@ export default {
     'phòng tắm sạch sáng có gương lavabo và ánh đèn trắng trong trẻo',
     'sân thượng / hiên nhà buổi chiều nắng vàng nhẹ thoáng gió',
     'bờ hồ / khu dã ngoại xanh mát có mặt nước phản chiếu ánh nắng nhẹ',
+    'trong phòng trọ / căn hộ nhỏ, bàn học có vài thứ bừa tự nhiên, ánh đèn bàn ấm',
+    'ngồi trên sofa phòng khách buổi tối, ánh đèn vàng ấm, tivi tắt phía sau',
+    'trước cửa nhà / hẻm nhỏ buổi sáng, vài chậu cây, xe máy dựng cạnh tường',
+    'bàn ăn trong nhà, hộp giấy tháo dở còn nằm trên bàn',
   ],
 
   // Tủ đồ: đẹp trai, thời trang, gọn gàng. Mỗi video chọn MỘT concept = trang phục + kiểu tóc.
@@ -119,17 +123,26 @@ export default {
   },
 
   // Cách nói trong clip Muse / Flow (giọng nói do nền tảng tạo, khớp môi).
-  voiceStyle: 'giọng nam trẻ trầm ấm, vui vẻ thân thiện, nhịp nhanh gọn hào hứng vừa phải và chân thật đáng tin như người quen đang nhiệt tình chia sẻ món đồ hay',
+  dialect: 'nam',
+  voiceStyle: 'giọng nam trẻ miền Nam (giọng Sài Gòn / miền Tây tự nhiên), trầm ấm, vui vẻ thân thiện, nhịp nói thoải mái như người quen đang nhiệt tình chia sẻ món đồ hay, không giọng phát thanh viên',
   delivery:
-    'nhịp nhanh gọn, vui vẻ thân thiện ngay từ giây đầu tiên; 2 giây đầu giơ sát sản phẩm hoặc thao tác kiểm chứng trực tiếp trước ống kính để bắt hook, ' +
-    'tiếp theo chuyển góc cận cảnh đôi tay test thực tế chi tiết sản phẩm mỗi 2.5 đến 3.5 giây, gương mặt tươi cười tự nhiên vừa phải theo từng ý nói (không nghiêm nghị cứng nhắc, không biểu cảm lố), dứt câu là khép môi mỉm cười nhẹ và gật đầu thân thiện, không cười thành tiếng cuối clip',
+    'nói thoải mái vui vẻ ngay từ giây đầu tiên như đang kể cho bạn bè nghe; 2 giây đầu giơ sát sản phẩm hoặc thao tác trực tiếp trước ống kính để bắt hook, ' +
+    'sau đó vừa nói vừa cầm, xoay, thử sản phẩm, nhịp nói có nhanh có chậm tuỳ ý, gương mặt tươi cười tự nhiên vừa phải theo từng ý (không nghiêm nghị cứng nhắc, không biểu cảm lố), ' +
+    'dứt câu thì khép môi mỉm cười nhẹ và gật đầu thân thiện, không cười thành tiếng cuối clip',
+  // Cách nói theo từng kiểu video (script.json `voice`): đổi giữa các video để kênh không một giọng một điệu.
+  deliveryProfiles: {
+    thu_thi: 'nói nhỏ nhẹ, hơi nghiêng người lại gần máy như đang kể chuyện riêng cho một người bạn, nhịp chậm rãi ấm áp, câu ngắn',
+    hao_hung: 'nói sôi nổi, giọng hơi cao lên ở điểm bất ngờ, tay chỉ vào sản phẩm, nhịp nhanh nhưng vẫn rõ từng chữ',
+    ke_chuyen: 'nói thong thả như đang kể một chuyện vừa xảy ra, có đoạn ngập ngừng nhớ lại, nhịp lúc nhanh lúc chậm, thỉnh thoảng bật cười nhẹ trước khi nói tiếp (không cười lớn)',
+    livestream: 'nói liên tục hơi nhanh kiểu chốt đơn livestream, rôm rả thân mật, gọi người xem bằng "anh chị em", nhưng không gào',
+  },
 
   // Cách nói chuyện, đưa vào lời thoại.
   speakingStyle:
-    'nhanh gọn, sắc sảo, đi thẳng trọng tâm vào bằng chứng thực tế; dùng ví dụ đời thường cụ thể, nhấn đúng điểm ăn tiền; ' +
+    'nói như văn nói miền Nam đời thường (nè, nha, á, luôn, thiệt), đi thẳng vào điều mình thấy khi dùng thật; dùng ví dụ đời thường cụ thể, nhấn đúng điểm ăn tiền, câu dài ngắn xen kẽ; ' +
     'chỉ tập trung nói cái hay, lợi ích nổi bật và điều bất ngờ tích cực (tuyệt đối không nêu điểm trừ hay lưu ý tiêu cực)',
   // Câu cửa miệng (AI cài vào giữa câu cho có dấu ấn; đừng dùng làm câu mở đầu vì lint coi "anh em ơi" là mở đầu yếu).
-  catchphrases: ['Vũ Kay test thật cho anh em', 'nhìn kỹ chi tiết này trước khi đặt', 'đáng tiền ở đúng chỗ này'],
+  catchphrases: ['Vũ Kay test thật cho anh em nè', 'nhìn kỹ chỗ này nha', 'đáng tiền ở đúng chỗ này luôn'],
 
   // Nhóm sản phẩm hợp với nhân vật: AI ưu tiên chọn nhân vật này khi để `auto`.
   fitsCategories: ['công nghệ', 'phụ kiện', 'gia dụng', 'đồ dùng tiện ích', 'đồ bếp', 'sức khoẻ', 'nam giới', 'nước hoa nam', 'dụng cụ', 'dã ngoại'],

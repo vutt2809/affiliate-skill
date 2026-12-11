@@ -4,9 +4,10 @@ import path from 'node:path';
 import config from '../../affiliate.config.mjs';
 import rules from '../../rules.config.mjs';
 import voiceConfig from '../../voice.config.mjs';
-import {BROLL_KINDS, FLOW_MODEL_KEYS, SALES_AXES, buildPrompts, keptDialogue, lookOf, clipCount, clipSecondsOf, durationsOf, flowModelOf, isProductOnly, normalizeFlowModel, providerOf, spokenLines, tvcInsertsOf, usesVoiceover, wordCount} from './video.mjs';
+import {BROLL_KINDS, FLOW_MODEL_KEYS, SALES_AXES, buildPrompts, guestDescription, isFaceless, keptDialogue, lookOf, clipCount, clipSecondsOf, durationsOf, flowModelOf, isProductOnly, normalizeFlowModel, presenterOf, providerOf, spokenLines, tvcInsertsOf, usesVoiceover, wordCount} from './video.mjs';
+import {CAMERA_STYLES, CAMERA_STYLE_IDS, PRESENTERS, PRESENTER_IDS, REVIEW_FORMATS, REVIEW_FORMAT_IDS, catalogId, isDealVideo} from './creative-catalog.mjs';
 import {imageSize, isPortrait, photoState} from './product-images.mjs';
-import {findPriceInDisplayText, priceLadderIssues, productPrices} from './price-ladder.mjs';
+import {findPriceInDisplayText, priceLadderIssues, priceMentions, productPrices} from './price-ladder.mjs';
 import {P, ROOT, fold, readJson} from './util.mjs';
 import {productDir, productQualityIssues} from './products.mjs';
 import {phraseInDialogue} from './speech.mjs';
@@ -210,12 +211,36 @@ export function lintVideo(video) {
   if (spec.flowModel != null) need(Boolean(normalizeFlowModel(spec.flowModel)), `flowModel "${spec.flowModel}" không hợp lệ (chọn: ${FLOW_MODEL_KEYS.join(', ')})`);
   if (spec.flowMode != null) need(['frames', 'frame', 'ingredients', 'ingredient', 'khung-hinh', 'thanh-phan'].includes(String(spec.flowMode).toLowerCase()), `flowMode "${spec.flowMode}" không hợp lệ (chọn: frames hoặc ingredients)`);
   if (providerOf(spec) === 'muse') need(!isProductOnly(spec), `Style ${spec.style} chỉ quay sản phẩm: Muse chỉ dùng cho video có nhân vật, hãy dùng provider flow`);
+  // Who is in the frame (creative-catalog): an unknown id is an error, a mismatch with the format or camera a warning.
+  const presenter = presenterOf(spec);
+  if (spec.presenter != null) need(PRESENTERS[spec.presenter], `presenter "${spec.presenter}" không có; chọn một trong ${PRESENTER_IDS.join(', ')}`);
+  if (providerOf(spec) === 'muse' && isFaceless(spec)) need(config.muse?.museFacelessOk === true, `Presenter ${presenter} (không có ai nói trong clip): Muse chưa bật cho kiểu này (muse.museFacelessOk trong affiliate.config.mjs, chỉ bật sau khi xem thử 1 video); dùng provider flow`);
+  if (spec.reviewFormat != null) {
+    if (/^TODO/i.test(spec.reviewFormat)) warnings.push(`reviewFormat còn TODO: chọn một trong ${REVIEW_FORMAT_IDS.join(', ')}`);
+    else if (!REVIEW_FORMATS[spec.reviewFormat]) errors.push(`reviewFormat "${spec.reviewFormat}" không có; chọn một trong ${REVIEW_FORMAT_IDS.join(', ')}`);
+    else if (!REVIEW_FORMATS[spec.reviewFormat].presenters.includes(presenter)) warnings.push(`reviewFormat "${spec.reviewFormat}" ít hợp presenter "${presenter}" (hợp: ${REVIEW_FORMATS[spec.reviewFormat].presenters.join(', ')})`);
+  }
+  if (spec.cameraStyle != null) {
+    if (/^TODO/i.test(spec.cameraStyle)) warnings.push(`cameraStyle còn TODO: chọn một trong ${CAMERA_STYLE_IDS.join(', ')}`);
+    else if (!CAMERA_STYLES[spec.cameraStyle]) errors.push(`cameraStyle "${spec.cameraStyle}" không có; chọn một trong ${CAMERA_STYLE_IDS.join(', ')}`);
+    else if (!CAMERA_STYLES[spec.cameraStyle].presenters.includes(presenter)) warnings.push(`cameraStyle "${spec.cameraStyle}" ít hợp presenter "${presenter}" (hợp: ${CAMERA_STYLES[spec.cameraStyle].presenters.join(', ')})`);
+  }
+  if (typeof spec.hookFormula === 'string' && /^TODO/i.test(spec.hookFormula)) warnings.push('hookFormula còn TODO: chọn một id trong kho hook (scripts/lib/creative-catalog.mjs) hoặc ghi công thức của bạn');
   need(config.styles.includes(spec.style), `style phải là một trong ${config.styles.join(', ')}`);
   need(Array.isArray(spec.clips) && spec.clips.length === clipCount(spec), `Video ${spec.duration}s cần đúng ${clipCount(spec)} clip (đang có ${spec.clips?.length ?? 0})`);
   if (isProductOnly(spec)) {
     // Nobody in frame: no portrait is sent to Flow and there is nothing to dress.
     if (spec.character || spec.concept || spec.outfit?.trim()) warnings.push(`Style ${spec.style} chỉ quay sản phẩm: character, concept và outfit bị bỏ qua (xoá khỏi script.json)`);
     if (!usesVoiceover(spec)) errors.push(`Style ${spec.style} không có nhân vật nói trong clip: phải lồng giọng (để voiceover.enabled là null hoặc true)`);
+  } else if (presenter === 'guest') {
+    // A one-time person described in words: no portrait, no concept, no outfit picture.
+    const guestText = guestDescription(spec.guest);
+    need(guestText && !/^TODO/i.test(guestText), 'Presenter guest: ghi `guest` trong script.json (giới tính, tuổi, dáng, tóc, đồ mặc, giọng), ví dụ {"gender":"nữ","age":32,"look":"dáng gầy, tóc buộc đuôi thấp","outfit":"áo thun xám","voice":"giọng nữ miền Tây, nói chậm, ấm"}');
+    if (spec.character || spec.concept || spec.outfit?.trim()) warnings.push('Presenter guest: character, concept và outfit bị bỏ qua (xoá khỏi script.json)');
+  } else if (isFaceless(spec)) {
+    // Hands / faceless / product: nobody speaks in the clip, SaydiVoice narrates.
+    if (!usesVoiceover(spec)) errors.push(`Presenter ${presenter} không có ai nói trong clip: phải lồng giọng (để voiceover.enabled là null hoặc true)`);
+    if (spec.character || spec.concept || spec.outfit?.trim()) warnings.push(`Presenter ${presenter}: character, concept và outfit bị bỏ qua (xoá khỏi script.json)`);
   } else {
     need(character, 'Thiếu nhân vật (character)');
     need(character?.portrait, `Nhân vật ${spec.character} chưa có ảnh chân dung portrait.jpg`);
@@ -453,6 +478,34 @@ export function lintVideo(video) {
     }
   }
 
+  // Bargain-hunting wording ("giá hời", "deal hời") may only be SPOKEN, together with the line "each account sees its
+  // own price"; on titles, captions, hookText and covers it reads as a price promise outside that context.
+  if (isDealVideo(spec) && !priceMentions(spoken.join(' ')).hasDisclaimer) {
+    errors.push('Video dùng hook / kết bài / cách review săn deal (hook "giá hời", "chốt kẻo mất deal"…) nhưng lời thoại thiếu câu "mỗi tài khoản sẽ thấy một mức giá khác nhau" (hoặc "bấm giỏ hàng xem giá thực tế của mình"): thêm câu đó trước câu chốt giỏ hàng');
+  }
+  const hypeTargets = [
+    ['title', spec.title ?? ''],
+    ['caption', spec.caption ?? ''],
+    ['hookText', /^TODO/i.test(spec.hookText ?? '') ? '' : spec.hookText ?? ''],
+    ['thumbnail.headline', /^TODO/i.test(cover.headline ?? '') ? '' : cover.headline ?? ''],
+    ['thumbnail.quote', cover.quote ?? ''],
+    ['thumbnail.badge', cover.badge ?? ''],
+    ['thumbnail.name', cover.name ?? ''],
+    ...(cover.points ?? cover.bullets ?? []).map((p, i) => [`thumbnail.points[${i}]`, p]),
+  ];
+  for (const [where, t] of hypeTargets) {
+    if (!t) continue;
+    const norm = normVietnamese(t);
+    const hit = (rules.displayPriceHypeWords ?? []).find((w) => norm.includes(normVietnamese(w)));
+    if (hit) errors.push(`Chữ hứa hẹn về giá ("${hit}") trong ${where}: "${String(t).slice(0, 80)}" — chỉ được NÓI trong lời thoại kèm câu "mỗi tài khoản một mức giá", không đặt lên tiêu đề, caption, hookText hay ảnh bìa (nguy cơ gậy "Vi phạm về giá gây hiểu lầm")`);
+  }
+  // Spoken lines in written / advertising style (people do not talk like that): warning only.
+  for (const t of spoken) {
+    const norm = normVietnamese(t);
+    const hits = (rules.writtenStyleWords ?? []).filter((w) => norm.includes(normVietnamese(w)));
+    if (hits.length) warnings.push(`Lời thoại giống văn viết / văn quảng cáo ("${hits.join('", "')}"): "${t.slice(0, 70)}…" — viết lại như người thật nói chuyện (nè, nha, á, luôn, thiệt…), xem docs/kich-ban.md mục 2i`);
+  }
+
   // Claims must cite research.
   if (rules.claimsOnlyFromProductPage) {
     if (!spec.claims?.length) warnings.push('Không có claims[]: nếu lời thoại nói công dụng/thông số thì phải liệt kê kèm nguồn');
@@ -467,11 +520,13 @@ export function lintVideo(video) {
       if (c.endAfter && keptDialogue(c) == null) errors.push(`clip ${i + 1}: endAfter "${c.endAfter}" không có nguyên văn trong dialogue`);
     }
   }
-  // Cinematography variety reminder (warning only): encourage multi-angle / movement blocking per clip.
-  if (!isProductOnly(spec)) {
+  // Filmed like a real person on a phone (rules.coreRules): studio / film wording in the scene text pushes Flow and Muse
+  // back to the glossy AI look. Exempt: style `tvc` (product advertising) and `cinematic` (chosen on purpose).
+  if (!isProductOnly(spec) && spec.style !== 'cinematic') {
+    const FILM_LOOK_RE = /(điện ảnh|cinematic|\b4k\b|ánh sáng studio|\bstudio\b|xoá phông|xóa phông|bokeh|máy quay chuyên nghiệp|dolly|crane)/i;
     for (const [i, c] of (spec.clips ?? []).entries()) {
-      if (!c.camera?.trim()) {
-        warnings.push(`clip ${i + 1}: chưa ghi góc quay (camera) — nên ghi rõ 2–3 nhịp chuyển góc máy (vd: đi từ phía sau/xa lại gần, cận mặt rõ biểu cảm, cận cảnh/macro tay test sản phẩm, tracking ngoài đường / góc nghiêng 45°) để video hấp dẫn hơn`);
+      for (const key of ['hook', 'scene', 'action', 'setting', 'camera']) {
+        if (c[key] && FILM_LOOK_RE.test(c[key])) warnings.push(`clip ${i + 1}.${key} có từ kiểu phim / studio ("${c[key].match(FILM_LOOK_RE)[0]}"): video nên trông như người thật quay bằng điện thoại; bỏ từ đó, chọn kiểu quay trong cameraStyle (scripts/lib/creative-catalog.mjs)`);
       }
     }
   }

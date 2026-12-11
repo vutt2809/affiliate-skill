@@ -108,7 +108,9 @@ test('muse prompt includes character faceLock and raw-footage anti-UI-icon rule'
   const [prompt] = buildPrompts(await museVideo({}, {faceLock: 'Nhân vật LUÔN đeo đúng cặp kính gọng vuông màu đen.'}));
   assert.match(prompt, /LUÔN đeo đúng cặp kính gọng vuông màu đen/);
   assert.match(prompt, /TUYỆT ĐỐI KHÔNG vẽ icon giỏ hàng/);
-  assert.match(prompt, /BỐ CỤC QUAY TẬP TRUNG SẢN PHẨM/);
+  assert.match(prompt, /KIỂU QUAY: /);
+  assert.match(prompt, /MỘT cú quay liền/);
+  assert.doesNotMatch(prompt, /chuyên nghiệp|điện ảnh|lưu ý|ai nên mua/i);
 });
 
 test('punchZoomWindows picks mid-clip windows and avoids CTA/B-roll ranges', () => {

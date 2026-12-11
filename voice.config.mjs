@@ -33,6 +33,34 @@ export default {
     tvc: 'vi-ngoc-huyen-2-0',
   },
 
+  // NHÓM GIỌNG lồng tiếng (SaydiVoice) cho video không có ai nói trong clip (presenter hands / faceless / product,
+  // xem scripts/lib/creative-catalog.mjs). new-video.mjs chọn giọng lâu chưa dùng nhất trong các nhóm hợp cách review
+  // và ghi vào voiceover.voice. Kênh nói giọng MIỀN NAM nên nhóm miền Nam đứng đầu.
+  // Không dùng giọng hoạt hình / trợ lý ảo (vi-doraemon, vi-cuppy): nghe là biết AI.
+  // Giọng miền Nam lấy từ nhóm "SG - …" (Sài Gòn) trong danh sách SaydiVoice
+  // (curl -s "https://voice.saydi.ai/api/samples?lang=vi&limit=100"); đặt theo tên nhóm, CHƯA nghe thử từng giọng:
+  // nghe file mẫu của giọng trước khi dùng thật, giọng nào không ra miền Nam thì bỏ khỏi nhóm.
+  voicePools: {
+    nam_mien_nam: ['vi-adam-hot-tiktok-mien-nam', 'vi-sg-chi-at'],
+    nam_tiktok: ['vi-adam', 'vi-mark-rober-hot-tiktok'],
+    nam_am: ['vi-lam-ngo-natural-friendly-voice', 'vi-lam-calm-friendly-warm', 'vi-minh-warm-calm-and-intelligent'],
+    nu_mien_nam: ['vi-sg-thao-trinh-2', 'vi-sg-tuong-vy', 'vi-sg-lan-trinh'], // thao-trinh-2 = giọng hội thoại, hợp review nhất
+    nu_tre: ['vi-theanh28-nu', 'vi-ngoc-huyen-2-0'],
+    nu_nhe: ['vi-bao-ngoc-gentle-calm-genuine', 'vi-hoa'],
+    // Giọng Bắc: không bao giờ tự chọn, chỉ dùng khi gọi rõ (voiceover.voice trong script.json).
+    nam_bac: ['vi-chinh-northern-male', 'vi-hn-anh-khoi'],
+  },
+  // Nhóm được tự chọn (theo thứ tự ưu tiên khi chưa có giọng nào được dùng gần đây).
+  autoPools: ['nam_mien_nam', 'nu_mien_nam', 'nam_tiktok', 'nam_am', 'nu_tre', 'nu_nhe'],
+  // Nhóm hợp từng cách review (reviewFormat); không ghi thì dùng mọi nhóm trong autoPools.
+  poolsByFormat: {
+    asmr: ['nam_am', 'nu_nhe'],
+    san_deal: ['nam_mien_nam', 'nu_mien_nam', 'nam_tiktok'],
+    mot_ngay_dung: ['nam_am', 'nu_nhe', 'nu_mien_nam', 'nam_mien_nam'],
+  },
+  // Tốc độ đọc riêng của từng nhóm (thay `speed` ở trên; giọng ấm đọc chậm hơn cho tự nhiên). Giữ ≤ maxSpeed.
+  speedByPool: {nam_mien_nam: 1.12, nam_tiktok: 1.15, nam_am: 1.05, nu_mien_nam: 1.1, nu_tre: 1.1, nu_nhe: 1.05, nam_bac: 1.1},
+
   // PERSONA cho video motion: lời bình kiểu hype bắt trend TikTok.
   personas: {
     genz_hype: {

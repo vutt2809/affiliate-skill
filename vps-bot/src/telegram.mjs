@@ -4,6 +4,16 @@ import {createHash, timingSafeEqual} from 'node:crypto';
 import {formatAiLabel, formatAiShortBadge, normalizeAiConfig, parseAiCommandArgs} from './db.mjs';
 import {extractTikTokItems, resolveTikTokLink} from './parser.mjs';
 
+const PRESENTER_LABELS = {
+  character: 'nhân vật kênh',
+  guest: 'người lạ',
+  faceless: 'không lộ mặt',
+  hands: 'chỉ đôi tay',
+  product: 'chỉ sản phẩm',
+};
+const FACELESS_PRESENTER_IDS = ['faceless', 'hands', 'product'];
+const presenterLabel = (id) => PRESENTER_LABELS[id] ?? id;
+
 const DEFAULT_API_BASE = 'https://api.telegram.org';
 const TELEGRAM_MAX_TEXT = 4000;
 const TELEGRAM_MAX_CAPTION = 1000;
@@ -755,6 +765,13 @@ export class TelegramBot {
 
       const overrideParsed = item.aiOverride ? parseAiCommandArgs(item.aiOverride) : null;
       const jobAi = overrideParsed?.ok ? overrideParsed.config : defaultAi;
+      // #tay / #khongmat / #sanpham: không ai nói trong clip (lồng giọng), chỉ chạy được trên Google Flow, chưa chạy trên Muse.
+      let presenterHint = item.presenterHint ?? null;
+      let presenterNote = '';
+      if (presenterHint && FACELESS_PRESENTER_IDS.includes(presenterHint) && jobAi.provider === 'muse') {
+        presenterNote = `Muse chưa hỗ trợ kiểu "${presenterLabel(presenterHint)}": bỏ qua hashtag này (thêm #veo hoặc #flow nếu muốn kiểu này).`;
+        presenterHint = null;
+      }
       const titleHint = item.titleHint || resolved.ogTitle || '';
       const res = this.db.enqueueJob({
         type: 'create_video',
@@ -780,6 +797,8 @@ export class TelegramBot {
           flowMode: jobAi.mode,
           duration: jobAi.duration,
           ...(item.aiOverride ? {aiOverride: item.aiOverride} : {}),
+          ...(presenterHint ? {presenterHint} : {}),
+          ...(item.formatHint ? {formatHint: item.formatHint} : {}),
         },
       });
 
@@ -803,7 +822,7 @@ export class TelegramBot {
 
       const job = res.job;
       createdJobs.push(job);
-      const sent = await this.sendMessage(chatId, this._formatJobCard(job, paused));
+      const sent = await this.sendMessage(chatId, this._formatJobCard(job, paused, presenterNote));
       if (sent?.message_id) {
         this.db.updateJob(job.id, {status_message_id: sent.message_id});
       }
@@ -1091,6 +1110,9 @@ export class TelegramBot {
         '• <code>/set-ai omni</code> (Omni 1.2 Flash · Thành phần · 15s)',
         '',
         '💡 Muốn ghi đè riêng 1 link khi forward: gắn <code>#muse</code>, <code>#flow</code>, <code>#veo</code> hoặc <code>#veo-lite</code> cạnh link.',
+        '',
+        '🎭 Chọn ai xuất hiện cho 1 link (bỏ trống = máy tự đổi cho khác các video gần đây): <code>#nhanvat</code> (Vũ Kay / Bé Heo), <code>#khach</code> (người lạ), <code>#khongmat</code> (không lộ mặt), <code>#tay</code> (chỉ đôi tay), <code>#sanpham</code> (chỉ sản phẩm). Ba kiểu sau lồng giọng và chỉ chạy được với Flow (<code>#veo</code>), chưa chạy với Muse.',
+        '🎬 Chọn cách review: <code>#fmt-san_deal</code>, <code>#fmt-mo_hop</code>, <code>#fmt-cu_vs_moi</code>, <code>#fmt-mot_ngay_dung</code>, <code>#fmt-ke_chuyen</code>, <code>#fmt-asmr</code>…',
       ];
       return this.sendMessage(chatId, lines.join('\n'), {
         reply_markup: aiMenuKeyboard(current),
@@ -1281,6 +1303,8 @@ export class TelegramBot {
       aiBadge,
       job.priority > 0 ? '🔥 Ưu tiên' : '',
       job.character_hint ? `👤 ${job.character_hint}` : '',
+      job.payload?.presenterHint ? `🎭 ${presenterLabel(job.payload.presenterHint)}` : '',
+      job.payload?.formatHint ? `🎬 ${job.payload.formatHint}` : '',
       job.force_quality ? '⚠️ Ép làm' : '',
     ]
       .filter(Boolean)

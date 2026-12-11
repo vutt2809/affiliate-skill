@@ -178,6 +178,7 @@ const config = {
     profile: 'muse-1', // acc 1 dùng Chrome profile riêng (tách khỏi `auto` của Google Flow & TikTok để không tranh khoá / không ảnh hưởng VPN); thêm acc 2 bằng `node scripts/muse.mjs login muse-2` (tự phát hiện mọi profile `muse-*` trong ~/.affiliate-skill/profiles/)
     accounts: [], // tuỳ chọn ghi đè danh sách acc trong affiliate.local.mjs: [{label: 'muse-1', profile: 'muse-1', enabled: true}, {label: 'muse-2', profile: 'muse-2', enabled: true}]
     browserMode: 'headless', // 'headless' | 'background' | 'visible'
+    museFacelessOk: false, // presenter không lộ mặt / chỉ tay / chỉ sản phẩm (lồng giọng SaydiVoice) chưa chạy trên Muse: bật true sau khi xem thử 1 video
     clipSeconds: 10, // Muse luôn ra clip 10 giây
     durations: [10, 20, 30], // độ dài video cho phép khi provider là muse (1, 2 hoặc 3 clip)
     duration: 30,

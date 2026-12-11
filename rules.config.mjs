@@ -18,6 +18,8 @@ export default {
     'tốt nhất', 'số 1', 'số một', 'rẻ nhất', 'đỉnh nhất', 'duy nhất', 'nhất thị trường',
     '100%', 'cam kết', 'bảo đảm', 'đảm bảo hiệu quả', 'chữa khỏi', 'chữa bệnh', 'trị dứt điểm',
     'vĩnh viễn', 'không tác dụng phụ', 'hàng chính hãng 100%', 'giảm cân cấp tốc',
+    // Ép mua bằng khan hiếm / giá tuyệt đối (hook săn deal chỉ được nói "giá hời", "deal hời" chứ không hứa các điều này):
+    'giá sốc nhất', 'giá hủy diệt', 'xả kho', 'chỉ hôm nay', 'sắp hết hàng', 'hết hàng đến nơi', 'bán chạy nhất',
   ],
 
   // Không có lời lẽ đưa người dùng ra khỏi nền tảng TikTok (TikTok hạ/gỡ video dẫn ra ngoài):
@@ -34,6 +36,17 @@ export default {
     'đỉnh của chóp', 'thứ tôi ước biết sớm hơn', 'tôi đã tốn bao nhiêu tiền', 'không cần giải thích thêm',
     'nâng tầm cuộc sống', 'hồ sơ công bố', 'xuất hóa đơn công ty', 'giấy tờ',
   ],
+
+  // Từ văn viết / văn quảng cáo: người thật nói chuyện không dùng. Lint chỉ CẢNH BÁO trong lời thoại
+  // (docs/kich-ban.md mục 2i): thay bằng văn nói (nè, nha, á, luôn, thiệt…).
+  writtenStyleWords: [
+    'trải nghiệm', 'sở hữu', 'vượt trội', 'vượt mong đợi', 'hoàn hảo', 'tối ưu', 'đáng kinh ngạc', 'tinh tế',
+    'mang lại', 'giải pháp', 'chất lượng cao', 'thiết kế sang trọng', 'công năng', 'ấn tượng',
+  ],
+
+  // Chữ hứa hẹn về giá chỉ được NÓI trong thoại (kèm câu "mỗi tài khoản một mức giá"), không được lên
+  // tiêu đề, caption, hookText, ảnh bìa: nằm ngoài ngữ cảnh đó dễ bị coi là giá gây hiểu lầm.
+  displayPriceHypeWords: ['giá hời', 'deal hời', 'giá rẻ', 'giá sốc', 'giá hủy diệt', 'giá tốt nhất'],
 
   // Người dùng chọn 23/11/2026 (học từ video mẫu nhưng không làm theo):
   //  - không thẻ tên / bảng tên trên người nhân vật: dễ thành giả danh nhân viên của hãng;
@@ -179,13 +192,25 @@ export default {
     familyBlock: 3, //       cùng kiểu dáng (khác màu) trong bấy nhiêu video gần nhất → LỖI
     family: 10, //           cùng kiểu dáng trong bấy nhiêu video gần nhất → cảnh báo
     offerFormula: 3, //      cùng cách kể giá / ưu đãi (offerFormula trong script.json, style chot_don)
-    ctaFormula: 3, //        cùng kiểu câu chốt giỏ hàng (ctaFormula trong script.json, style chot_don)
+    ctaFormula: 3, //        cùng kiểu câu chốt giỏ hàng (ctaFormula trong script.json, mọi style)
     // Style chot_don: tư thế (pose), vai người dẫn (persona), kiểu mở đầu (opening) trùng video liền trước;
     // và 2 video liền nhau phải khác ít nhất minDifferentAxes trong 5 trục (pose, persona, bối cảnh, opening, hook).
     pose: 1,
     persona: 1,
     opening: 1,
     minDifferentAxes: 3,
+    // Trục sáng tạo (scripts/lib/creative-catalog.mjs), mọi style:
+    //   presenterRunMax   cùng người xuất hiện (presenter) bấy nhiêu video liền trước → thêm một video nữa là LỖI
+    //   presenterMix      tỉ lệ mong muốn của từng presenter; new-video.mjs chọn presenter đang thiếu nhất
+    //   dealHookMax       trong `recent` video gần nhất chỉ tối đa bấy nhiêu video dùng hook / kết / cách review săn deal
+    //   reviewFormat, cameraStyle, voice   cảnh báo khi trùng trong bấy nhiêu video gần nhất
+    presenterRunMax: 3,
+    presenterMix: {character: 0.5, guest: 0.15, hands: 0.2, faceless: 0.1, product: 0.05},
+    dealHookMax: 3,
+    dealHookWindow: 10,
+    reviewFormat: 3,
+    cameraStyle: 2,
+    voice: 2,
   },
 
   // Kiểm tra chất lượng sản phẩm trước khi viết kịch bản / tạo video:
@@ -201,8 +226,8 @@ export default {
   coreRules: [
     'Giữ khuôn mặt, độ tuổi và phụ kiện kính mắt (có hoặc không có kính) giống hệt ảnh chân dung tham chiếu; giữ nguyên 100% trang phục và kiểu tóc đã mô tả xuyên suốt video.',
     'Sản phẩm là tâm điểm của video: phải giống hệt ảnh sản phẩm tham chiếu (hình dáng, tỉ lệ, màu sắc, nhãn, chi tiết); có ít nhất một cú máy cận cảnh/macro đôi tay nhân vật thao tác thử trực tiếp sản phẩm rõ nét trước ống kính (đủ 5 ngón tự nhiên, không biến dạng hay nhân bản thừa sản phẩm).',
-    'Nhịp điệu nhanh gọn, cuốn hút ngay từ 0.0 giây đầu tiên; chuyển góc máy mượt mà mỗi 2.5–3.5 giây, chuyển động môi khớp tự nhiên với lời thoại tiếng Việt.',
-    'Bối cảnh điện ảnh chuyên nghiệp, ánh sáng ổn định xuyên suốt. 4K quality. Khung hình dọc 9:16.',
+    'Quay một cú liền bằng điện thoại cầm tay như người thật tự quay: chỉ đổi khung bằng động tác (đưa sản phẩm sát máy, lia xuống đôi tay), không cắt cảnh kiểu dựng phim; vào việc ngay từ 0.0 giây, chuyển động môi khớp tự nhiên với lời thoại tiếng Việt.',
+    'Bối cảnh nhà hoặc nơi ở Việt Nam thật, đồ đạc đời thường, ánh sáng tự nhiên từ cửa sổ hoặc đèn phòng, hình như quay bằng điện thoại (nền không bị xoá mờ giả, không ánh sáng studio, không chỉnh màu như phim chiếu rạp). Khung hình dọc 9:16.',
     'Cảnh quay camera thô: TUYỆT ĐỐI không xuất hiện chữ, phụ đề, giá tiền, nhãn giá, icon giỏ hàng, nút mua hàng, mũi tên đồ hoạ, icon mạng xã hội/nốt nhạc, logo lạ, đường link, mã QR hay watermark trong khung hình.',
   ],
 
@@ -214,6 +239,16 @@ export default {
     'Tay cầm sản phẩm tự nhiên, đủ 5 ngón, không che nhãn sản phẩm.',
     'Bối cảnh sạch, sáng, chuyên nghiệp (kho hàng, xưởng đóng gói, bàn làm việc). 4K quality. Khung hình dọc 9:16.',
     'Không xuất hiện chữ, phụ đề, giá tiền, nhãn giá, logo lạ, đường link, mã QR hay watermark trong khung hình.',
+  ],
+
+  // CORE RULES cho video không có người nói trong clip (presenter hands / faceless / product, xem
+  // scripts/lib/creative-catalog.mjs): thay cho coreRules vì không có nhân vật và không có chân dung.
+  coreRulesFaceless: [
+    'Sản phẩm phải giống hệt ảnh sản phẩm tham chiếu trong mọi cảnh (hình dáng, tỉ lệ, màu sắc, nhãn, chi tiết); không biến dạng, không đổi màu, không nhân bản thừa.',
+    'Không thấy khuôn mặt ai trong khung hình; không ai nói. Nếu có tay thì đủ 5 ngón tự nhiên, thao tác thật với sản phẩm, không che nhãn sản phẩm.',
+    'Quay một cú liền bằng điện thoại cầm tay như người thật tự quay, không cắt cảnh kiểu dựng phim; âm thanh chỉ có tiếng thao tác thật và tiếng động tự nhiên của căn phòng (giọng đọc được lồng sau).',
+    'Bối cảnh nhà hoặc nơi ở Việt Nam thật, đồ đạc đời thường, ánh sáng tự nhiên từ cửa sổ hoặc đèn phòng (nền không bị xoá mờ giả, không ánh sáng studio, không chỉnh màu như phim chiếu rạp). Khung hình dọc 9:16.',
+    'Không xuất hiện chữ, phụ đề, giá tiền, nhãn giá, icon giỏ hàng, logo lạ, đường link, mã QR hay watermark trong khung hình.',
   ],
 
   // CORE RULES cho video chỉ quay sản phẩm (productOnlyStyles trong affiliate.config.mjs, ví dụ 'tvc'),

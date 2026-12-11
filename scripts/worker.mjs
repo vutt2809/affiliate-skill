@@ -13,6 +13,7 @@ import {hostname} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
+import {PRESENTER_IDS, REVIEW_FORMAT_IDS} from './lib/creative-catalog.mjs';
 import {museAccounts} from './lib/muse.mjs';
 import {
   buildSkillCommand,
@@ -697,6 +698,11 @@ export function formatCreateVideoArgs(job) {
   if (Number.isInteger(duration) && duration > 0) {
     parts.push(`--duration ${duration}`);
   }
+  // Ai xuất hiện / cách review chỉ định bằng hashtag Telegram: chỉ nhận id nằm trong danh mục (không chèn chuỗi lạ vào lệnh).
+  const presenter = String(payload.presenterHint ?? '').trim().toLowerCase();
+  if (PRESENTER_IDS.includes(presenter)) parts.push(`--presenter ${presenter}`);
+  const format = String(payload.formatHint ?? '').trim().toLowerCase();
+  if (REVIEW_FORMAT_IDS.includes(format)) parts.push(`--format ${format}`);
   const forceQuality = Boolean(job.force_quality ?? payload.force_quality);
   if (forceQuality) {
     parts.push('--force-quality');

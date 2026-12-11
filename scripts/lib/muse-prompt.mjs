@@ -3,23 +3,25 @@
 // when the message says so, and it asks questions back when the message is vague. So the structured
 // prompt of templates/flow-prompt.md is wrapped with an explicit header and footer.
 
-// Warm, natural reviewer acting: cheerful and approachable with natural gentle smiles while
-// speaking, expressive without overacting, and strictly no audible giggling/chuckling (especially
-// in the final 2 seconds).
+// Warm, natural acting of a real person talking to a friend while filming themselves on a phone:
+// cheerful with natural gentle smiles, small real expression changes, no announcer diction, no
+// overacting, and strictly no audible giggling/chuckling (especially in the final 2 seconds).
 export const NATURAL_ACTING =
-  'DIỄN XUẤT RÕ RÀNG, VUI VẺ, CUỐN HÚT VÀ CHỈNH CHU như một reviewer chuyên nghiệp gần gũi đang hào hứng chia sẻ món đồ hay với bạn thân: ' +
-  'phát âm tiếng Việt tròn vành rõ chữ, nhấn nhá rõ từng ý chính, nhịp nói dứt khoát dễ nghe không nuốt chữ; ' +
-  'gương mặt sáng cởi mở, ánh mắt sắc nét có hồn giao tiếp trực diện với ống kính, mỉm cười nhẹ tự nhiên đúng lúc khi chia sẻ điểm hay hoặc kết quả test ưng ý; ' +
-  'biểu cảm linh hoạt vừa phải theo đúng nội dung (ánh mắt hào hứng tò mò khi mở màn kiểm chứng, mắt sáng tươi cười nhẹ đầy bất ngờ hài lòng khi soi kết quả test thật và khoe điểm hay, gật đầu tự tin khi xác nhận), ' +
-  'cử chỉ tay tự nhiên giàu năng lượng (bước đi gọn gàng, nâng sản phẩm rõ trước khung hình, thao tác test thật dứt khoát). ' +
+  'DIỄN XUẤT NHƯ NGƯỜI THẬT ĐANG KỂ CHUYỆN CHO BẠN BÈ NGHE, VUI VẺ TỰ NHIÊN: ' +
+  'nói chuyện đời thường chứ không đọc, thỉnh thoảng nhìn xuống sản phẩm rồi nhìn lên máy, có ngắt hơi và nhịp nói lên xuống như người thật, phát âm rõ chữ nhưng không nhấn từng chữ kiểu phát thanh viên; ' +
+  'gương mặt cởi mở, nét mặt đổi nhỏ và thật theo nội dung (tò mò lúc bắt đầu thử, ngạc nhiên nhẹ khi thấy kết quả, hài lòng khi khoe điểm hay), chớp mắt và thở bình thường, mỉm cười nhẹ tự nhiên đúng lúc; ' +
+  'cử chỉ tay đời thường (cầm, xoay, đưa sản phẩm lại gần máy, thao tác thật dứt khoát, đôi khi hơi vụng như người thật). ' +
   'Giữ biểu cảm chừng mực tự nhiên: tuyệt đối không làm mặt lố, không trợn mắt há miệng quá đà, không cười phá lên và cấm tuyệt đối cười khặt khặt, cười khúc khích hay phát ra tiếng cười thành tiếng ở mọi giây, đặc biệt 2 giây cuối clip.';
 
-// How the very last clip ends: warm closed-lip smile, steady friendly eye contact, one natural nod, zero laugh sound.
+// How the very last clip ends: warm closed-lip smile, steady friendly eye contact, one small natural
+// gesture (a light nod, a raised eyebrow or the product brought closer), zero laugh sound.
 export const CLOSING_BEAT =
   'Đây là clip cuối: nhân vật nói trọn câu chốt bằng giọng vui vẻ, chắc chắn và thân thiện; ' +
   'vừa nói xong từ cuối cùng thì KHÉP MÔI MỈM CƯỜI NHẸ THÂN THIỆN (ngậm miệng gọn gàng, tuyệt đối không mở miệng cười thành tiếng), ' +
-  'ánh mắt sáng nhìn thẳng ống kính đầy thiện cảm, gật đầu tự tin một lần, tay giữ sản phẩm hoặc chỉ gọn xuống góc dưới bên trái, giữ thần thái tươi tắn thoải mái tới hết khung hình cuối. ' +
+  'ánh mắt nhìn thẳng ống kính đầy thiện cảm, làm đúng MỘT cử chỉ nhỏ tự nhiên (gật nhẹ, hoặc nhướn mày, hoặc đưa sản phẩm lại gần máy), tay giữ sản phẩm hoặc chỉ gọn xuống góc dưới bên trái, giữ thần thái thoải mái tới hết khung hình cuối. ' +
   'Cấm tuyệt đối cười khặt khặt, cười khúc khích, cười thành tiếng, không nói thêm và không phát ra bất kỳ âm thanh thừa nào trong 2 giây cuối clip.';
+
+import {CAMERA_STYLES, DEFAULT_CAMERA_STYLE} from './creative-catalog.mjs';
 
 const ROLES = {
   portrait: 'chân dung nhân vật (CHỈ lấy khuôn mặt, đường nét, tóc và kính nếu có trong ảnh, bỏ qua trang phục trong ảnh chân dung)',
@@ -37,10 +39,13 @@ export function museAttachments(images = {}) {
 /**
  * body: the Flow-style prompt of one clip (buildPrompts). talking: the character speaks in the clip
  * (otherwise a voice-over is added later). Returns the one message sent to Muse.
+ *   cameraStyle  one of creative-catalog CAMERA_STYLES `describe` (how the phone is held); default = a person filming themselves
+ *   guest        description of a one-time person (script.json `guest`) when there is no portrait photo
+ *   dialect      speech region line (creative-catalog DIALECTS) added to the voice line
  */
-export function museWrap(body, {seconds = 10, attachments = [], talking = true, gender = 'nam', characterName = '', faceLock = '', voiceStyle = '', delivery = '', index = 1, total = 1} = {}) {
+export function museWrap(body, {seconds = 10, attachments = [], talking = true, gender = 'nam', characterName = '', faceLock = '', voiceStyle = '', delivery = '', cameraStyle = '', guest = '', dialect = '', index = 1, total = 1} = {}) {
   const lines = [
-    `Tạo video DỌC đúng tỉ lệ 9:16 (khung hình dọc 720x1280 trở lên, không phải ngang), dài ${seconds} giây, quay liền một cảnh thực tế bằng máy quay chuyên nghiệp. Không hỏi lại, tạo ngay.`,
+    `Tạo video DỌC đúng tỉ lệ 9:16 (khung hình dọc 720x1280 trở lên, không phải ngang), dài ${seconds} giây, quay liền một cảnh như video TikTok của người thật tự quay bằng điện thoại cầm tay. Không hỏi lại, tạo ngay.`,
   ];
   if (attachments.length) lines.push(`Ảnh đính kèm theo thứ tự: ${attachments.map((a, i) => `ảnh ${i + 1} = ${a.label}`).join('; ')}.`);
   const previousAt = attachments.findIndex((a) => a.key === 'previous');
@@ -57,37 +62,30 @@ export function museWrap(body, {seconds = 10, attachments = [], talking = true, 
     lines.push(
       `Khuôn mặt, kính, kiểu tóc và độ tuổi của nhân vật phải giống hệt ảnh ${portraitAt + 1} (không trẻ hoá, không đổi kiểu tóc, không đổi nét mặt).${extraLock}`,
     );
+  } else if (guest) {
+    lines.push(`Người trong video là một người thường (không phải người nổi tiếng): ${guest}. Giữ nguyên khuôn mặt, kiểu tóc và trang phục của người này xuyên suốt clip${previousAt >= 0 ? ` và đúng như trong ảnh ${previousAt + 1}` : ''}.`);
   }
+  const voiceLine = [voiceStyle || `giọng ${/^n[ữu]/i.test(gender) ? 'nữ' : 'nam'} trẻ tự nhiên`, dialect].filter(Boolean).join(', ');
   lines.push(talking
-    ? `Nhân vật nói trực tiếp bằng tiếng Việt, khẩu hình khớp đúng lời thoại, ${voiceStyle || `giọng ${/^n[ữu]/i.test(gender) ? 'nữ' : 'nam'} trẻ tự nhiên`}, rõ chữ, không nói thừa.`
+    ? `Nhân vật nói trực tiếp bằng tiếng Việt, khẩu hình khớp đúng lời thoại, ${voiceLine}, rõ chữ, không nói thừa.`
     : 'Nhân vật không nói; chỉ có âm thanh môi trường tự nhiên.');
   if (talking) {
     lines.push(
-      `Nhân vật bắt đầu nói NGAY từ khung hình đầu tiên (không im lặng đầu clip, không chào hỏi thừa), ${delivery || 'giọng rõ ràng mạch lạc, nhịp nhanh gọn cuốn hút, vui vẻ thân thiện, đi thẳng trọng tâm, đổi cỡ cảnh và góc máy mượt mà mỗi 2.5 đến 3.2 giây (không đứng im một góc máy tĩnh)'}.`,
+      `Nhân vật bắt đầu nói NGAY từ khung hình đầu tiên (không im lặng đầu clip, không chào hỏi thừa), ${delivery || 'giọng tự nhiên như đang trò chuyện, nhịp gọn cuốn hút, vui vẻ thân thiện, đi thẳng trọng tâm'}.`,
     );
     lines.push(NATURAL_ACTING);
-    if (index === 1) {
-      lines.push(
-        'BỐ CỤC QUAY TẬP TRUNG SẢN PHẨM & ĐA DẠNG GÓC MÁY ĐIỆN ẢNH (CLIP MỞ MÀN): ' +
-        'Quay theo đúng chuyển động và góc máy trong phần Hành động/Góc máy bên dưới — tuyệt đối không đứng đơ một góc tĩnh suốt clip. ' +
-        'Giây 0–3 là cú máy Hook MẠNH & RÕ SẢN PHẨM (linh hoạt theo kịch bản: bước từ phía sau/xa tiến lại gần ống kính rồi giơ rõ sản phẩm, quay cận mặt rõ biểu cảm cuốn hút rồi đưa sản phẩm sát camera, hoặc góc máy lùi theo bước đi ngoài đường/trong không gian dùng thật) để người xem nhìn 0.5 giây nhận ra ngay là món gì và bị giữ chân lập tức; ' +
-        'Giây 3–7.5 chuyển góc CẬN CẢNH / MACRO hoặc góc nghiêng 45° quay sắc nét đôi tay nhân vật mở, đổ, thoa, bấm, xoay hoặc test trực tiếp công dụng chính để sản phẩm chiếm tâm điểm khung hình rõ nét; ' +
-        'Giây 7.5–10 đổi sang góc CẬN MẶT hoặc trung cảnh có chiều sâu trường ảnh đẹp bắt trọn phản ứng chân thật đầy bất ngờ/hài lòng của nhân vật khi mở câu tò mò nối liền sang clip sau.',
-      );
-    } else if (index === total) {
-      lines.push(
-        'BỐ CỤC QUAY TẬP TRUNG SẢN PHẨM & GIỮ CHÂN TỚI CUỐI (CLIP CHỐT ĐƠN): ' +
-        'Đổi ít nhất 2–3 góc quay rõ rệt (tránh đứng yên một chỗ). Giây 0–4.5 quay CẬN CẢNH / góc nghiêng soi thẳng chi tiết thực tế hoặc lưu ý quan trọng của sản phẩm trên tay nhân vật sắc nét; ' +
-        'Giây 4.5–7.5 cắt sang góc CẬN MẶT rõ ánh mắt chân thật khi nhân vật chốt rõ ai nên mua / đáng tiền ở điểm nào; ' +
-        'Giây 7.5–10 chuyển trung cảnh năng lượng, gương mặt vui vẻ thân thiện và đáng tin, tươi cười nhẹ tự nhiên khi chốt ưu đãi và hướng tay chỉ gọn xuống góc dưới bên trái màn hình.',
-      );
-    } else {
-      lines.push(
-        'BỐ CỤC QUAY GIỮ NHỊP & ĐA GÓC MÁY: đổi 3 góc quay rõ rệt mỗi ~3 giây — kết hợp CẬN CẢNH đôi tay thao tác thử nghiệm thực tế, góc nghiêng/qua vai theo bối cảnh thật, và góc CẬN MẶT bắt trọn biểu cảm chân thật khi nhân vật nói liền mạch sang clip tiếp theo.',
-      );
-    }
+    const how = cameraStyle || CAMERA_STYLES[DEFAULT_CAMERA_STYLE].describe;
+    const phase =
+      index === 1
+        ? 'Giây 0–3 phải RÕ SẢN PHẨM ngay: người nói nhìn máy và đưa sản phẩm vào khung (hoặc đang thao tác với nó) để người xem nhận ra món gì chỉ trong nửa giây; sau đó chuyển sang thao tác thật với sản phẩm, và những giây cuối của clip kết thúc ở nhịp nối sang clip sau.'
+        : index === total
+          ? 'Clip chốt: tiếp nối đúng động tác của clip trước, nói điểm hay còn lại rồi chốt gọn; những giây cuối nhìn thẳng máy, tay chỉ gọn xuống góc dưới bên trái màn hình.'
+          : 'Clip giữa: tiếp nối đúng động tác và câu nói của clip trước, thao tác thật với sản phẩm và kết thúc ở nhịp nối sang clip sau.';
+    lines.push(
+      `KIỂU QUAY: ${how} Mỗi clip là MỘT cú quay liền, không cắt cảnh kiểu dựng phim; chỉ đổi khung bằng động tác thật của người quay (đưa sản phẩm sát máy, lia xuống đôi tay, xoay máy một chút), tối đa 1–2 lần. ${phase} Sản phẩm luôn rõ nét và chiếm phần lớn khung hình lúc thao tác.`,
+    );
   }
-  if (index < total) lines.push('Clip KẾT THÚC khi nhân vật đang nói dở hoặc đang làm dở một động tác test sản phẩm (nét mặt giữ tươi tắn liền mạch, không chào tạm biệt, không đứng đơ hay cười khặt khặt cuối clip) để nối sang clip sau mượt mà.');
+  if (index < total) lines.push('Clip KẾT THÚC khi nhân vật đang nói dở hoặc đang làm dở một động tác thử sản phẩm (nét mặt giữ tươi tắn liền mạch, không chào tạm biệt, không đứng đơ hay cười khặt khặt cuối clip) để nối sang clip sau mượt mà.');
   else if (talking) lines.push(CLOSING_BEAT);
   lines.push(cleanBrief);
   lines.push(

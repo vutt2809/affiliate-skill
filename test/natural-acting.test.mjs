@@ -38,7 +38,7 @@ test('muse prompt: every talking clip gets warm natural smiling NATURAL_ACTING w
   for (const [index, total] of [[1, 2], [2, 2], [1, 1]]) {
     const prompt = museWrap('Phân cảnh: x', {index, total});
     assert.ok(prompt.includes(NATURAL_ACTING));
-    assert.match(prompt, /DIỄN XUẤT RÕ RÀNG, VUI VẺ/i);
+    assert.match(prompt, /DIỄN XUẤT NHƯ NGƯỜI THẬT/i);
     assert.match(prompt, /mỉm cười nhẹ tự nhiên/i);
     assert.match(prompt, /không làm mặt lố/i);
     assert.match(prompt, /cấm tuyệt đối cười khặt khặt, cười khúc khích.*2 giây cuối clip/i);
@@ -52,7 +52,7 @@ test('muse prompt: the last clip ends with a warm closed-lip smile and nod, neve
   assert.ok(last.includes(CLOSING_BEAT));
   assert.match(last, /KHÉP MÔI MỈM CƯỜI NHẸ THÂN THIỆN/);
   assert.match(last, /ngậm miệng/i);
-  assert.match(last, /gật đầu tự tin một lần/);
+  assert.match(last, /MỘT cử chỉ nhỏ tự nhiên \(gật nhẹ, hoặc nhướn mày, hoặc đưa sản phẩm lại gần máy\)/);
   assert.match(last, /Cấm tuyệt đối cười khặt khặt, cười khúc khích, cười thành tiếng/);
   // A single-clip video is also its own last clip.
   assert.ok(museWrap('Phân cảnh: x', {index: 1, total: 1}).includes(CLOSING_BEAT));
@@ -67,7 +67,7 @@ test('muse prompt: the audio rule forbids audible giggling/laughter sounds', () 
 test('buildPrompts dialogue instruction ends cleanly with a warm closed-lip smile and nod', async () => {
   const video = await museLintFixture();
   const [prompt] = buildPrompts(video);
-  assert.match(prompt, /nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt nhìn thẳng máy, gật đầu nhẹ, không phát ra tiếng cười thừa\./);
+  assert.match(prompt, /nói hết thì khép môi mỉm cười nhẹ thân thiện, mắt nhìn thẳng máy, rồi gật nhẹ hoặc nhướn mày hoặc đưa sản phẩm lại gần máy, không phát ra tiếng cười thừa\./);
 });
 
 test('lintVideo allows natural gentle smiling and warns only on overacting or audible giggle triggers', async () => {

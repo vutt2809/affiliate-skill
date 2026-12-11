@@ -7,7 +7,8 @@
 import {existsSync, readdirSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {P, ROOT, fold, readJson} from './util.mjs';
-import {loadCharacter, spokenLines} from './video.mjs';
+import {isProductOnly, loadCharacter, presenterOf, spokenLines} from './video.mjs';
+import {isDealVideo} from './creative-catalog.mjs';
 
 const LEDGER = path.join(ROOT, 'lich-dang.json');
 const CLOSED = new Set(['failed', 'cancelled']);
@@ -46,6 +47,11 @@ export function fingerprint(spec, render = null) {
     persona: spec.persona ?? null,
     opening: spec.opening ?? null,
     ctaFormula: foldOrNull(spec.ctaFormula),
+    presenter: isProductOnly(spec) ? null : presenterOf(spec),
+    reviewFormat: foldOrNull(spec.reviewFormat),
+    cameraStyle: foldOrNull(spec.cameraStyle),
+    voice: foldOrNull(spec.voice ?? spec.voiceover?.voice),
+    deal: isDealVideo(spec),
     thumbLayout: render?.thumbnail?.layout ?? null,
     thumbPalette: render?.thumbnail?.palette ?? null,
   };
@@ -230,6 +236,25 @@ export function varietyIssues(spec, recent, cfg = {}, concepts = {}) {
   near('pose', cfg.pose ?? 1, eq, `Tư thế "${fp.pose}"`);
   near('persona', cfg.persona ?? 1, eq, `Vai người dẫn "${fp.persona}"`);
   near('opening', cfg.opening ?? 1, eq, `Kiểu mở đầu "${fp.opening}"`);
+  near('reviewFormat', cfg.reviewFormat ?? 3, eq, `Cách review "${fp.reviewFormat}"`);
+  near('cameraStyle', cfg.cameraStyle ?? 2, eq, `Kiểu quay "${fp.cameraStyle}"`);
+  near('voice', cfg.voice ?? 2, eq, `Giọng "${fp.voice}"`);
+
+  // Who is in the frame. Only videos that recorded a presenter count (older log entries have none).
+  // Same presenter in the latest `presenterRunMax` videos: error, or a warning when the presenter was asked for
+  // on purpose (script.json `presenterForced`, set by new-video.mjs --presenter / Telegram hashtags).
+  const runMax = cfg.presenterRunMax ?? 3;
+  const lastRun = recent.slice(0, runMax);
+  if (fp.presenter && runMax > 0 && lastRun.length === runMax && lastRun.every((r) => r.presenter === fp.presenter)) {
+    const msg = `Người xuất hiện "${fp.presenter}" đã dùng ở ${runMax} video liền trước (${lastRun.map((r) => r.slug).join(', ')}): đổi presenter (guest / hands / faceless / product) cho kênh không đơn điệu`;
+    (spec.presenterForced ? warnings : errors).push(msg);
+  }
+  // Bargain-hunting hook / CTA / format: at most `dealHookMax` of the latest `dealHookWindow` videos.
+  const dealMax = cfg.dealHookMax;
+  if (fp.deal && dealMax != null) {
+    const deals = recent.slice(0, cfg.dealHookWindow ?? 10).filter((r) => r.deal);
+    if (deals.length >= dealMax) errors.push(`Đã có ${deals.length}/${cfg.dealHookWindow ?? 10} video gần nhất dùng kiểu săn deal (${deals.map((r) => r.slug).join(', ')}): đổi hook / kết bài / cách review sang kiểu khác để kênh không thành kênh rao giá`);
+  }
 
   // Sales-host videos next to each other must differ on most of the five axes, else the batch reads
   // as one template (pose, host role, setting, opening shot, hook formula).
